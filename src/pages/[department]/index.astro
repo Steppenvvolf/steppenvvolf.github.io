@@ -1,0 +1,45 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { Image } from 'astro:assets';
+import Layout from '../../layouts/Layout.astro';
+import {
+  departmentByParam,
+  departmentParam,
+  enabledDepartments,
+  visibleProjects,
+  workPath,
+} from '../../lib/visibility';
+
+export const getStaticPaths = (() =>
+  enabledDepartments().map((d) => ({
+    params: { department: departmentParam(d) },
+  }))) satisfies GetStaticPaths;
+
+const department = departmentByParam(Astro.params.department)!;
+const projects = await visibleProjects(department.id);
+---
+
+<Layout
+  title={department.label}
+  description={`${department.label} projects. Placeholder description.`}
+>
+  <h1>{department.label}</h1>
+  <ol>
+    {
+      projects.map((p) => (
+        <li>
+          <a href={workPath(p)}>
+            <Image
+              src={p.data.cover}
+              alt={p.data.coverAlt}
+              widths={[400, 800]}
+              sizes="(min-width: 768px) 33vw, 100vw"
+            />
+            <span>{p.data.title}</span>
+          </a>
+          <p>{p.data.oneLine}</p>
+        </li>
+      ))
+    }
+  </ol>
+</Layout>

@@ -1,19 +1,8 @@
-import { getCollection } from 'astro:content';
 import type { APIRoute } from 'astro';
+import { allPaths } from '../lib/visibility';
 
 export const GET: APIRoute = async ({ site }) => {
-  const projects = await getCollection(
-    'projects',
-    ({ data }) => data.published,
-  );
-  const paths = [
-    '/',
-    '/work/',
-    '/about/',
-    '/contact/',
-    ...projects.map((project) => `/work/${project.id}/`),
-  ];
-  const urls = paths
+  const urls = (await allPaths())
     .map((path) => `<url><loc>${new URL(path, site).href}</loc></url>`)
     .join('');
   return new Response(
