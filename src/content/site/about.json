@@ -1,0 +1,16 @@
+{
+  "title": "About",
+  "description": "Placeholder about page for the V03 foundation.",
+  "blocks": [
+    {
+      "id": "bio",
+      "departments": [],
+      "text": "Placeholder bio. Copy arrives in a later task."
+    },
+    {
+      "id": "product-line",
+      "departments": ["product"],
+      "text": "Placeholder sentence about product work."
+    }
+  ]
+}

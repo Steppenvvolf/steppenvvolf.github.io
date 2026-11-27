@@ -1,123 +1,91 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
+import fs from 'node:fs';
+import { isProjectVisible } from './config/site.config';
+
+// Hidden projects are excluded here, before parsing, so their frontmatter and
+// images are never imported and nothing of them can be emitted into dist.
+const projectsDir = './src/content/projects';
+const excluded = fs
+  .readdirSync(projectsDir)
+  .filter((f) => f.endsWith('.mdx'))
+  .filter((f) => {
+    const text = fs.readFileSync(`${projectsDir}/${f}`, 'utf8');
+    const block = text.match(/^departments:\n((?:[ ]+- .+\n)+)/m)?.[1] ?? '';
+    const ids = [...block.matchAll(/- (\w+)/g)].map((m) => m[1]!);
+    return !isProjectVisible(f.replace(/\.mdx$/, ''), ids);
+  })
+  .map((f) => `!${f}`);
+
+const departmentId = z.enum([
+  'ux',
+  'product',
+  'game',
+  'level',
+  'business',
+  'problem',
+]);
 
 const projects = defineCollection({
-  loader: glob({ pattern: '**/*.json', base: './src/content/projects' }),
-  schema: z
-    .object({
-      title: z.string(),
-      tag: z.string(),
-      // Short label for lists, e.g. "Hot-sauce e-shop".
-      descriptor: z.string().optional(),
-      studio: z.string().default(''),
-      role: z.string().default(''),
-      engine: z.string().default(''),
-      year: z.string().default(''),
-      platform: z.string().default(''),
-      cover: z.string().default(''),
-      coverAlt: z.string().default(''),
-      // Optional 800 px variant of the cover for cards.
-      coverSmall: z.string().optional(),
-      // Background colour behind a letterboxed (contain) cover.
-      coverBg: z.string().optional(),
-      // One plain sentence shown under the summary on the case page.
-      note: z.string().optional(),
-      // Scope / outcome table (label and value rows).
-      facts: z
-        .array(z.object({ label: z.string(), value: z.string() }))
-        .min(1)
-        .optional(),
-      owned: z.string().default(''),
-      brief: z.string().default(''),
-      problem: z.string().default(''),
-      approach: z.string().default(''),
-      result: z.string().default(''),
-      reflection: z.string().default(''),
-      discipline: z.array(z.string()).default([]),
-      category: z.enum(['games', 'experiments', 'product']),
-      featured: z.boolean(),
-      order: z.number(),
-      summary: z.string(),
-      published: z.boolean().default(false),
-      gallery: z
-        .array(
-          z.object({
-            title: z.string().optional(),
-            // Phone screenshot: shown several per row at its own ratio.
-            phone: z.boolean().optional(),
-            src: z.string().refine((value) => value.trim().length > 0, {
-              message: 'Gallery source must not be empty',
-            }),
-            alt: z.string().refine((value) => value.trim().length > 0, {
-              message: 'Gallery alt text must not be empty',
-            }),
-            caption: z.string().refine((value) => value.trim().length > 0, {
-              message: 'Gallery caption must not be empty',
-            }),
-          }),
-        )
-        .default([]),
-      links: z
-        .array(
-          z.object({
-            label: z.string(),
-            url: z.url({ protocol: /^https?$/ }),
-          }),
-        )
-        .optional(),
-      // Product-design fields (rendered only when present).
-      users: z.string().optional(),
-      flow: z.array(z.string()).min(3).max(5).optional(),
-      decisions: z
-        .array(z.object({ title: z.string(), why: z.string() }))
-        .min(2)
-        .max(4)
-        .optional(),
-      iteration: z.string().optional(),
-      iterationTitle: z.string().optional(),
-      coverStat: z.object({ value: z.string(), label: z.string() }).optional(),
-      approachItems: z.array(z.string()).optional(),
-      coverFit: z.enum(['cover', 'contain']).default('cover'),
-      // CSS object-position for the cover on cards and in the case hero.
-      coverPosition: z.string().default('center'),
-      // 'boards': short header, then presentation boards stacked full width.
-      layout: z.enum(['case', 'boards']).default('case'),
-      contentStatus: z.enum(['legacy', 'reviewed']).default('legacy'),
-    })
-    .strict()
-    .superRefine((data, context) => {
-      if (data.published) {
-        const headerKeys = [
-          'studio',
-          'role',
-          'engine',
-          'year',
-          'platform',
-        ] as const;
-        const proseKeys = ['owned', 'brief', 'problem', 'approach'] as const;
-        const required =
-          data.layout === 'boards'
-            ? ([...headerKeys, 'brief'] as const)
-            : ([...headerKeys, ...proseKeys] as const);
-        for (const key of required) {
-          if (!data[key].trim())
-            context.addIssue({
+  loader: glob({ pattern: ['*.mdx', ...excluded], base: projectsDir }),
+  schema: ({ image }) =>
+    z
+      .object({
+        slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+        title: z.string().min(1),
+        // The 30-second read.
+        oneLine: z.string().min(1),
+        template: z.enum(['ux-case', 'game-case', 'brief', 'boards']),
+        // First entry is the primary department.
+        departments: z.array(departmentId).min(1),
+        // Per-department position in lists (lower first).
+        order: z.partialRecord(departmentId, z.number()),
+        spec: z
+          .object({
+            role: z.string().min(1),
+            team: z.string().min(1),
+            dates: z.string().min(1),
+            platform: z.string().min(1),
+            engine: z.string().optional(),
+            status: z.string().min(1),
+            mine: z.string().min(1),
+            notMine: z.string().min(1),
+          })
+          .strict(),
+        evidence: z
+          .array(
+            z.enum(['shipped', 'redrawn', 'prototype', 'demo-data', 'study']),
+          )
+          .min(1),
+        cover: image(),
+        coverAlt: z.string().min(1),
+        links: z
+          .array(
+            z
+              .object({
+                label: z.string().min(1),
+                href: z.url({ protocol: /^https?$/ }),
+              })
+              .strict(),
+          )
+          .optional(),
+        // Text that must not appear anywhere in dist while this project is hidden.
+        leakTerms: z.array(z.string().min(2)).default([]),
+        // true = never on home (e.g. Propast).
+        minor: z.boolean().default(false),
+      })
+      .strict()
+      .superRefine((data, ctx) => {
+        for (const d of data.departments) {
+          if (typeof data.order[d] !== 'number')
+            ctx.addIssue({
               code: 'custom',
-              path: [key],
-              message: `${key} is required on published projects`,
+              path: ['order', d],
+              message: `order needs a number for department "${d}"`,
             });
         }
-      }
-      if (Boolean(data.cover.trim()) !== Boolean(data.coverAlt.trim())) {
-        context.addIssue({
-          code: 'custom',
-          path: ['coverAlt'],
-          message:
-            'Provide non-empty cover alt text when cover is set; leave both empty for a typography cover',
-        });
-      }
-    }),
+      }),
 });
 
 export const collections = { projects };

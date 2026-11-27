@@ -1,0 +1,11 @@
+{
+  "title": "Contact",
+  "description": "Placeholder contact page for the V03 foundation.",
+  "blocks": [
+    {
+      "id": "intro",
+      "departments": [],
+      "text": "Placeholder contact text. One verb across the site: email me."
+    }
+  ]
+}

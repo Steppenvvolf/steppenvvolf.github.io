@@ -1,0 +1,21 @@
+{
+  "title": "Stefan Malinović",
+  "description": "Placeholder home page for the V03 foundation.",
+  "blocks": [
+    {
+      "id": "intro",
+      "departments": [],
+      "text": "Placeholder intro. Copy arrives in a later task."
+    },
+    {
+      "id": "ux-line",
+      "departments": ["ux"],
+      "text": "Placeholder sentence about the first department."
+    },
+    {
+      "id": "game-line",
+      "departments": ["game", "level"],
+      "text": "Placeholder sentence about games and levels."
+    }
+  ]
+}
