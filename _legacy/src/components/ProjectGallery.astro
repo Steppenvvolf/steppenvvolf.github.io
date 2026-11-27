@@ -1,0 +1,469 @@
+---
+interface Image {
+  src: string;
+  alt: string;
+  caption: string;
+  title?: string;
+  phone?: boolean;
+}
+interface Props {
+  images: Image[];
+  title: string;
+  /** One image per row at full content width (presentation boards). */
+  stacked?: boolean;
+}
+import { imageSize } from '../data/imageSize';
+const { images, title, stacked = false } = Astro.props;
+// Consecutive phone screenshots share one multi-column grid; everything else
+// keeps the regular gallery grid. Indices stay global for the lightbox.
+const segments: { phone: boolean; items: { image: Image; index: number }[] }[] =
+  [];
+images.forEach((image, index) => {
+  const phone = Boolean(image.phone);
+  const last = segments[segments.length - 1];
+  if (last && last.phone === phone) last.items.push({ image, index });
+  else segments.push({ phone, items: [{ image, index }] });
+});
+---
+
+{
+  images.length > 0 && (
+    <section
+      id="gallery"
+      class:list={['section project-gallery', { 'is-stacked': stacked }]}
+    >
+      <div class="section-inner">
+        <>
+          <div class="section-head">
+            <>
+              <div>
+                <>
+                  <p class="eyebrow">
+                    {stacked ? 'PRESENTATION BOARDS' : 'A CLOSER LOOK'}
+                  </p>
+                  <h2 class="section-title">
+                    {stacked ? 'The boards.' : 'Inside the project.'}
+                  </h2>
+                </>
+              </div>
+              <p class="gallery-hint">
+                {stacked
+                  ? 'Select a board to open it full size'
+                  : 'Select an image to see the full frame'}
+              </p>
+            </>
+          </div>
+          {segments.map((segment) => (
+            <div class={segment.phone ? 'phone-grid' : 'gallery-grid'}>
+              {segment.items.map(({ image, index }) => {
+                const size = imageSize(image.src);
+                const ratio = size.width / size.height;
+                const banner = ratio > 3;
+                const tall = ratio < 1.6;
+                return (
+                  <figure class:list={{ 'is-banner': banner, 'is-tall': tall }}>
+                    <a
+                      href={image.src}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="gallery-link"
+                      style={`aspect-ratio:${size.width}/${size.height};max-width:${size.width}px`}
+                      data-index={index}
+                      data-caption={image.title ?? image.caption}
+                      data-alt={image.alt}
+                      aria-label={`Enlarge ${image.title ?? image.alt}`}
+                    >
+                      <img
+                        src={image.src}
+                        alt={image.alt}
+                        width={size.width}
+                        height={size.height}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      <span aria-hidden="true">+</span>
+                    </a>
+                    <figcaption>
+                      <span>{String(index + 1).padStart(2, '0')}</span>
+                      {stacked ? (
+                        <div class="board-points">
+                          {image.title ? <strong>{image.title}</strong> : null}
+                          <ul>
+                            {image.caption.split('\n').map((line) => (
+                              <li>{line}</li>
+                            ))}
+                          </ul>
+                          <a
+                            class="text-link"
+                            href={image.src}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open full size <span aria-hidden="true">↗</span>
+                            <span class="sr-only"> (new tab)</span>
+                          </a>
+                        </div>
+                      ) : (
+                        image.caption
+                      )}
+                    </figcaption>
+                  </figure>
+                );
+              })}
+            </div>
+          ))}
+        </>
+      </div>
+    </section>
+  )
+}
+{
+  images.length > 0 && (
+    <dialog
+      class:list={['image-dialog', { 'is-stacked-dialog': stacked }]}
+      aria-label={`${title} image viewer`}
+    >
+      <button
+        class="dialog-close"
+        type="button"
+        aria-label="Close image viewer"
+      >
+        CLOSE <span aria-hidden="true">×</span>
+      </button>
+      <img
+        class="dialog-image"
+        src={images[0]?.src}
+        alt={images[0]?.alt ?? ''}
+        width="1600"
+        height="900"
+        loading="lazy"
+      />
+      <div class="dialog-bottom">
+        <>
+          <button class="dialog-prev" aria-label="Previous project image">
+            ←
+          </button>
+          <p class="dialog-caption" aria-live="polite" />
+          <button class="dialog-next" aria-label="Next project image">
+            →
+          </button>
+        </>
+      </div>
+    </dialog>
+  )
+}
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('.image-dialog');
+  const links = [
+    ...document.querySelectorAll<HTMLAnchorElement>('.gallery-link'),
+  ];
+  const image = dialog?.querySelector<HTMLImageElement>('.dialog-image');
+  const caption = dialog?.querySelector<HTMLElement>('.dialog-caption');
+  let current = 0;
+  const showImage = (index: number) => {
+    current = (index + links.length) % links.length;
+    const link = links[current];
+    if (image && caption && link) {
+      dialog?.scrollTo(0, 0);
+      image.src = link.href;
+      image.alt = link.dataset.alt ?? '';
+      caption.textContent =
+        current +
+        1 +
+        ' / ' +
+        links.length +
+        ': ' +
+        (link.dataset.caption ?? '');
+    }
+  };
+  if (
+    dialog &&
+    image &&
+    caption &&
+    links.length &&
+    typeof dialog.showModal === 'function'
+  ) {
+    links.forEach((link, index) =>
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        showImage(index);
+        dialog.showModal();
+      }),
+    );
+    dialog
+      .querySelector('.dialog-close')
+      ?.addEventListener('click', () => dialog.close());
+    dialog
+      .querySelector('.dialog-prev')
+      ?.addEventListener('click', () => showImage(current - 1));
+    dialog
+      .querySelector('.dialog-next')
+      ?.addEventListener('click', () => showImage(current + 1));
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        showImage(current - 1);
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        showImage(current + 1);
+      }
+    });
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) {
+        const rect = dialog.getBoundingClientRect();
+        if (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        )
+          dialog.close();
+      }
+    });
+    if (links.length === 1)
+      dialog
+        .querySelectorAll<HTMLButtonElement>('.dialog-prev,.dialog-next')
+        .forEach((button) => {
+          button.disabled = true;
+        });
+  }
+</script>
+<style>
+  .project-gallery {
+    border-top: var(--rule);
+    background: var(--paper-light);
+  }
+  .is-stacked .gallery-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-7);
+  }
+  .is-stacked figure:first-child {
+    grid-column: auto;
+  }
+  .is-stacked .gallery-link img {
+    object-fit: cover;
+  }
+  .gallery-hint {
+    color: var(--body);
+    font-size: var(--fs-14);
+  }
+  .phone-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--s-5);
+    align-items: start;
+  }
+  .phone-grid + .gallery-grid,
+  .gallery-grid + .phone-grid {
+    margin-top: var(--s-7);
+  }
+  .phone-grid .gallery-link {
+    background: var(--well);
+  }
+  @media (max-width: 900px) {
+    .phone-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-6);
+    align-items: start;
+  }
+  figure {
+    margin: 0;
+    min-width: 0;
+  }
+  figure:first-child:not(.is-tall),
+  figure.is-banner {
+    grid-column: 1 / -1;
+  }
+  .gallery-link {
+    display: block;
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: var(--well);
+    border: var(--rule);
+    transition:
+      box-shadow var(--ease),
+      transform var(--ease);
+  }
+  .gallery-link:hover {
+    box-shadow: var(--shadow-hover);
+    transform: translate(-2px, -2px);
+  }
+  .gallery-link img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .gallery-link > span {
+    position: absolute;
+    right: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    background: var(--gold);
+    color: var(--on-gold);
+    border-left: var(--bw) solid var(--on-gold);
+    border-bottom: var(--bw) solid var(--on-gold);
+    font-size: var(--fs-20);
+  }
+  figcaption {
+    display: flex;
+    gap: var(--s-3);
+    margin-top: var(--s-3);
+    max-width: var(--measure);
+    color: var(--body);
+    font-size: var(--fs-14);
+    line-height: 1.6;
+  }
+  figcaption > span {
+    font: 600 var(--fs-14) / 1.6 var(--font-ui);
+    color: var(--accent-text);
+  }
+  .image-dialog {
+    background: var(--panel);
+    color: var(--cream);
+    padding: var(--s-8) var(--s-4) var(--s-4);
+    width: min(1200px, 95vw);
+    max-height: 94dvh;
+    border: var(--bw) solid var(--cream);
+    --focus-color: var(--gold);
+  }
+  .image-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.9);
+  }
+  .dialog-close {
+    position: absolute;
+    top: var(--s-2);
+    right: var(--s-4);
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    min-height: var(--tap);
+    border: 0;
+    background: transparent;
+    color: var(--cream);
+    font: 600 var(--fs-14) / 1.3 var(--font-ui);
+    letter-spacing: 0.08em;
+  }
+  .dialog-close span {
+    font-size: var(--fs-28);
+  }
+  .board-points {
+    display: grid;
+    gap: var(--s-2);
+  }
+  .board-points strong {
+    font: 600 var(--fs-14) / 1.4 var(--font-ui);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--cream);
+  }
+  .board-points ul {
+    display: grid;
+    gap: var(--s-1);
+    padding-left: var(--s-5);
+    list-style: disc;
+  }
+  .board-points .text-link {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+  .is-stacked-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: auto;
+  }
+  .is-stacked-dialog .dialog-close {
+    position: fixed;
+    top: var(--s-3);
+    right: var(--s-3);
+    z-index: 2;
+    padding-inline: var(--s-4);
+    border: var(--bw) solid var(--cream);
+    background: var(--panel);
+  }
+  .is-stacked-dialog .dialog-image {
+    display: block;
+    width: clamp(100vw, 400vw, 1600px);
+    max-width: none;
+    max-height: none;
+    height: auto;
+    margin: 0;
+    padding-bottom: calc(var(--tap) + var(--s-6));
+  }
+  .is-stacked-dialog .dialog-bottom {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: var(--s-3) var(--s-4);
+    background: var(--panel);
+    border-top: var(--bw) solid var(--cream);
+  }
+  @media (min-width: 1100px) {
+    .is-stacked-dialog .dialog-image {
+      width: 100vw;
+    }
+  }
+  .dialog-image {
+    width: 100%;
+    height: auto;
+    max-height: 70dvh;
+    object-fit: contain;
+  }
+  .dialog-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    margin-top: var(--s-4);
+  }
+  .dialog-bottom button {
+    width: var(--tap);
+    height: var(--tap);
+    flex-shrink: 0;
+    border: 1px solid var(--cream);
+    background: var(--panel);
+    color: var(--cream);
+    font-size: var(--fs-20);
+  }
+  .dialog-bottom button:hover:not(:disabled) {
+    background: var(--cream);
+    color: var(--on-gold);
+  }
+  .dialog-bottom button:disabled {
+    opacity: 0.4;
+  }
+  .dialog-caption {
+    text-align: center;
+    font-size: var(--fs-14);
+  }
+  @media (max-width: 600px) {
+    .gallery-grid {
+      grid-template-columns: 1fr;
+    }
+    figure:first-child:not(.is-banner):not(.is-tall) {
+      grid-column: auto;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gallery-link:hover {
+      transform: none;
+    }
+  }
+</style>
