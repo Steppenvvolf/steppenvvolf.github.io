@@ -1,0 +1,12 @@
+---
+interface Props {
+  who: string;
+  task: string;
+}
+const { who, task } = Astro.props;
+---
+
+<article class="finding">
+  <p><strong>{who}</strong>, {task}</p>
+  <slot />
+</article>

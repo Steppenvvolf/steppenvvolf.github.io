@@ -1,0 +1,19 @@
+---
+interface Props {
+  version: string;
+  date: string;
+  trigger: string;
+  change: string;
+}
+const { version, date, trigger, change } = Astro.props;
+---
+
+<article class="iteration">
+  <h3>{version}</h3>
+  <dl>
+    <dt>Date</dt><dd>{date}</dd>
+    <dt>Trigger</dt><dd>{trigger}</dd>
+    <dt>Change</dt><dd>{change}</dd>
+  </dl>
+  <slot />
+</article>

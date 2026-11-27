@@ -1,0 +1,28 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+interface Props {
+  before: ImageMetadata;
+  after: ImageMetadata;
+  beforeAlt: string;
+  afterAlt: string;
+  label: string;
+}
+const { before, after, beforeAlt, afterAlt, label } = Astro.props;
+---
+
+<figure class="before-after">
+  <Image
+    src={before}
+    alt={`Before. ${beforeAlt}`}
+    widths={[480, 960]}
+    sizes="(min-width: 768px) 50vw, 100vw"
+  />
+  <Image
+    src={after}
+    alt={`After. ${afterAlt}`}
+    widths={[480, 960]}
+    sizes="(min-width: 768px) 50vw, 100vw"
+  />
+  <figcaption>{label}</figcaption>
+</figure>
