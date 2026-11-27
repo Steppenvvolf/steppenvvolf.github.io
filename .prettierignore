@@ -1,5 +1,9 @@
 node_modules
 dist
+dist-test
 .astro
 public
 package-lock.json
+_legacy
+_unused-assets
+docs
