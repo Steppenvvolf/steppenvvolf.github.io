@@ -1,57 +1,215 @@
 ---
 slug: top-eleven-training
-title: Placeholder UX case A
-oneLine: Placeholder one line read for this case.
+title: Top Eleven training study
+oneLine: One flow in Top Eleven, building a training session. Each rule that stops a Teamplay gain reaches a new manager after Start. I propose a builder that says the rule first.
 template: ux-case
 departments:
   - ux
 order:
   ux: 1
 spec:
-  role: TODO role
-  team: TODO team
-  dates: TODO dates
-  platform: TODO platform
-  status: TODO status
-  mine: TODO what was mine
-  notMine: TODO what was not mine
+  role: Observer, analyst and wireframe designer, on my own initiative
+  team: Solo
+  dates: 15 to 17 November 2026
+  platform: Top Eleven, Windows version through Google Play Games
+  status: Unsolicited study, not made with or for Nordeus
+  mine: The play sessions, the captures, the reading of the flow, the proposal and the wireframe prototype (built with AI coding tools, directed by me)
+  notMine: Top Eleven itself, its screens, rules, art and data. I had no contact with the team and no access to their numbers
 evidence:
   - study
-cover: ../../assets/projects/top-eleven-training/cover.png
-coverAlt: Placeholder cover, flat colour with a frame.
+  - prototype
+cover: ../../assets/projects/top-eleven-training/builder-1.jpg
+coverAlt: My own capture of the Top Eleven Select Drills screen. Two drills sit in the slots and the tray at the bottom shows 7 players, four category bars, minus 2.25 percent condition and a Confirm button.
 leakTerms:
   - top eleven
   - nordeus
 minor: false
 ---
 
-<Brief>Placeholder brief and constraints.</Brief>
+import hub from '../../assets/projects/top-eleven-training/hub.jpg';
+import builder1 from '../../assets/projects/top-eleven-training/builder-1.jpg';
+import report1 from '../../assets/projects/top-eleven-training/report-1.jpg';
+import report3 from '../../assets/projects/top-eleven-training/report-3.jpg';
+import protoToday from '../../assets/projects/top-eleven-training/proto-today.png';
+import protoNew from '../../assets/projects/top-eleven-training/proto-new.png';
 
-<Users>Placeholder users and context.</Users>
+{/*
+  STATUS: V02 draft, migrated by S6. Stefan has NOT yet verified it (ZADACI task 1).
+  Every "AWAITING STEFAN'S CHECK" comment below marks a claim that rests only on his
+  own observation as written in V02. Do not publish until he has confirmed the table,
+  the proposal and the open items. Nothing here is invented: test results stay empty.
+*/}
 
-<Flow>Placeholder flow description.</Flow>
+<Brief>
+I am a new manager in Top Eleven, and training is the first system that asks me to plan. I pick players, pick drills, press Start and read a report. It is also the first place where I lost something I could not get back: condition, which the next match runs on.
 
-<Wireframes>Placeholder wireframes.</Wireframes>
+{/* AWAITING STEFAN'S CHECK: "new manager" framing and "first system that asks me to plan" (V02 said "one new manager's first week"). */}
+
+So I studied that one flow. The question: does the builder tell a new manager what a session will earn before the condition is spent?
+
+This is an unsolicited study. Nordeus did not ask for it and was not involved. It is one person's observation of one flow, not research. The scope is Training, from picking players to the report. I did not look at matches, the transfer market or the shop.
+</Brief>
+
+<Users>
+The user in this study is a new manager with a club at training level 5. That is me, on 15 to 17 November 2026.
+
+{/* AWAITING STEFAN'S CHECK: dates, "training level 5", Windows version via Google Play Games (all from V02). */}
+
+What the evidence is, labelled:
+
+- Observed: my own club, three sessions, with a screenshot of each build screen and each report.
+- Desk: the game's help pages on [Teamplay Form](https://nordeus.helpshift.com/hc/en/3-top-eleven-be-a-soccer-manager/faq/1412-what-is-teamplay-form) and on [drills](https://nordeus.helpshift.com/hc/en/3-top-eleven-be-a-soccer-manager/faq/1410-what-are-regular-training-drills-and-teamplay-drills-used-for).
+- Not done: no interviews with other players and no usage data. If I add players' views later, they will be listed here with who they were.
+
+Two things the game told me raise the cost of a bad session. Condition is what the next match runs on. And the Teamplay page says each category drops by two or more a day, so a session that earns nothing is a step back, not a pause.
+
+{/* AWAITING STEFAN'S CHECK: the help-page quotes, especially "drops by two or more a day" and the "at least four players" figure used in the finding below. Re-read both pages once before publishing. */}
+</Users>
+
+<Flow>
+Training has a clear spine: pick players, pick drills, start, read the report. The builder is good at showing cost. A tray at the bottom keeps the number of players, four small bars for the Teamplay categories and the condition the session will spend, next to Confirm.
+
+<Evidence
+  src={hub}
+  alt="Top Eleven Training hub. A ring shows Teamplay 2 of 40. Players and Drills cards sit above a Start Training Session button that is greyed out until both are chosen."
+  label="STUDY"
+/>
+
+The Training hub, from my own club. Start Training Session stays off until I pick players and drills.
+
+<Evidence
+  src={builder1}
+  alt="Top Eleven Select Drills screen. Use Your Head and Warm-up sit in two slots. The tray shows 7 players, four category bars, minus 2.25 percent condition and Confirm."
+  label="STUDY"
+/>
+
+My first session in the builder: 7 players, two drills, 2.25% condition.
+
+{/* AWAITING STEFAN'S CHECK: the V02 hub caption said "Teamplay 2 of 40" and the session 3 report shows Defense 2 and Possession 2. Confirm which came first. If the hub capture is after session 3, say so. */}
+</Flow>
+
+## Three sessions, three rules
+
+| Session | What I set up | Cost | Teamplay earned | What the report said |
+| --- | --- | --- | --- | --- |
+| 1 | 7 players, 2 drills (one defense, one physical) | 2.25% condition | 0 | "We need 8 players to get Condition Teamplay from Drills" |
+| 2 | 8 players, the same 2 drills | 2.25% | 0 | "It felt a bit monotonous with too similar drills." Variation is needed |
+| 3 | 8 players, 4 drills, one from each category | 5.25% | Defense 2, Possession 2 | "We need 3 players with attack roles to get Attack Teamplay from Drills" |
+
+{/* AWAITING STEFAN'S CHECK: every cell of this table, from V02, ZADACI 1.2 question 1. Report 3 screenshot matches the last row (Defense 2, Possession 2, attack-role sentence). Sessions 1 and 2 are only backed by the session 1 report image and his notes. */}
+
+<Evidence
+  src={report1}
+  alt="Top Eleven training report after session 1. Four category rings and, at the bottom, one sentence about needing 8 players, with a Select Players button."
+  label="STUDY"
+/>
+
+<Evidence
+  src={report3}
+  alt="Top Eleven training report after session 3. Defense and Possession show 2 of 10, Attack and Condition show 0. The sentence at the bottom says 3 players with attack roles are needed."
+  label="STUDY"
+/>
+
+The reports after sessions 1 and 3. The rule is in the bar at the bottom, with a button that goes to the fix.
+
+## The finding
+
+Each message is good error writing. It is one plain sentence, it names one cause, and its button goes straight to the place where I can fix it.
+
+The problem is where it sits. It comes after Start, when the condition is already spent, and it comes one rule per session. The three sessions cost my players 9.75% condition. After them I still could not say why Condition earned nothing in session 3, with eight players and a physical drill in it. The report did not say.
+
+{/* AWAITING STEFAN'S CHECK: "9.75%" is the sum of 2.25 + 2.25 + 5.25 from the table. "Could not say why" is his V02 observation, see the open items. */}
+
+The tray does preview something. Its four bars light up for the categories the chosen drills train. In session 1 the Defense and Condition bars were lit, and both earned nothing. So the bars show what the drills are for. They do not show what the session will earn.
+
+{/* AWAITING STEFAN'S CHECK: "Defense and Condition bars were lit and both earned nothing" (V02). The builder capture shows the bars, but the report for session 1 is the evidence for "earned nothing". */}
+
+In the help pages I found one number: at least four players in a session. I did not find the three rules above there or on the drills page. That is a desk reading, and it can be wrong. The info buttons in the tray are not checked yet, and they are the first open item below.
+
+{/* AWAITING STEFAN'S CHECK: "help pages hold one number, at least four players" and "rules not found there". ZADACI 1.1 (info-button screenshots) may change this paragraph. */}
+
+## What I would change
+
+Keep the sentences and move them. The builder already knows how many players are selected, what roles they have and which drills are in the slots. So the tray can say, before Confirm, what the session will not earn and why.
+
+- One line for each category that will earn nothing, with the reason and the count: "Condition will earn nothing: it needs 8 players, 7 selected." The same button the report uses sits beside it.
+- The bar for that category is hatched, not filled, so the preview matches the result.
+- Confirm stays enabled. Training for XP alone is a fair choice and the game should not block it.
+- When every chosen category qualifies, the lines are gone and the tray looks as it does today.
+
+{/* AWAITING STEFAN'S CHECK: the proposal itself (ZADACI 1.2 questions 2 to 4: does he agree, what would he add or cut, what annoyed him that is not here). */}
+
+<Wireframes>
+Two stills from the prototype below, drawn as grey wireframes with one red mark. They are mine and they are not Top Eleven screens.
+
+<Evidence
+  src={protoToday}
+  alt="Prototype of today's flow. A report where three of four categories earned nothing and one sentence gives one reason."
+  label="PROTOTYPE"
+/>
+
+<Evidence
+  src={protoNew}
+  alt="Prototype of the proposal. A builder with 7 players and two drills. The Condition bar is hatched and a line under the tray says it needs 8 players, 7 selected."
+  label="PROTOTYPE"
+/>
+
+Today's report, and the proposed builder.
+</Wireframes>
+
+<Prototype>
+The prototype has two versions. "Today" puts the rule in the report after Start. "Proposed" puts it in the tray before Confirm. It models only the two rules the game stated to me: Condition needs 8 players, and Attack needs 3 players with attack roles. It is not Top Eleven and uses none of its art. I built it with AI coding tools. It works best on a wider screen.
+
+<iframe
+  src="/work/top-eleven-training/files/prototype/training-builder.html"
+  title="Interactive prototype: a training session builder, today and proposed"
+  width="100%"
+  height="720"
+  loading="lazy"
+></iframe>
+
+<a href="/work/top-eleven-training/files/prototype/training-builder.html">Open the prototype on its own page</a>
+</Prototype>
 
 <Iterations>
-  <Iteration
-    version="v1"
-    date="TODO"
-    trigger="TODO"
-    change="Placeholder change."
-  />
+<Iteration
+  version="v1, the only version so far"
+  date="November 2026"
+  trigger="The reports after my three sessions, each naming one rule too late"
+  change="Moved the rule from the report into the tray, as one line per category that will earn nothing, with a hatched bar and an enabled Confirm."
+>
+There is one version. I have not changed it from feedback yet. If the test below or a player's comments change it, the next version goes here with its date and the reason.
+
+{/* AWAITING STEFAN'S CHECK: the date of the first prototype version. V02 only gives 15 to 17 November for the play sessions. */}
+</Iteration>
 </Iterations>
 
 <Findings>
-  <Finding who="TODO" task="TODO">
-    Placeholder finding.
-  </Finding>
+<Finding who="Awaiting Stefan's test" task="three people, one task, both versions">
+Status: not run yet. The test is: three people who play mobile games and do not play Top Eleven. The task is "Set up a training session so that Condition earns Teamplay." Each person gets the "Today" version or the "Proposed" version first, and I swap the order from person to person. I record the "Sessions started" count from the prototype and one sentence from each person. I will list who they were. They are not Top Eleven players and three people is not a sample.
+
+{/* AWAITING STEFAN'S TEST (ZADACI 1.3). Replace this whole Finding with one Finding per person: who they were, which version first, sessions started in each, one quote. Do NOT invent numbers. If the test is not run, replace the text with one sentence: "No test has been run." */}
+</Finding>
 </Findings>
 
-<Prototype href="TODO">Placeholder prototype note.</Prototype>
+<Outcome>
+There is no outcome to report. This is a study, nothing shipped, and nobody at Nordeus has seen it. What exists is a reading of one flow, a proposal and a prototype that models two rules.
+</Outcome>
 
-<Outcome>Placeholder outcome.</Outcome>
+<StillWrong>
+These are open, in the order I would close them.
 
-<StillWrong>Placeholder open problem.</StillWrong>
+1. **The info button.** The tray has an info button beside the bars and one beside Condition. I have not yet written down what they explain. If the rules are listed there, the finding changes from "not told" to "told behind a tap", and the proposal still stands.
+2. **Rule three.** I know two rules for certain. I only half understand the third, about variation: the session 2 report called my drills too similar. I do not know how different they have to be. The prototype does not model it.
+3. **Condition in session 3.** Condition earned nothing in session 3 with eight players and a physical drill, and I do not know why. The report named a different rule.
+4. **The numbers.** Nordeus can see how many sessions a new manager starts before the first Teamplay gain. If the median is one, this is a small problem. If it is three, it is not. I cannot see that.
+5. **Later levels.** Teamplay drills unlock at training level 6 and may change this flow. I studied level 5.
 
-<AINote>Placeholder note on what AI did and what I decided.</AINote>
+{/* AWAITING STEFAN'S CHECK: items 1 to 3 are the three open items from V02 and must stay open on the page. Items 4 and 5 are V02's other two. If ZADACI 1.1 or 1.2 closes any of them, edit here. */}
+</StillWrong>
+
+<AINote>
+I used AI coding tools to build the wireframe prototype and to help draft this page from my notes. The play, the captures, the reading of the flow and the proposal are mine, and I decided what the page claims.
+</AINote>
+
+Top Eleven is a game by Nordeus. The screenshots are from my own club and are shown here for critique.

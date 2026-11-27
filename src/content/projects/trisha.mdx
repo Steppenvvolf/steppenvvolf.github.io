@@ -1,0 +1,71 @@
+---
+slug: trisha
+title: Berbernica Triša
+oneLine: A website for a barbershop, with four-step online booking and a small shop. It replaced the paper appointment book.
+template: boards
+departments:
+  - product
+order:
+  product: 6
+spec:
+  role: UI/UX and front-end design
+  team: Me, for the owner
+  dates: "2026"
+  platform: Web, installable
+  engine: Next.js 14, React 18, TypeScript, hand-written CSS
+  status: Offline since September 2026. Shown here from the design boards.
+  mine: The booking flow, the screens, the design system, the owner's phone admin and the front end.
+  notMine: Prices, ratings and opening hours inside the screens, which are the client's content. The photos, which the client owns.
+evidence:
+  - shipped
+cover: ../../assets/projects/trisha/cover.webp
+coverAlt: The Berbernica Triša home page on a desktop browser and a phone. A dark page with a barber pole, tools and a gold booking button.
+leakTerms:
+  - Triša
+  - Trisha
+  - Berbernica
+minor: false
+---
+
+import problem from '../../assets/projects/trisha/board-problem.webp';
+import keyFlow from '../../assets/projects/trisha/board-key-flow.webp';
+import responsive from '../../assets/projects/trisha/board-responsive.webp';
+import system from '../../assets/projects/trisha/board-design-system.webp';
+import details from '../../assets/projects/trisha/board-details.webp';
+import scope from '../../assets/projects/trisha/board-scope.webp';
+
+{/* IMAGE NOTES: all boards 1600 px wide. The key flow board is 1600 x 2661, very tall. */}
+{/* CONFLICT: "over 388 bookings via the site" (TRI-01) and the "4.9 Google" rating are owner data with no surviving logs. Banned claim 12. I left both out. Stefan may add them with the caveat. */}
+{/* CONFLICT: who built the back end. DOC-TRI says Stefan alone. Memory says a hired freelance colleague did the backend on Trisha (C-12, TRI-07). The spec says "Me, for the owner". Stefan to resolve. */}
+{/* CONFLICT: the old page title is "Trisha". The task title is "Berbernica Triša". The leakTerms cover both. */}
+{/* CONFLICT: evidence label SHIPPED BUILD is for design boards of a site now offline, same as the Smokin' Hot page. Stefan to confirm. */}
+{/* NOTE: TRI-05 (device and screen-reader checklist "worked well") has no filled-in results, so it is not claimed. */}
+
+A single-location barbershop wanted to replace its pen-and-paper appointment book with a phone-first scheduler. Customers are 18 to 60 and over. They book from a phone, and they need to know the slot is real and what it costs before they commit.
+
+## What I decided
+
+The shop has one chair, so there is no barber picker. Booking is four steps with a progress line: service, date, time, details. Service rows show name, duration and price before anything is chosen. The date strip greys out the closed day. A check for overlapping durations means two bookings cannot take the same slot, and taken slots are struck through. A Belgrade-time bug was found and fixed. The details step asks for name and phone first, marks email optional and says why the phone is asked.
+{/* L:TRI-01 */}
+
+The owner asked for something against no-shows. A colleague and I researched it online. We added a 30 percent surcharge for a late cancel under a 2-hour rule, and a loyalty reward after 6 visits. The price and the penalty show before the customer commits. I have no data on the no-show rate.
+{/* L:TRI-02 */}
+
+The owner's admin is built for a phone. It has a thumb-sized PIN pad, a day list for today, the week and the month, one-tap done, no-show and cancel, a walk-in form and a customer profile. The owner used it daily. Push notifications came from an owner request.
+{/* L:TRI-03, TRI-04 */}
+
+The site had Serbian in Cyrillic and Latin, switchable, a small shop, and an installable web app with an offline page.
+
+## Boards
+
+<Evidence src={problem} alt="Board 2. From the paper appointment book to the phone. The home page leads with one gold action." label="SHIPPED BUILD" />
+
+<Evidence src={keyFlow} alt="Board 3. The four booking screens with a progress line above: service, date, time, details." label="SHIPPED BUILD" />
+
+<Evidence src={responsive} alt="Board 4. The home page and the price list at desktop 1280, tablet 768 and phone 375." label="SHIPPED BUILD" />
+
+<Evidence src={system} alt="Board 5. Colour swatches with hex values, four typefaces, buttons, the script toggle and the progress line." label="SHIPPED BUILD" />
+
+<Evidence src={details} alt="Board 6. The selected service, date strip, time slots, booking header, shop grid and product page." label="SHIPPED BUILD" />
+
+<Evidence src={scope} alt="Board 7. Public pages, booking, shop, script switch, installable web app and tools." label="SHIPPED BUILD" />

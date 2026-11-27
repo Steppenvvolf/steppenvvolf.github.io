@@ -1,0 +1,80 @@
+---
+slug: waylo
+title: Waylo
+oneLine: Intercity carpooling as a Telegram Mini App. I redesigned a BlaBlaCar-style service around what Telegram already gives the user.
+template: brief
+departments:
+  - product
+order:
+  product: 4
+spec:
+  role: UI/UX and front-end design
+  team: Me
+  dates: "2026"
+  platform: Telegram Mini App
+  engine: React and Tailwind
+  status: Live but not in use. Paused while I work on another product.
+  mine: The user flows, the screens, the design system and the front end.
+  notMine: Telegram's native controls, such as the main button and the back button. Reference costs and legal terms.
+evidence:
+  - shipped
+cover: ../../assets/projects/waylo/cover.webp
+coverAlt: Three Waylo screens in dark mode. A driver ride list with prices beside reference costs, the cost per seat step with a reference badge, and a rider bookings list with status chips.
+leakTerms:
+  - Waylo
+minor: false
+links:
+  - label: Open Waylo (needs Telegram)
+    href: https://waylo.pages.dev
+---
+
+import route from '../../assets/projects/waylo/publish-route.webp';
+import cost from '../../assets/projects/waylo/publish-cost.webp';
+import review from '../../assets/projects/waylo/publish-review.webp';
+import lists from '../../assets/projects/waylo/lists.webp';
+
+{/* IMAGE NOTES: cover is 1600 x 900. The four screen boards are 1200 x 1000 each, borderline for full width. The interface in them is in Serbian. Dark Serbian screenshots may be shown publicly (QFS Waylo Q13). */}
+{/* CONFLICT: His CV says "User research (Reddit) showed riders prioritize safety and reliability over gamification". Ledger WAY-02, C-21 and banned claim 6: the responses are lost and cannot be shown as a result. I wrote that the survey happened and the responses were not kept. */}
+{/* CONFLICT: Status. V02 CV says "pilot, now paused". QFS says live but not being used (C-21). I used the QFS wording. */}
+{/* NOTE: usage numbers (7 users, 4 rides, 0 purchases) are the only ones the ledger allows (banned claim 7). I included users and rides. No "30 founding drivers", no legal opinion, no accessibility check re-run. */}
+{/* CONFLICT: "audit". Waylo has ten expert-style review documents written with AI help, and a "design audit" scored about 71 of 100. Ledger C-30 says call it a design review, AI-assisted. I did so. */}
+
+## The challenge
+
+I took an existing kind of app, intercity carpooling in the style of BlaBlaCar, and asked what changes when it lives inside Telegram. There is nothing to install. Identity and theme come from Telegram, so there is no sign-up and the app follows the user's light or dark mode. The main button and the back button are native. A ride can be shared as a link into a chat. With no commission and no moderator, the interface has to carry trust. That means visible reference prices, clear booking states and a profile that shows reliability.
+
+## Flow and navigation
+
+Search is the home screen. A rider picks a route and date, compares rides, opens one and asks for a seat. The driver approves or declines. The exact pickup place and contacts appear only after approval. A driver publishes a ride in six steps. Report and block are one tap away. A persistent bar has four tabs: Search, Bookings, Rides and Profile. I added it on 19 May 2026 after a review found no persistent navigation.
+{/* L:WAY-03, WAY-04 */}
+
+<Evidence src={route} alt="Step 1 of 6 of the publish flow, with a predefined or custom route toggle." label="SHIPPED BUILD" />
+
+<Evidence src={cost} alt="Seats with manual or automatic approval, then the cost per seat with a reference badge and a recommendation note." label="SHIPPED BUILD" />
+
+## What first users said and what changed
+
+First-time users, who were regular BlaBlaCar users and not tech savvy, found it "complex and unclear". They expected a mobile-app look, not a Telegram app. That led to a clarity pass: a two-role model, tabs shown by role and empty states that fit the role.
+{/* L:WAY-01 */}
+
+I also ran an informal survey on Reddit early on. I did not keep the responses, so I do not draw on it.
+{/* L:WAY-02 */}
+
+## Trust and pricing
+
+Every ride card shows the driver's price next to a reference cost. The publish form calls the reference a recommendation: you decide. Riders see whether a price is fair, and drivers keep control. Reliability colours are calm green and amber, never alarming red. Rides have a public safety-share link. Badges are framed as social proof, with no points, streaks or confetti.
+{/* L:WAY-05 */}
+
+<Evidence src={review} alt="Ride preferences as checkboxes and a review card listing route, departure, seats, price and approval." label="SHIPPED BUILD" />
+
+<Evidence src={lists} alt="A driver ride list with prices and reference costs, and a rider bookings list with status chips." label="SHIPPED BUILD" />
+
+## What changed on the device
+
+I checked the screens on a phone and fixed three bugs. Two of them were these. The main button showed Telegram blue instead of the brand green. The on-screen keyboard hid all but the first city matches, so it looked as if most cities were missing. The city picker now opens as a full-screen search with the input at the top. The ten review documents I wrote with AI help, and a design review that scored about 71 of 100, were heuristic reviews, not user research.
+{/* L:WAY-07, WAY-06; keyboard bug detail is from the old site */}
+
+## Where it stands
+
+Seven users and four rides in total. The app is live, and I stopped to focus on another product. It has not had a screen-reader check.
+{/* L:WAY-02; banned claim 7; WAY-07 */}

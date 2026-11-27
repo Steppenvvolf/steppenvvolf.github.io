@@ -1,0 +1,105 @@
+---
+slug: milc-profile-room
+title: MILC profile room
+oneLine: Flow and structure for a 3D profile room in a virtual world. I compared three ways to edit it and reached a prototype before the project paused.
+template: ux-case
+departments:
+  - ux
+  - game
+order:
+  ux: 3
+  game: 3.5
+spec:
+  role: Lead Designer. I set the UX and UI direction for the room.
+  team: Welt der Wunder, MILC. A graphic designer and a front-end developer produced the UI.
+  dates: Apr 2023 to Apr 2024
+  platform: Real-time 3D on the web
+  engine: Unreal Engine 5, with the flow drawn in tldraw
+  status: Prototype with a sample profile and fixed content. The project paused. No usage numbers.
+  mine: The flow, the four content modes, the pattern for viewing an item and the comparison of three edit models. User stories for the visitor and the profile owner.
+  notMine: The UI itself, produced by a graphic designer and a front-end developer. The requirements, which came from the CEO and the board.
+evidence:
+  - prototype
+cover: ../../assets/projects/milc-profile-room/cover.png
+coverAlt: Screen flow of the 3D profile room, drawn in tldraw, with the room wireframe at the top and screens from Unreal Engine 5 below.
+leakTerms:
+  - profile room
+minor: false
+---
+
+import flow from '../../assets/projects/milc-profile-room/cover.png';
+
+{/* IMAGE NOTES: cover.png is 3000 x 1635, 1.5 MB. The member shown is a demo persona. An unused larger export exists (Public Profile ROom.png, 6176 x 3367, 6.9 MB), not copied. */}
+{/* CONFLICT: Title. MILC-PAGE, his CV and the old site say Lead Designer. LinkedIn says Senior Level Designer (C-08). */}
+{/* CONFLICT: Research. LinkedIn says he used feedback and user behaviour to revise navigation. MILC-PAGE says there was no user research (C-09). I used MILC-PAGE. */}
+{/* CONFLICT: End date (C-26), same as the environments page. */}
+{/* STATUS: order.game is 3.5 so it sits after game jams and before personal studies in Game Design. Opus to set the real position. */}
+{/* STATUS: the old page says one of the three decisions is built and two are designed proposals. It does not say which is built. The four modes are in the prototype, so I wrote that. Stefan to confirm. */}
+
+<Brief>
+A person's work, background and social channels are spread across several sites. A creative director who wants a possible client to understand their work sends a portfolio, a profile and links, one by one. A flat profile gives little room to present all of it as one curated experience. The brief was a 3D profile room in the MILC world, where a visitor explores a person's work and gets in touch.
+</Brief>
+{/* L:MILC-01 */}
+
+<Users>
+There were two users: the visitor and the profile owner. I wrote user stories for both. The requirements came from the CEO and the board and from desk work. There was no user research.
+</Users>
+{/* L:MILC-03, C-09 */}
+
+<Flow>
+The visitor opens a profile room and sees the person's picture, name and title. They choose one of four modes: Spotlight, Portfolio, Connect or About. One mode is active at a time. In Spotlight and Portfolio they pick a content set from a side panel. In Connect they pick a platform. About has no side panel, so that step is gone. The visitor can rotate, zoom or click an item, then return to the room. At the end they select "Get in touch", then "Contact me".
+{/* L:MILC-01 */}
+
+One pattern shows any item: room view, focus, expanded view, back. A visitor learns it once, and it works for every content type.
+{/* L:MILC-01 */}
+
+One state rule: when a visitor starts a video, music pauses or gets quieter, and only one video plays at a time.
+{/* L:MILC-01 */}
+
+<Evidence src={flow} alt="Screen flow of the profile room, with the room wireframe at the top. The member shown is a demo persona." label="PROTOTYPE" />
+</Flow>
+
+<Wireframes>
+The room wireframe is the top row of the flow image above. I drew the flow in tldraw with screens from Unreal Engine 5.
+</Wireframes>
+
+<Iterations>
+  <Iteration
+    version="Edit model"
+    date="2023 to 2024"
+    trigger="The profile owner needs a way to change what the room shows."
+    change="I compared three ways to edit: a web dashboard, placing items on a grid in 3D, and free editing. A dashboard alone feels like filling in a form. Free editing is harder to learn and build, and can break the room layout. I proposed a dashboard with fixed slots in the room. This is a proposal and was not built."
+  />
+  <Iteration
+    version="Four modes"
+    date="2023 to 2024"
+    trigger="Showing everything at once would make the room feel cluttered."
+    change="Four content modes with curated content, one active at a time. This is in the prototype."
+  />
+</Iterations>
+{/* L:MILC-02, MILC-01 */}
+
+<Findings>
+I did not test this with users. Nobody outside the team used the prototype, and there are no usage numbers.
+</Findings>
+{/* L:MILC-03 */}
+
+<Prototype>
+The prototype has a sample profile and fixed content, in Unreal Engine 5. It is not public.
+</Prototype>
+{/* L:MILC-01 */}
+
+<Outcome>
+The room reached the prototype stage, then the project paused. There are no usage numbers.
+</Outcome>
+{/* L:MILC-01 */}
+
+<StillWrong>
+Three hints look like buttons: "Drag to rotate", "Scroll to zoom" and "Click to explore". They should be one quiet guidance bar, so they do not look clickable.
+</StillWrong>
+{/* L:MILC-06 */}
+
+<AINote>
+I drew the flow in tldraw and did not use AI tools for this room.
+</AINote>
+{/* CONFLICT: the AI note is a guess. No source says whether AI tools were used on this piece. MILC-05 mentions an AI-assisted artist-brief workflow, for the environments. Stefan to confirm or rewrite. */}

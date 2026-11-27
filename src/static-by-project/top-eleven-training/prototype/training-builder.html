@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Wireframe prototype of a training session builder, today and proposed. An unsolicited study, not made with or for Nordeus.">
+<link rel="icon" href="data:,">
+<title>Prototype: a training session builder that gives the rule before the session</title>
+<style>
+:root{--ink:#161616;--soft:#595959;--rule:#c9c9c9;--panel:#f3f3f3;--mark:#d92d20;--ok:#1a7f4b}
+*{box-sizing:border-box}
+html{font-family:"Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.4;color:var(--ink);background:var(--panel)}
+body{margin:0;padding:16px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;margin-bottom:14px}
+.lbl{font-size:.82rem;color:var(--soft);display:block;margin-bottom:4px}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{border:0;background:#fff;padding:0 14px;min-height:44px;cursor:pointer;border-right:1.5px solid var(--ink)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.plain{border:1.5px solid var(--ink);background:#fff;border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px;align-items:start}
+.screen{border:2px solid var(--ink);border-radius:14px;background:#fff;overflow:hidden}
+.title{border-bottom:1.5px solid var(--ink);padding:10px 16px;font-weight:700;display:flex;justify-content:space-between}
+.cols{display:grid;grid-template-columns:1.7fr 1fr;gap:0}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pgrid .pl{margin:0}
+.col{padding:12px 16px}
+.col + .col{border-left:1px solid var(--rule)}
+.col h2{font-size:.95rem;margin:0 0 8px}
+.pl{display:flex;align-items:center;gap:10px;border:1.5px solid var(--rule);border-radius:8px;min-height:44px;padding:0 10px;margin-bottom:6px;cursor:pointer;background:#fff;width:100%;text-align:left}
+.pl[aria-pressed="true"]{border-color:var(--ink);background:#ececec}
+.pl .box{width:18px;height:18px;border:1.5px solid var(--ink);border-radius:4px;flex:none;position:relative}
+.pl[aria-pressed="true"] .box::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.role{margin-left:auto;font-size:.75rem;border:1px solid var(--rule);border-radius:10px;padding:1px 8px;color:var(--soft)}
+.role.att{border-color:var(--ink);color:var(--ink)}
+.dr{display:block;width:100%;text-align:left;border:1.5px solid var(--rule);border-radius:8px;min-height:52px;padding:6px 10px;margin-bottom:6px;cursor:pointer;background:#fff}
+.dr[aria-pressed="true"]{border-color:var(--ink);background:#ececec}
+.dr small{display:block;color:var(--soft);font-size:.78rem}
+.tray{border-top:1.5px solid var(--ink);padding:12px 16px;display:grid;grid-template-columns:auto 1fr auto auto;gap:12px 18px;align-items:center;background:#fafafa}
+.count{font-weight:700;font-variant-numeric:tabular-nums}
+.cats{display:flex;gap:12px}
+.cat{width:64px}
+.cat .name{font-size:.72rem;color:var(--soft);display:block;margin-bottom:3px}
+.cat .m{height:10px;border-radius:5px;background:#dcdcdc;overflow:hidden}
+.cat .m i{display:block;height:100%;width:0;background:var(--ink);transition:width .25s ease-out}
+.cat.on .m i{width:100%}
+.cat.no .m i{width:100%;background:repeating-linear-gradient(45deg,#fff 0 4px,var(--mark) 4px 6px)}
+.cost{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.cost small{display:block;font-weight:400;color:var(--soft);font-size:.75rem}
+.go{min-height:48px;padding:0 22px;border-radius:10px;border:1.5px solid var(--ink);background:var(--ink);color:#fff;font-weight:700;cursor:pointer}
+.go.off{background:#e4e4e4;color:#767676;border-color:#c9c9c9;cursor:not-allowed}
+.why{grid-column:1 / -1;margin:0;padding:0;list-style:none}
+.why li{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1.5px solid var(--rule);border-left:5px solid var(--mark);border-radius:6px;padding:8px 12px;margin-top:6px;background:#fff;animation:in .22s ease-out}
+.why button{border:1.5px solid var(--ink);background:#fff;border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer;flex:none}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.report{padding:16px}
+.rings{display:flex;gap:16px;justify-content:center;margin:6px 0 16px}
+.ring{width:84px;height:84px;border-radius:50%;border:5px solid #dcdcdc;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:1.3rem;line-height:1}
+.ring small{font-size:.68rem;font-weight:400;color:var(--soft);margin-top:3px}
+.ring.up{border-color:var(--ink);animation:pop .3s ease-out}
+@keyframes pop{from{transform:scale(.85)}to{transform:none}}
+.msg{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1.5px solid var(--ink);border-radius:8px;padding:10px 12px;background:#fafafa}
+.side h1{font-size:1.1rem;margin:0 0 8px}
+.side p{margin:0 0 10px}
+.score{border:1.5px solid var(--ink);background:#fff;border-radius:8px;padding:12px 14px}
+.score h2{font-size:.95rem;margin:0 0 8px}
+.score div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid #e4e4e4;font-size:.92rem}
+.score div:first-of-type{border-top:0}
+.score b{font-variant-numeric:tabular-nums}
+.small{font-size:.8rem;color:var(--soft);margin-top:12px}
+@media (max-width:900px){.stage{grid-template-columns:1fr}.cols{grid-template-columns:1fr}.col + .col{border-left:0;border-top:1px solid var(--rule)}.tray{grid-template-columns:1fr 1fr}.cats{grid-column:1 / -1}}
+@media (prefers-reduced-motion:reduce){.why li,.ring.up{animation:none}.cat .m i{transition:none}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div><span class="lbl">Version</span>
+    <div class="seg" role="group" aria-label="Version">
+      <button type="button" data-v="today">Today: rule in the report</button>
+      <button type="button" data-v="new">Proposed: rule in the builder</button>
+    </div>
+  </div>
+  <button type="button" class="plain" id="reset">Start again</button>
+</div>
+
+<div class="stage">
+  <div class="screen" id="screen" aria-live="polite"></div>
+  <div class="side">
+    <h1 id="t"></h1>
+    <div id="b"></div>
+    <div class="score" id="score"></div>
+    <p class="small">Wireframe prototype of a training session builder, built for this page with AI coding tools. It is not Top Eleven and does not use its art. It models only the two rules the game stated to me: Condition Teamplay needs 8 players, and Attack Teamplay needs 3 players with attack roles. Squad, drills and costs are test data.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var PLAYERS = [["Rabusic","GK"],["Ristic","DL"],["Milosavljevic","DC"],["Conic","DC"],["Nalesso","DR"],["Lovre","MC"],["Bahamboula","MC"],["Jovic","MC"],["Miladinovic","AML"],["Vazquez","AMR"],["Gavrilovic","ST"],["Delande","ST"]];
+  var ATT = {AML:1, AMR:1, ST:1};
+  var DRILLS = [["att","Attack drill","Passing, shooting"],["def","Defense drill","Heading, positioning"],["pos","Possession drill","Passing, creativity"],["con","Condition drill","Fitness, speed"]];
+  var NAMES = {att:"Attack", def:"Defense", pos:"Possession", con:"Condition"};
+  var COST = [0, 1, 2.25, 3.75, 5.25];
+  var S;
+  function fresh(v){ return { v: v, sel: [1,1,1,1,1,1,1,0,0,0,0,0], dr: {def:1, con:1}, view: "build", last: null, sessions: 0, spent: 0, late: 0, early: {} }; }
+  S = fresh(q.get("v") === "today" ? "today" : "new");
+  if (q.get("demo") === "report"){ S.v = "today"; }
+  var screen = document.getElementById("screen");
+  function el(tag, attrs, kids){ var e = document.createElement(tag); if (attrs) for (var k in attrs){ if (k === "text") e.textContent = attrs[k]; else if (k in e) e[k] = attrs[k]; else e.setAttribute(k, attrs[k]); } (kids||[]).forEach(function(c){ if (c) e.appendChild(c); }); return e; }
+  function count(){ return S.sel.reduce(function(a,b){ return a + b; }, 0); }
+  function attackers(){ var n = 0; PLAYERS.forEach(function(p, i){ if (S.sel[i] && ATT[p[1]]) n++; }); return n; }
+  function nDrills(){ return Object.keys(S.dr).filter(function(k){ return S.dr[k]; }).length; }
+  // the two rules the game stated, in the order it reported them
+  function problems(){
+    var out = [];
+    if (S.dr.con && count() < 8) out.push({cat:"con", text:"Condition will earn nothing: it needs 8 players, " + count() + " selected.", report:"We need 8 players to get Condition Teamplay from drills.", fix:"Select players"});
+    if (S.dr.att && attackers() < 3) out.push({cat:"att", text:"Attack will earn nothing: it needs 3 players with attack roles, " + attackers() + " selected.", report:"We need 3 players with attack roles to get Attack Teamplay from drills.", fix:"Select players"});
+    return out;
+  }
+  function build(){
+    screen.innerHTML = "";
+    screen.appendChild(el("div",{className:"title"},[el("span",{text:"Training session"}), el("span",{text:"Step 1 of 2: build"})]));
+    var grid = el("div",{className:"pgrid"}); var c1 = el("div",{className:"col"},[el("h2",{text:"Players"}), grid]);
+    PLAYERS.forEach(function(p, i){
+      var b = el("button",{type:"button",className:"pl"},[el("span",{className:"box"}), el("span",{text:p[0]}), el("span",{className:"role" + (ATT[p[1]] ? " att" : ""), text:p[1]})]);
+      b.setAttribute("aria-pressed", String(!!S.sel[i]));
+      b.addEventListener("click", function(){ S.sel[i] = S.sel[i] ? 0 : 1; render(); var again = screen.querySelectorAll(".pl")[i]; if (again) again.focus(); });
+      grid.appendChild(b);
+    });
+    var c2 = el("div",{className:"col"},[el("h2",{text:"Drills"})]);
+    DRILLS.forEach(function(d, i){
+      var b = el("button",{type:"button",className:"dr"},[el("span",{text:d[1]}), el("small",{text:d[2]})]);
+      b.setAttribute("aria-pressed", String(!!S.dr[d[0]]));
+      b.addEventListener("click", function(){ S.dr[d[0]] = S.dr[d[0]] ? 0 : 1; render(); var again = screen.querySelectorAll(".dr")[i]; if (again) again.focus(); });
+      c2.appendChild(b);
+    });
+    screen.appendChild(el("div",{className:"cols"},[c1, c2]));
+    var probs = problems(), bad = {}; probs.forEach(function(p){ bad[p.cat] = 1; });
+    var cats = el("div",{className:"cats"});
+    ["att","def","pos","con"].forEach(function(k){
+      var cls = "cat" + (S.dr[k] ? (S.v === "new" && bad[k] ? " no" : " on") : "");
+      cats.appendChild(el("div",{className:cls},[el("span",{className:"name",text:NAMES[k]}), el("div",{className:"m"},[el("i")])]));
+    });
+    var ok = count() > 0 && nDrills() > 0;
+    var go = el("button",{type:"button",className:"go" + (ok ? "" : " off"),text:"Start session"}); go.setAttribute("aria-disabled", String(!ok));
+    go.addEventListener("click", function(){ if (!ok) return; start(); });
+    var tray = el("div",{className:"tray"},[el("div",{className:"count",text:"Players × " + count()}), cats, el("div",{className:"cost"},[el("span",{text:"−" + COST[nDrills()].toFixed(2) + "%"}), el("small",{text:"condition"})]), go]);
+    if (S.v === "new" && probs.length){
+      var ul = el("ul",{className:"why"});
+      probs.forEach(function(p){
+        S.early[p.cat] = 1;
+        var fix = el("button",{type:"button",text:p.fix}); fix.addEventListener("click", function(){ var first = screen.querySelector('.pl[aria-pressed="false"]'); if (first) first.focus(); });
+        ul.appendChild(el("li",{},[el("span",{text:p.text}), fix]));
+      });
+      tray.appendChild(ul);
+    }
+    if (!ok) tray.appendChild(el("p",{className:"why",text:"Pick at least one player and one drill."}));
+    screen.appendChild(tray);
+  }
+  function start(){
+    var probs = problems(), bad = {}; probs.forEach(function(p){ bad[p.cat] = 1; });
+    var gains = {}; ["att","def","pos","con"].forEach(function(k){ gains[k] = S.dr[k] && !bad[k] ? 2 : 0; });
+    S.sessions++; S.spent += COST[nDrills()];
+    var shown = probs[0] || null;                       // the report names one cause at a time
+    if (shown && !S.early[shown.cat]) S.late++;
+    S.last = { gains: gains, msg: shown }; S.view = "report"; render();
+    var h = screen.querySelector(".title span"); if (h){ h.tabIndex = -1; h.focus({preventScroll:true}); }
+  }
+  function report(){
+    screen.innerHTML = "";
+    screen.appendChild(el("div",{className:"title"},[el("span",{text:"Training report"}), el("span",{text:"Step 2 of 2"})]));
+    var rings = el("div",{className:"rings"});
+    ["att","def","pos","con"].forEach(function(k){ var g = S.last.gains[k]; rings.appendChild(el("div",{className:"ring" + (g ? " up" : "")},[el("span",{text:"+" + g}), el("small",{text:NAMES[k]})])); });
+    var box = el("div",{className:"report"},[rings]);
+    var back = el("button",{type:"button",className:"plain",text: S.last.msg ? S.last.msg.fix : "Build another session"});
+    back.addEventListener("click", function(){ S.view = "build"; render(); });
+    box.appendChild(el("div",{className:"msg"},[el("span",{text: S.last.msg ? S.last.msg.report : "Every category you trained earned Teamplay."}), back]));
+    screen.appendChild(box);
+  }
+  function side(){
+    var t = document.getElementById("t"), b = document.getElementById("b");
+    if (S.v === "today"){
+      t.textContent = "Today: the rule arrives in the report";
+      b.innerHTML = "<p>Seven players and two drills are picked, as in my first session. Start it and read the report. Then try to fix it, and add an Attack drill.</p>";
+    } else {
+      t.textContent = "Proposed: the rule arrives in the builder";
+      b.innerHTML = "<p>The same session. The tray says what it will not earn and why, before any condition is spent. Starting anyway is still allowed.</p>";
+    }
+    document.getElementById("score").innerHTML = "<h2>What it cost to learn the rules</h2>" +
+      "<div><span>Sessions started</span><b>" + S.sessions + "</b></div>" +
+      "<div><span>Condition spent</span><b>" + S.spent.toFixed(2) + "%</b></div>" +
+      "<div><span>Rules first seen after a session</span><b>" + S.late + "</b></div>";
+    document.querySelectorAll("[data-v]").forEach(function(x){ x.setAttribute("aria-pressed", String(x.dataset.v === S.v)); });
+  }
+  function render(){ if (S.view === "report") report(); else build(); side(); }
+  document.querySelectorAll("[data-v]").forEach(function(x){ x.addEventListener("click", function(){ S = fresh(x.dataset.v); render(); }); });
+  document.getElementById("reset").addEventListener("click", function(){ S = fresh(S.v); render(); });
+  render();
+  if (q.get("demo") === "report") start();
+})();
+</script>
+</body>
+</html>

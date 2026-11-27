@@ -1,0 +1,89 @@
+---
+slug: ac-nexus-vr
+title: Assassin's Creed Nexus VR
+oneLine: Four missions for a Meta Quest game, two of them mine end to end. I built objectives, stealth routes and puzzles around what a player can do in VR.
+template: game-case
+departments:
+  - level
+order:
+  level: 2
+spec:
+  role: Level and mission designer
+  team: Ubisoft Belgrade, with other level designers
+  dates: Sep 2021 to Aug 2022
+  platform: Meta Quest
+  engine: Unity
+  status: Released
+  mine: Missions 2, 3, 4 and 13. Objectives, mission flow, stealth and combat routes, puzzles, AI setup and scripted events. Two of the four from start to end.
+  notMine: The city layout, which was fixed before the missions. Other level designers supported the missions I owned.
+evidence:
+  - shipped
+cover: ../../assets/projects/ac-nexus-vr/cover.webp
+coverAlt: The Venice clocktower puzzle space, a large clock mechanism in a timber and brick room with a workbench in the foreground.
+leakTerms:
+  - Nexus VR
+  - Clocktower
+  - Cult of Hermes
+minor: false
+links:
+  - label: Mission 2 in the walkthrough
+    href: https://youtu.be/ZNivNsFxgYY?t=1190
+  - label: Mission 3 in the walkthrough
+    href: https://youtu.be/ZNivNsFxgYY?t=2734
+  - label: Mission 4 in the walkthrough
+    href: https://youtu.be/ZNivNsFxgYY?t=3556
+  - label: Mission 13 in the walkthrough
+    href: https://youtu.be/ZNivNsFxgYY?t=19063
+---
+
+import dock from '../../assets/projects/ac-nexus-vr/dock-market.webp';
+import tunnels from '../../assets/projects/ac-nexus-vr/monteriggioni-tunnels.webp';
+
+{/* IMAGE NOTES: all three images are 1412 px wide or more. No small images. */}
+{/* CONFLICT: Dates follow LinkedIn (Level Designer Sep 2021 to Aug 2022, ledger C-24). His new CV says Oct 2020 to Aug 2022 for the whole Ubisoft block. */}
+{/* CONFLICT: Label of the dock image is a guess (STUDY). I do not know if it is a shipped frame, an editor view or a schematic. Stefan to confirm. */}
+
+<PlayerProblem>
+In VR the player has hands and a head, not a controller and a camera. Scale, sightlines and readability all behave differently. The city could not be changed, so I built the missions inside it. The spaces had to be dense and legible and give more than one route: stealth as the intended path, combat as the fallback.
+</PlayerProblem>
+{/* L:UBI-03 */}
+
+## Intent
+
+Objectives, stealth routes and puzzles that a player can do comfortably in VR. I did not run an ergonomics test.
+{/* L:UBI-03 */}
+
+## Layout and flow
+
+Mission 13, the Cult of Hermes dock market, has three readable approaches. Smaller connections, hiding spaces and traversal options sit between them. In the Monteriggioni Tunnels I built a wave-based combat sequence that ends in a larger knight encounter. Mission logic connects to animation, VFX and audio hooks.
+{/* L:UBI-01 */}
+
+## What testing showed and what changed
+
+In the dock market, a randomised placement of chests and keys felt overwhelming in the prototype. I simplified where the objectives sit and kept the three-route structure.
+{/* L:UBI-01 */}
+
+In the Venice clocktower, the clues were easy to read in the blockout. After art and lighting they were harder to find. I changed the flow and added movable props to bring the clarity back.
+{/* L:UBI-02 */}
+
+One boss entrance is solved with geometry: a wall opens, instead of an animation.
+{/* L:UBI-04 */}
+
+## Result
+
+Four missions are in the released game. The links open each one in a walkthrough.
+
+## My part and others' parts
+
+I owned missions 2, 3, 4 and 13. Other level designers supported them. The city layout was not mine.
+{/* L:UBI-03 */}
+
+## Media
+
+<Evidence src={dock} alt="The dock market in Venice seen from above, with moored boats, wooden jetties and a lit objective marker." label="STUDY" />
+
+Mission 13, dock market. I pitched the three-finger dock structure.
+
+<Evidence src={tunnels} alt="A dark stone tunnel with glowing markers and a hanging wooden panel." label="SHIPPED BUILD" />
+
+Monteriggioni Tunnels.

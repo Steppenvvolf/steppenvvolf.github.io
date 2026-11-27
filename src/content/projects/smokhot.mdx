@@ -1,0 +1,82 @@
+---
+slug: smokhot
+title: "Smokin' Hot"
+oneLine: An e-shop for a Serbian hot-sauce brand. Ten products, six languages, cash on delivery.
+template: boards
+departments:
+  - product
+order:
+  product: 5
+spec:
+  role: UI/UX and front-end design
+  team: Me, for the owner
+  dates: "2026"
+  platform: Web
+  engine: Next.js, React, TypeScript, Tailwind CSS
+  status: Live
+  mine: The screens, the design system, the heat scale, the checkout and the front end of the shop and its admin.
+  notMine: The products, the prices, the photos and the copy. The tour numbers on the home page are the owner's claims.
+evidence:
+  - shipped
+cover: ../../assets/projects/smokhot/cover.webp
+coverAlt: The Smokin' Hot e-shop home page on a desktop browser and a phone. A dark page with a red headline and the brand badge.
+leakTerms:
+  - Smokin' Hot
+  - smokinhot
+minor: false
+links:
+  - label: Smokin' Hot shop
+    href: https://smokinhot.rs
+---
+
+import problem from '../../assets/projects/smokhot/board-problem.webp';
+import keyFlow from '../../assets/projects/smokhot/board-key-flow.webp';
+import responsive from '../../assets/projects/smokhot/board-responsive.webp';
+import system from '../../assets/projects/smokhot/board-design-system.webp';
+import details from '../../assets/projects/smokhot/board-details.webp';
+import outcome from '../../assets/projects/smokhot/board-outcome.webp';
+
+{/* IMAGE NOTES: all boards are 1600 px wide. The cover is smokhot-card.webp, 1600 x 900. The old boards spell the brand "SmokHot" inside the image. Cut list 6.3: re-export with "Smokin' Hot". I cannot edit the images. Opus or Stefan to re-export the six boards. */}
+{/* CONFLICT: the live link https://smokinhot.rs comes from memory (project note), not from the old site. Confirm before publishing. */}
+{/* CONFLICT: evidence label. The boards are design presentations of the delivered screens. I labelled them SHIPPED BUILD. If they are redrawn or composed, change to REDRAWN. Stefan to confirm. */}
+{/* CONFLICT: who built the back end and the admin. DOC-SMH says solo. Memory says a hired freelance colleague did the backend on other client sites (C-12). Wording kept to "me, for the owner". */}
+
+The client makes and sells hot pepper sauces in Serbia. The brief was a shop with payment on delivery, and a look that is loud, dark and unmistakably rock and roll: a dark base with red, ember orange and acid yellow.
+{/* L:SMH-01 */}
+
+## What I decided
+
+I scanned five Serbian hot-sauce shops and wrote a one-line verdict on each, plus the rivals and global sellers. The written analysis was deleted.
+{/* L:SMH-01 */}
+
+I left out shop filters and testimonials on purpose. Most visitors already know the brand, there are few products, and the owner does not want to rely on testimonials.
+{/* L:SMH-02 */}
+
+The brief had a heat scale from 1 to 6. I cut it to four numbered, colour-coded levels and used it on the cards, the product page and the cart. A pair of prompts offers the other direction: "too hot? try milder" and "not enough? go hotter". I did not test whether people read the scale correctly.
+{/* L:SMH-03 */}
+
+Cash on delivery was a limit. I made it a headline chip and a simpler checkout that asks only for name, phone and address.
+{/* L:SMH-04 */}
+
+The owner is not technical. I built ten admin pages, a new-order alert, status emails to customers and a mobile admin drawer. The owner gave feedback on the live build, and I changed copy, labels and the About page.
+{/* L:SMH-05, SMH-06 */}
+
+The shop has six languages: Serbian, English, German, Russian, Romanian and Hungarian. The owner's market in Belgrade has many foreign visitors.
+{/* L:SMH-07 */}
+
+I did not run an accessibility or performance test on this site.
+{/* L:SMH-08 */}
+
+## Boards
+
+<Evidence src={problem} alt="Board 2. The brief, who the shop is for, and the home page opening on the brand, the offer and one action." label="SHIPPED BUILD" />
+
+<Evidence src={keyFlow} alt="Board 3. Browse, product and cart, with a product card, a product page with the heat meter, and a cart summary on phone screens." label="SHIPPED BUILD" />
+
+<Evidence src={responsive} alt="Board 4. The home page and a product page at desktop 1440 and mobile 390." label="SHIPPED BUILD" />
+
+<Evidence src={system} alt="Board 5. Colour swatches with roles, type samples, buttons, a status pill and the heat scale." label="SHIPPED BUILD" />
+
+<Evidence src={details} alt="Board 6. Heat scale, product card, mobile language menu, language switch and order summary." label="SHIPPED BUILD" />
+
+<Evidence src={outcome} alt="Board 7. Ten products, six languages, payment on delivery, and the front-end tools." label="SHIPPED BUILD" />

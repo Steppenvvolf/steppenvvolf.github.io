@@ -1,0 +1,89 @@
+---
+slug: lexardor
+title: LexArdor
+oneLine: A desktop AI assistant for Serbian law that shows its sources. Eight lawyers in two offices use it. I did the research, flows and UI, and built it with AI coding tools.
+template: brief
+departments:
+  - product
+order:
+  product: 3
+spec:
+  role: Research, flows, UI and the build, with AI coding tools
+  team: Me. A colleague develops the local AI model.
+  dates: Apr 2026 to now
+  platform: Windows desktop
+  engine: Claude Code and Codex for the build, tldraw for the flow
+  status: In use by 8 lawyers in 2 offices, 5 since April 2026 and 3 since September 2026. Not public. I fix issues as they come up.
+  mine: The research, the flows, the screens, the first-run setup, the privacy dialog and the citation states.
+  notMine: The local AI model, which a colleague develops. Legal content and the answers the model gives.
+evidence:
+  - shipped
+  - demo-data
+cover: ../../assets/projects/lexardor/cover.png
+coverAlt: A LexArdor answer in light mode with the articles it cites listed beside it.
+leakTerms:
+  - LexArdor
+minor: false
+---
+
+import privacy from '../../assets/projects/lexardor/privacy-blocked.png';
+import citations from '../../assets/projects/lexardor/citation-panel.png';
+import wizard from '../../assets/projects/lexardor/wizard-hardware.png';
+import flowFirst from '../../assets/projects/lexardor/user-flow.png';
+
+{/* IMAGE NOTES: cover, privacy-blocked and citation-panel are 1440 x 900. wizard-hardware is 1280 x 720, below 1200 only in height, fine. user-flow.png is 1062 x 406, too small (needs better source). All captured from a development build with test data. The ledger notes a reviewer flagged developer hardware text in the wizard screenshot (LEX-04). */}
+{/* CONFLICT: His CV says "Applied Jakob's Law ... cutting navigation from 8 to 5 sections ... across 92k legal articles; used daily by 8 lawyers". Ledger C-19 and banned claim 8 say no source for "eight to five" (the settings went from an 18-section scroll to 8 sections). The 92k figure and "daily" are in no ledger entry. I left all three out. */}
+{/* CONFLICT: Lawyer count. Decision 9 (01_DECISIONS.md) fixes it as 8 lawyers in 2 offices, 5 since Apr 2026 and 3 since Sep 2026. It replaces C-18 (5 at one firm). Used decision 9. */}
+{/* CONFLICT: Platform. The old page says Desktop app, LEX-07 says Windows install. I wrote Windows desktop. */}
+{/* NOTE: no law firm name (QFS LexArdor Q11), no revenue or price (banned claim 9), no answer-quality percentage (banned claim 8). */}
+{/* NOTE: dates "Apr 2026 to now" use the first release to lawyers. The build started earlier. */}
+
+## What the lawyers changed
+
+I have a law degree, and I first wanted this tool for myself. Legal paperwork tires me. The first release ran only on AI models on the lawyer's own computer, because client details should not leave the office.
+{/* L:LEX-02, LEX-07 */}
+
+The first feedback from the law office was about speed and precision. The local models were slow and often wrong. So I added an online model. When it is used, a local model first hides personal data in the question. If personal data cannot be hidden safely, sending is blocked and the dialog says what to do.
+{/* L:LEX-01, LEX-04 */}
+
+<Evidence src={privacy} alt="A dialog that blocks sending to the online model and says what to do next." label="DEMO DATA" />
+
+I moved the install target from a Mac appliance idea to Windows, because 90 percent of Serbian lawyers use Windows.
+{/* L:LEX-07 */}
+
+## An answer you can check
+
+Every answer lists the articles it relies on, and each article opens beside the answer. A citation the app cannot find in its sources gets a warning icon and "nije potvrđeno" (not confirmed) and stays visible. Hiding it would look tidier and be worse, because the lawyer needs to know what to check by hand. Answers also show a confidence state and a freshness chip, such as "database updated 131 days ago".
+{/* L:LEX-03 */}
+
+<Evidence src={citations} alt="A cited article open in a panel beside the answer." label="DEMO DATA" />
+
+<Evidence src={flowFirst} alt="The first user flow for the local model, with the branch for a citation that is not confirmed." label="STUDY" />
+
+## Setup for people who are not technical
+
+A five-step first-run wizard covers terms, hardware, AI model, knowledge base and done. The app checks the computer and recommends a model, so a lawyer does not need to know what their hardware can run. It shows a cost estimate per question.
+{/* L:LEX-04 */}
+
+<Evidence src={wizard} alt="The first-run hardware check step, with a recommended model." label="DEMO DATA" />
+
+## The audit and the rework
+
+An AI model audited the live app and scored it 5.6 out of 10, with 51 findings. I reworked it: a memo-style answer card, a citation side panel, staged progress with a Stop button, and a settings console of 8 sections instead of an 18-section scroll. 539 clickable elements that could not be reached by keyboard went to 0. The colour tokens now meet WCAG AA. The auditor was an AI model. I did not re-score, and I did not test with a screen reader.
+{/* L:LEX-05 */}
+
+## Who used it
+
+Eight lawyers in two offices. Their feedback reached me in conversation, not in recorded sessions. A contact at one office emails me bugs every two weeks. I have not tested version 3 with a lawyer, and I have no usage numbers.
+{/* L:LEX-01, LEX-04, LEX-05; decision 9 */}
+
+## What I would fix
+
+Two labels disagree. An answer can show "Pouzdanost: visoka" (confidence: high) next to "database updated 131 days ago". Confidence has to drop when the sources are old, or the label has to go.
+{/* L:LEX-03 */}
+
+"Confirmed" means the article exists and says what is quoted. It does not mean the law was applied correctly, and the screen does not say so yet.
+{/* L:LEX-03 */}
+
+The welcome tour has a button without a label on step 2. It is not yet tested on a clean second PC for public release.
+{/* L:LEX-08 */}
