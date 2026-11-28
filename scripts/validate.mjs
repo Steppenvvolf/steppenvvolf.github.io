@@ -273,10 +273,27 @@ if (mode === 'dist') {
         );
   }
 
+  // Launch gate: no awaiting Evidence slot may ship when LAUNCH=1.
+  if (process.env.LAUNCH === '1')
+    for (const page of pages) {
+      const n = (
+        fs.readFileSync(page, 'utf8').match(/data-evidence-status="awaiting"/g) ?? []
+      ).length;
+      if (n)
+        fail(
+          'launch',
+          `${rel(distDir, page)} still has ${n} awaiting Evidence slot(s)`,
+        );
+    }
+
   // Leak terms of everything hidden must be absent from text and from file paths.
   const terms = [];
+  // Hidden department: route, links and sitemap entries are strict (path and
+  // leakTerms anywhere). The label is only checked where it acts as a navigational
+  // or section heading (nav, h1 to h6, breadcrumb, department gate), not in prose
+  // such as the job title "Senior Level Designer".
   for (const d of disabled)
-    for (const t of [d.path, d.label, ...d.leakTerms])
+    for (const t of [d.path, ...d.leakTerms])
       terms.push({ why: `department ${d.id}`, term: t });
   for (const p of hidden)
     terms.push(
@@ -291,6 +308,25 @@ if (mode === 'dist') {
     name: rel(distDir, f),
     text: fs.readFileSync(f, 'utf8').toLowerCase(),
   }));
+  const labelContexts = [
+    /<nav\b[\s\S]*?<\/nav>/gi,
+    /<h[1-6]\b[\s\S]*?<\/h[1-6]>/gi,
+    /<(\w+)\b[^>]*(?:breadcrumb|dept-gate|department-gate)[^>]*>[\s\S]*?<\/\1>/gi,
+  ];
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const d of disabled) {
+    const re = new RegExp(`(?<![\\w-])${esc(d.label)}(?![\\w-])`, 'i');
+    for (const f of pages) {
+      const html = fs.readFileSync(f, 'utf8');
+      for (const ctx of labelContexts)
+        for (const m of html.matchAll(ctx))
+          if (re.test(m[0].replace(/<[^>]*>/g, ' ')))
+            fail(
+              'leak',
+              `"${d.label}" (department ${d.id}) used as a heading or nav label in ${rel(distDir, f)}`,
+            );
+    }
+  }
   for (const { why, term } of terms) {
     if (!term) continue;
     const t = term.toLowerCase();

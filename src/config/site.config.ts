@@ -12,7 +12,8 @@ export interface Department {
   order: number;
   // Short code shown next to the label (index number in the design).
   code: string;
-  // Text that must never appear in dist when this department is disabled.
+  // Text that must never appear anywhere in dist when this department is disabled.
+  // The label is NOT here: it is checked only as a nav or heading label (validate.mjs).
   leakTerms: string[];
 }
 
@@ -24,7 +25,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 1,
     code: '01 UX',
-    leakTerms: ['UX Design', '/ux/'],
+    leakTerms: ['/ux/'],
   },
   {
     id: 'product',
@@ -33,7 +34,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 2,
     code: '02 PD',
-    leakTerms: ['Product Design', '/product/'],
+    leakTerms: ['/product/'],
   },
   {
     id: 'game',
@@ -42,7 +43,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 3,
     code: '03 GD',
-    leakTerms: ['Game Design', '/game-design/'],
+    leakTerms: ['/game-design/'],
   },
   {
     id: 'level',
@@ -51,7 +52,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 4,
     code: '04 LD',
-    leakTerms: ['Level Design', '/level-design/'],
+    leakTerms: ['/level-design/'],
   },
   {
     id: 'business',
@@ -60,7 +61,7 @@ const baseDepartments: Department[] = [
     enabled: false,
     order: 5,
     code: '05 BD',
-    leakTerms: ['Business Design', '/business-design/'],
+    leakTerms: ['/business-design/'],
   },
   {
     id: 'problem',
@@ -69,7 +70,7 @@ const baseDepartments: Department[] = [
     enabled: false,
     order: 6,
     code: '06 PRD',
-    leakTerms: ['Problem Design', '/problem-design/'],
+    leakTerms: ['/problem-design/'],
   },
 ];
 

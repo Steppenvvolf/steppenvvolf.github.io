@@ -197,6 +197,32 @@ check(
   'validator missed a planted leak term',
 );
 
+// Hidden department: a planted nav link must be caught, prose with the label must not.
+{
+  const dir = path.join(outRoot, 'off-level');
+  const env = {
+    SITE_OUT_DIR: dir,
+    SITE_TEST_OVERRIDE: JSON.stringify({ disable: ['level'] }),
+  };
+  const idx = path.join(dir, 'about', 'index.html');
+  const orig = fs.readFileSync(idx, 'utf8');
+  fs.appendFileSync(idx, '<p>Senior Level Designer on a game</p>');
+  const prose = run([...node, 'scripts/validate.mjs', 'dist', '--allow=cv'], env);
+  check(prose.status === 0, `label in prose wrongly failed:\n${prose.stderr}`);
+  fs.writeFileSync(idx, orig + '<nav><a href="/level-design/">Level Design</a></nav>');
+  const link = run([...node, 'scripts/validate.mjs', 'dist', '--allow=cv'], env);
+  check(
+    link.status === 1 && /\[leak\]/.test(link.stderr),
+    'validator missed a planted hidden department nav link',
+  );
+  fs.writeFileSync(idx, orig + '<nav><span>Level Design</span></nav>');
+  const lab = run([...node, 'scripts/validate.mjs', 'dist', '--allow=cv'], env);
+  check(
+    lab.status === 1 && /heading or nav label/.test(lab.stderr),
+    'validator missed a planted department label in nav',
+  );
+}
+
 fs.rmSync(outRoot, { recursive: true, force: true });
 console.log(
   failures

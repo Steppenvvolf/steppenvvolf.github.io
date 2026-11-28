@@ -7,6 +7,7 @@ Astro 6 static site. Node 22 or newer (CI runs 22 with `npm ci` and `npm run bui
 | `npm run dev`          | Local dev server                                                          |
 | `npm run build`        | Validate sources, build, validate `dist/` (dashes, leaks, links, H1, alt) |
 | `npm run test:toggles` | Build with each department off and with a project hidden, assert no leak  |
+| `LAUNCH=1 npm run build` | Launch build: as `npm run build`, and fails while any `<Evidence status="awaiting">` slot remains |
 | `npm run check`        | Astro type check                                                          |
 
 - `src/config/site.config.ts`: departments, hidden projects, CV. See `HIDE.md`.

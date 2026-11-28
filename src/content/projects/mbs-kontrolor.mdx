@@ -8,7 +8,7 @@ departments:
   - product
 order:
   ux: 2
-  product: 1
+  product: 2
 spec:
   role: Led product and UX/UI design. Research, requirements and QA.
   team: Five people. I led product and UX/UI. The rest of the team was a backend developer, two consultants (fire equipment, inspection logic) and a project coordinator.
@@ -58,8 +58,6 @@ import protoFirst from '../../assets/projects/mbs-kontrolor/prototype-finish-fir
 import protoFinal from '../../assets/projects/mbs-kontrolor/prototype-finish-final.png';
 
 <style>{`
-.slot{border:2px dashed currentColor;padding:16px;margin:24px 0}
-.slot strong{display:block;margin-bottom:4px}
 .proto-embed{display:none}
 .proto-embed iframe{width:100%;height:760px;border:2px solid currentColor}
 @media (min-width: 900px){.proto-embed{display:block}.proto-phone-only{display:none}}
@@ -176,10 +174,9 @@ The two phone screens above are the shipped inspector app, in a demo environment
 {/* L:V02-mbs-page shipped screens */}
 
 {/* SLOT: Stefan's real screenshots of the shipped office app and phone app, captured Saturday */}
-<div className="slot" data-status="awaiting capture" data-slot="shipped-screenshots">
-  <strong>AWAITING CAPTURE: shipped build screenshots</strong>
-  Real screenshots of the office app list and the phone inspection list go here. Evidence label: SHIPPED BUILD.
-</div>
+<Evidence status="awaiting" label="shipped build screenshots">
+Real screenshots of the office app list and the phone inspection list go here. Evidence label: SHIPPED BUILD.
+</Evidence>
 
 </Wireframes>
 
@@ -286,10 +283,9 @@ The shipped flow has one more step than these wireframes show, and one remarks f
 />
 
 {/* SLOT: Stefan's captured screenshots of the full shipped finish flow, all steps */}
-<div className="slot" data-status="awaiting capture" data-slot="finish-flow-screens">
-  <strong>AWAITING CAPTURE: the shipped finish flow, every step</strong>
-  Real screenshots of all steps of the shipped finish flow go here. Evidence label: SHIPPED BUILD.
-</div>
+<Evidence status="awaiting" label="the shipped finish flow, every step">
+Real screenshots of all steps of the shipped finish flow go here. Evidence label: SHIPPED BUILD.
+</Evidence>
 
 </Iteration>
 
@@ -421,10 +417,9 @@ A, an activity log, is good for checking what happened. B, one status label, hid
 />
 
 {/* SLOT: Stefan's captured screenshot of the shipped office dashboard with filtered list */}
-<div className="slot" data-status="awaiting capture" data-slot="office-dashboard">
-  <strong>AWAITING CAPTURE: shipped office dashboard</strong>
-  A real screenshot of the dashboard card and the filtered list behind it goes here. Evidence label: SHIPPED BUILD.
-</div>
+<Evidence status="awaiting" label="shipped office dashboard">
+A real screenshot of the dashboard card and the filtered list behind it goes here. Evidence label: SHIPPED BUILD.
+</Evidence>
 
 </Iteration>
 
@@ -500,10 +495,9 @@ An interactive prototype of the finish step. It has the first version and the fi
 </p>
 
 {/* SLOT: Stefan's 60 to 90 s screen recording of the finish flow */}
-<div className="slot" data-status="awaiting capture" data-slot="finish-flow-video">
-  <strong>AWAITING CAPTURE: finish flow video, 60 to 90 seconds</strong>
-  A screen recording of the shipped finish flow goes here. Evidence label: SHIPPED BUILD.
-</div>
+<Evidence status="awaiting" label="finish flow video, 60 to 90 seconds">
+A screen recording of the shipped finish flow goes here. Evidence label: SHIPPED BUILD.
+</Evidence>
 
 </Prototype>
 
