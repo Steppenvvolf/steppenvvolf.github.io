@@ -12,6 +12,8 @@ export interface Department {
   order: number;
   // Short code shown next to the label (index number in the design).
   code: string;
+  // One line under the department title.
+  intro: string;
   // Text that must never appear anywhere in dist when this department is disabled.
   // The label is NOT here: it is checked only as a nav or heading label (validate.mjs).
   leakTerms: string[];
@@ -25,6 +27,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 1,
     code: '01 UX',
+    intro: 'Flows, wireframes and dated iterations, from the brief to the shipped screen.',
     leakTerms: ['/ux/'],
   },
   {
@@ -34,6 +37,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 2,
     code: '02 PD',
+    intro: 'Products I took from the first client meeting to release.',
     leakTerms: ['/product/'],
   },
   {
@@ -43,6 +47,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 3,
     code: '03 GD',
+    intro: 'Game systems, and what changed in them after playtests.',
     leakTerms: ['/game-design/'],
   },
   {
@@ -52,6 +57,7 @@ const baseDepartments: Department[] = [
     enabled: true,
     order: 4,
     code: '04 LD',
+    intro: 'Spaces a player can read at speed.',
     leakTerms: ['/level-design/'],
   },
   {
@@ -61,6 +67,7 @@ const baseDepartments: Department[] = [
     enabled: false,
     order: 5,
     code: '05 BD',
+    intro: 'Business design.',
     leakTerms: ['/business-design/'],
   },
   {
@@ -70,6 +77,7 @@ const baseDepartments: Department[] = [
     enabled: false,
     order: 6,
     code: '06 PRD',
+    intro: 'Problem design.',
     leakTerms: ['/problem-design/'],
   },
 ];
@@ -115,3 +123,13 @@ export function isProjectVisible(
     departments.some((d) => d.id === id && d.enabled),
   );
 }
+
+// Home page. hero.mode: '2d' = the inked biker, '3d' = the toon motorcycle model.
+export const home = {
+  hero: { mode: '2d' as '2d' | '3d' },
+  // Lead works, in order. Hidden or invisible ones are skipped.
+  featured: ['top-eleven-training', 'mbs-kontrolor', 'riders-republic'],
+};
+
+// Pages that open behind the brick wall (FX, shown once per session).
+export const brickWallPages = ['/garage/'];

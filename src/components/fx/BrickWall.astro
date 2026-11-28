@@ -1,0 +1,764 @@
+---
+/*
+ * BrickWall: comic "punch through the brick wall" intro overlay.
+ * Self-initialising and page-agnostic. Shown once per session
+ * (sessionStorage "wall-broken"), forced with ?wall=1, never under
+ * prefers-reduced-motion. Real modal: role=dialog, aria-modal, page inert.
+ */
+---
+
+<div
+  id="brick-wall"
+  class="bw-root"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Brick wall. Punch through it, or skip it."
+>
+  <div class="bw-stage" tabindex="0" role="button" aria-label="Punch the wall. Press Enter or Space to punch, Escape to skip.">
+    <canvas class="bw-canvas" aria-hidden="true"></canvas>
+    <canvas class="bw-dust" aria-hidden="true"></canvas>
+    <div class="bw-fist bw-fist-l" data-hand="L" aria-hidden="true">
+      <div class="bw-bob"><div class="bw-mirror"><img src="/fx/fist-right.webp" alt="" width="640" height="656" decoding="async" draggable="false" /></div></div>
+    </div>
+    <div class="bw-fist bw-fist-r" data-hand="R" aria-hidden="true">
+      <div class="bw-bob"><div class="bw-mirror"><img src="/fx/fist-right.webp" alt="" width="640" height="656" decoding="async" draggable="false" /></div></div>
+    </div>
+    <div class="bw-bursts" aria-hidden="true"></div>
+  </div>
+  <button type="button" class="bw-skip">Skip the wall</button>
+</div>
+
+<!-- Synchronous gate: decides before first paint whether the wall stays. -->
+<script is:inline>
+  (function () {
+    var r = document.getElementById('brick-wall');
+    if (!r) return;
+    var force = /[?&]wall=1(&|$)/.test(location.search);
+    var seen = false;
+    try { seen = sessionStorage.getItem('wall-broken') === '1'; } catch (e) {}
+    var reduced = false;
+    try { reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+    if (reduced || (seen && !force)) { r.remove(); return; }
+    document.documentElement.classList.add('bw-lock');
+  })();
+</script>
+
+<script>
+  const KEY = 'wall-broken';
+  const INK = '#131211';
+  const CREAM = '#f0e7d5';
+  const GOLD = '#f2ca46';
+  const WORDS = ['KRAK!', 'BAM!', 'CRUNCH!'];
+  const html = document.documentElement;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const PLACEHOLDER = `<svg viewBox="0 0 640 656" xmlns="http://www.w3.org/2000/svg" role="presentation" focusable="false">
+<defs><pattern id="bwdots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="2.4" fill="#131211" opacity=".45"/></pattern></defs>
+<g transform="rotate(-38 330 330)" stroke="#131211" stroke-width="10" stroke-linejoin="round">
+<rect x="250" y="360" width="160" height="440" fill="#b83525"/>
+<rect x="238" y="300" width="184" height="70" rx="10" fill="#8f2a1d"/>
+<rect x="228" y="110" width="204" height="200" rx="44" fill="#f0e7d5"/>
+<rect x="228" y="215" width="204" height="95" rx="40" fill="url(#bwdots)" stroke="none"/>
+<path d="M282 118V225M334 112V232M386 118V225" fill="none" stroke-width="8"/>
+<ellipse cx="330" cy="268" rx="92" ry="32" fill="#f0e7d5"/>
+<rect x="228" y="110" width="204" height="200" rx="44" fill="none"/>
+</g></svg>`;
+
+  function boot() {
+    const root = document.getElementById('brick-wall');
+    if (!root) return;
+    const force = /[?&]wall=1(&|$)/.test(location.search);
+    let seen = false;
+    try { seen = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+    if (seen && !force) { root.remove(); html.classList.remove('bw-lock'); return; }
+    run(root);
+  }
+
+  function run(root) {
+    const stage = root.querySelector('.bw-stage');
+    const canvas = root.querySelector('.bw-canvas');
+    const dustCanvas = root.querySelector('.bw-dust');
+    const skip = root.querySelector('.bw-skip');
+    const burstLayer = root.querySelector('.bw-bursts');
+    const ctx = canvas.getContext('2d');
+    const dctx = dustCanvas.getContext('2d');
+    const cache = document.createElement('canvas');
+    const cg = cache.getContext('2d');
+    const fists = {};
+    root.querySelectorAll('.bw-fist').forEach((el) => {
+      fists[el.dataset.hand] = el;
+      const img = el.querySelector('img');
+      const fallback = () => {
+        if (!img.isConnected) return;
+        img.parentElement.innerHTML = PLACEHOLDER;
+      };
+      img.addEventListener('error', fallback, { once: true });
+      if (img.complete && img.naturalWidth === 0) fallback();
+    });
+
+    // Modal: page behind the wall is inert while it is up.
+    const inerted = [];
+    document.querySelectorAll('#main-content, header, footer, nav').forEach((el) => {
+      if (root.contains(el) || el.contains(root) || el.hasAttribute('inert')) return;
+      el.setAttribute('inert', '');
+      inerted.push(el);
+    });
+    html.classList.add('bw-lock');
+
+    let W = 0, H = 0, dpr = 1, bw = 120, bh = 48;
+    let bricks = [], sprites = [], debris = [], cracks = [], craters = [], puffs = [];
+    let hits = 0, busy = false, queued = null, hand = null;
+    let raf = 0, last = 0, ended = false, dustStart = 0, collapseAt = 0;
+    const timers = new Set();
+    const later = (fn, ms) => {
+      const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
+      timers.add(id);
+    };
+
+    /* ---------- sprites and wall ---------- */
+    function makeSprite(w, h, col) {
+      const c = document.createElement('canvas');
+      c.width = Math.ceil(w * dpr);
+      c.height = Math.ceil(h * dpr);
+      const g = c.getContext('2d');
+      g.scale(dpr, dpr);
+      g.fillStyle = CREAM;
+      g.fillRect(0, 0, w, h);
+      const m = 3, x = m, y = m, iw = w - 2 * m, ih = h - 2 * m;
+      g.fillStyle = col;
+      g.fillRect(x, y, iw, ih);
+      g.save();
+      g.beginPath();
+      g.rect(x, y, iw, ih);
+      g.clip();
+      // halftone shade on the lower part
+      const step = Math.max(5, w / 17);
+      const y0 = y + ih * 0.42;
+      g.fillStyle = 'rgba(19,18,17,0.42)';
+      let row = 0;
+      for (let yy = y0; yy < y + ih + 2; yy += step * 0.78, row++) {
+        const t = (yy - y0) / (y + ih - y0);
+        const r = 0.5 + t * 2.2;
+        for (let xx = x + (row % 2 ? step / 2 : 0); xx < x + iw; xx += step) {
+          g.beginPath();
+          g.arc(xx, yy, r, 0, 6.283);
+          g.fill();
+        }
+      }
+      // lighter top edge
+      g.fillStyle = 'rgba(255,232,190,0.3)';
+      g.fillRect(x, y, iw, Math.max(4, ih * 0.13));
+      // a few ink scuffs
+      g.strokeStyle = 'rgba(19,18,17,0.55)';
+      g.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        const sx = rnd(x + 8, x + iw - 18), sy = rnd(y + 8, y + ih * 0.55);
+        g.beginPath();
+        g.moveTo(sx, sy);
+        g.lineTo(sx + rnd(5, 12), sy + rnd(-2, 3));
+        g.stroke();
+      }
+      g.restore();
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.strokeRect(x + 1.5, y + 1.5, iw - 3, ih - 3);
+      return c;
+    }
+
+    function hex(n) { return '#' + n.toString(16).padStart(6, '0'); }
+    function mix(a, b, t) {
+      const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+      const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+      return hex(((ar + (br - ar) * t) << 16) | ((ag + (bg - ag) * t) << 8) | (ab + (bb - ab) * t) | 0);
+    }
+
+    function buildWall() {
+      bw = W < 700 ? 76 : W < 1100 ? 100 : 120;
+      bh = Math.round(bw * 0.4);
+      sprites = [];
+      for (let i = 0; i < 10; i++) sprites.push(makeSprite(bw, bh, mix(0x9e2e20, 0xc2412c, Math.random())));
+      bricks = [];
+      const rows = Math.ceil(H / bh) + 1;
+      const cols = Math.ceil(W / bw) + 2;
+      for (let r = 0; r < rows; r++) {
+        const off = r % 2 ? -bw / 2 : 0;
+        for (let i = 0; i < cols; i++) {
+          bricks.push({ x: off + i * bw, y: r * bh, s: (Math.random() * sprites.length) | 0, gone: false, chip: null });
+        }
+      }
+    }
+
+    function size() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      for (const c of [canvas, dustCanvas, cache]) {
+        c.width = Math.ceil(W * dpr);
+        c.height = Math.ceil(H * dpr);
+      }
+      canvas.style.width = dustCanvas.style.width = W + 'px';
+      canvas.style.height = dustCanvas.style.height = H + 'px';
+      if (hits === 0) buildWall();
+      drawWall();
+      render();
+    }
+
+    function drawWall() {
+      cg.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cg.clearRect(0, 0, W, H);
+      const live = new Path2D();
+      for (const b of bricks) {
+        if (b.gone) continue;
+        cg.drawImage(sprites[b.s], b.x, b.y, bw, bh);
+        if (b.chip) {
+          const c = b.chip, x0 = b.x + 3, y0 = b.y + 3, x1 = b.x + bw - 3, y1 = b.y + bh - 3;
+          const px = c.k % 2 ? x1 : x0, py = c.k > 1 ? y1 : y0;
+          const sx = c.k % 2 ? -1 : 1, sy = c.k > 1 ? -1 : 1;
+          cg.fillStyle = INK;
+          cg.beginPath();
+          cg.moveTo(px, py);
+          cg.lineTo(px + sx * c.s, py);
+          cg.lineTo(px + sx * c.s * 0.35, py + sy * c.s * 0.5);
+          cg.lineTo(px, py + sy * c.s);
+          cg.closePath();
+          cg.fill();
+        }
+        live.rect(b.x, b.y, bw, bh);
+      }
+      // cracks only where bricks still stand
+      cg.save();
+      cg.clip(live);
+      cg.lineCap = 'round';
+      cg.lineJoin = 'round';
+      cg.strokeStyle = INK;
+      cg.fillStyle = INK;
+      for (const k of cracks) {
+        const n = k.pts.length - 1;
+        for (let i = 0; i < n; i++) {
+          cg.lineWidth = Math.max(1.4, k.w * (1 - i / n));
+          cg.beginPath();
+          cg.moveTo(k.pts[i][0], k.pts[i][1]);
+          cg.lineTo(k.pts[i + 1][0], k.pts[i + 1][1]);
+          cg.stroke();
+        }
+      }
+      for (const c of craters) {
+        cg.beginPath();
+        c.forEach((p, i) => (i ? cg.lineTo(p[0], p[1]) : cg.moveTo(p[0], p[1])));
+        cg.closePath();
+        cg.fill();
+      }
+      cg.restore();
+    }
+
+    /* ---------- cracks ---------- */
+    function ray(px, py, ang, len, w) {
+      const pts = [[px, py]];
+      let x = px, y = py, a = ang, d = 0;
+      while (d < len) {
+        const s = rnd(12, 26);
+        a += rnd(-0.42, 0.42);
+        x += Math.cos(a) * s;
+        y += Math.sin(a) * s;
+        pts.push([x, y]);
+        d += s;
+      }
+      return { pts, w };
+    }
+    function addCracks(px, py, level) {
+      const sc = W < 700 ? 0.65 : 1;
+      const n = level === 1 ? 5 + ((Math.random() * 3) | 0) : 13;
+      const base = Math.random() * 6.283;
+      for (let i = 0; i < n; i++) {
+        const ang = base + (i / n) * 6.283 + rnd(-0.25, 0.25);
+        const len = level === 1 ? rnd(150, 250) * sc : Math.max(W, H) * rnd(0.22, 0.4);
+        const k = ray(px, py, ang, len, level === 1 ? 5 : 7);
+        cracks.push(k);
+        if (level === 2) {
+          const mid = k.pts[Math.min(k.pts.length - 1, 2 + ((Math.random() * 3) | 0))];
+          cracks.push(ray(mid[0], mid[1], ang + rnd(-1, 1) * 0.9 + 0.5, len * 0.45, 3.5));
+        }
+      }
+      const r = (level === 1 ? 35 : 55) * sc;
+      const c = [];
+      const pc = 14;
+      for (let i = 0; i < pc; i++) {
+        const a = (i / pc) * 6.283 + rnd(-0.08, 0.08);
+        const rr = r * (i % 2 ? rnd(0.3, 0.5) : rnd(0.8, 1.15));
+        c.push([px + Math.cos(a) * rr, py + Math.sin(a) * rr]);
+      }
+      craters.push(c);
+    }
+
+    /* ---------- debris ---------- */
+    function polyPts(sz) {
+      const n = 5 + ((Math.random() * 3) | 0), pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.283, r = sz * rnd(0.5, 1);
+        pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+      }
+      return pts;
+    }
+    function spawnChips(b, n, power) {
+      for (let i = 0; i < n; i++) {
+        const sz = rnd(8, 16) * (W < 700 ? 0.8 : 1);
+        debris.push({
+          x: b.x + rnd(8, bw - 8), y: b.y + rnd(6, bh - 6),
+          vx: rnd(-1, 1) * 220 * power, vy: rnd(-420, -80) * power,
+          r: rnd(0, 6), vr: rnd(-9, 9), delay: 0,
+          pts: polyPts(sz), col: mix(0x9e2e20, 0xc2412c, Math.random()),
+        });
+      }
+    }
+    function fallBrick(b, vx, vy, delay) {
+      b.gone = true;
+      debris.push({
+        x: b.x + bw / 2, y: b.y + bh / 2, vx, vy,
+        r: 0, vr: rnd(-4.5, 4.5), delay, spr: sprites[b.s],
+      });
+    }
+    function nearest(px, py, n) {
+      return bricks
+        .filter((b) => !b.gone)
+        .map((b) => ({ b, d: Math.hypot(b.x + bw / 2 - px, b.y + bh / 2 - py) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, n)
+        .map((o) => o.b);
+    }
+
+    function cluster(px, py, n) {
+      return bricks
+        .filter((b) => !b.gone)
+        .map((b) => ({
+          b,
+          d: Math.hypot(b.x + bw / 2 - px, (b.y + bh / 2 - py) * 1.15) + rnd(-0.28, 0.28) * bw,
+        }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, n)
+        .map((o) => o.b);
+    }
+
+    /* ---------- impact ---------- */
+    function impact(px, py) {
+      hits++;
+      kick(px, py);
+      shake(hits === 1 ? 4 : hits === 2 ? 5 : 6);
+      burst(px, py, hits);
+      if (hits === 1) {
+        addCracks(px, py, 1);
+        const near = nearest(px, py, 5);
+        near.slice(0, 3).forEach((b) => {
+          b.chip = { k: (Math.random() * 4) | 0, s: rnd(16, 26) * (W < 700 ? 0.75 : 1) };
+        });
+        const nc = 3 + ((Math.random() * 3) | 0);
+        for (let i = 0; i < nc; i++) spawnChips(near[i % near.length], 1, 1.2);
+      } else if (hits === 2) {
+        addCracks(px, py, 2);
+        cluster(px, py, (W < 700 ? 13 : 10) + ((Math.random() * 7) | 0)).forEach((b) => {
+          const dx = b.x + bw / 2 - px;
+          fallBrick(b, clamp(dx * 0.9, -260, 260) + rnd(-90, 90), rnd(-340, -80), 0);
+          spawnChips(b, 1, 1.3);
+        });
+      } else {
+        collapse(px, py);
+      }
+      drawWall();
+      startLoop();
+    }
+
+    function collapse(px, py) {
+      collapseAt = performance.now();
+      const live = bricks.filter((b) => !b.gone);
+      let max = 1;
+      for (const b of live) max = Math.max(max, Math.hypot(b.x + bw / 2 - px, b.y + bh / 2 - py));
+      for (const b of live) {
+        const d = Math.hypot(b.x + bw / 2 - px, b.y + bh / 2 - py);
+        fallBrick(b, ((b.x + bw / 2 - px) / W) * 320 + rnd(-110, 110), rnd(-260, 40), (d / max) * 750 + rnd(0, 90));
+        if (Math.random() < 0.25) spawnChips(b, 1, 1.5);
+      }
+      skip.style.visibility = 'hidden';
+      Object.values(fists).forEach((el) => {
+        el.animate(
+          [{ transform: 'translateY(0)' }, { transform: 'translateY(130%) rotate(8deg)' }],
+          { duration: 480, easing: 'cubic-bezier(.5,0,1,.6)', fill: 'forwards' },
+        );
+      });
+      later(() => {
+        const n = W < 700 ? 10 : 18;
+        puffs = [];
+        for (let i = 0; i < n; i++) {
+          puffs.push({
+            x: (i / (n - 1)) * W + rnd(-30, 30), y: H - rnd(0, 50),
+            r: rnd(55, 105) * (W < 700 ? 0.7 : 1), vx: rnd(-14, 14),
+          });
+        }
+        dustStart = performance.now();
+      }, 260);
+    }
+
+    /* ---------- effects ---------- */
+    function shake(a) {
+      const f = [[0, 0], [-a, a * 0.5], [a, -a * 0.6], [-a * 0.7, a * 0.3], [a * 0.4, -a * 0.2], [0, 0]];
+      stage.animate(
+        f.map((p, i) => ({ transform: `translate(${p[0]}px,${p[1]}px)`, offset: i / 5, easing: 'step-end' })),
+        { duration: 150 },
+      );
+    }
+
+    function kick(px, py) {
+      for (const c of [canvas, dustCanvas]) {
+        c.style.transformOrigin = `${px}px ${py}px`;
+        c.animate(
+          [{ transform: 'scale(1.02)', offset: 0, easing: 'step-end' }, { transform: 'scale(1)', offset: 1 }],
+          { duration: 83 },
+        );
+      }
+    }
+
+    function burst(px, py, n) {
+      const word = WORDS[(n - 1) % WORDS.length];
+      const size = clamp((n === 1 ? 250 : n === 2 ? 320 : 410) * (W < 700 ? 0.78 : 1), 160, W * 0.9);
+      const spikes = 14;
+      const pts = [];
+      for (let i = 0; i < spikes * 2; i++) {
+        const a = (i / (spikes * 2)) * 6.283 - 1.5708;
+        const r = i % 2 ? rnd(58, 74) : rnd(104, 118);
+        pts.push(`${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`);
+      }
+      const poly = pts.join(' ');
+      const fs = word.length > 5 ? 40 : 54;
+      const el = document.createElement('div');
+      el.className = 'bw-burst';
+      el.style.width = el.style.height = size + 'px';
+      el.style.left = clamp(px, size * 0.3, W - size * 0.3) - size / 2 + 'px';
+      el.style.top = clamp(py, size * 0.3, H - size * 0.3) - size / 2 + 'px';
+      el.innerHTML =
+        `<svg viewBox="-125 -125 250 250" aria-hidden="true"><polygon points="${poly}" transform="translate(8,9)" fill="${INK}"/>` +
+        `<polygon points="${poly}" fill="${GOLD}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>` +
+        `<text x="0" y="${fs * 0.36}" text-anchor="middle" font-size="${fs}" transform="rotate(${rnd(-9, 9).toFixed(1)})">${word}</text></svg>`;
+      burstLayer.appendChild(el);
+      const rot = rnd(-12, 12);
+      const kf = [
+        [0, 0.3, 1], [55, 1.28, 1], [110, 1.05, 1], [170, 1, 1], [380, 1, 1], [450, 1, 0],
+      ];
+      const life = n === 3 ? 620 : 480;
+      const anim = el.animate(
+        kf.map((k, i) => ({
+          transform: `rotate(${rot}deg) scale(${k[1]})`, opacity: k[2], offset: Math.min(1, k[0] / 450), easing: 'step-end',
+          ...(i === kf.length - 1 ? { offset: 1 } : {}),
+        })),
+        { duration: life, fill: 'forwards' },
+      );
+      anim.onfinish = () => el.remove();
+    }
+
+    /* ---------- punching ---------- */
+    function pose(p, tx, ty, s, a) {
+      return `translate(${tx * p}px,${ty * p}px) scale(${1 + (s - 1) * p}) rotate(${a * p}deg)`;
+    }
+    function punch(px, py) {
+      if (ended || hits >= 3) return;
+      if (busy) { queued = { x: px, y: py }; return; }
+      busy = true;
+      const side = hand ? (hand === 'L' ? 'R' : 'L') : px < W / 2 ? 'L' : 'R';
+      hand = side;
+      const el = fists[side];
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      const tipX = rect.left + rect.width * (side === 'R' ? 0.36 : 0.64);
+      const tipY = rect.top + rect.height * 0.08;
+      const s = 0.5;
+      const tx = px - cx - s * (tipX - cx);
+      const ty = py - cy - s * (tipY - cy);
+      const ang = clamp(((px - cx) / W) * 14, -10, 10) * (side === 'R' ? 1 : 1);
+      const T = [[0, 0], [55, 0.28], [110, 1], [150, 0.55], [195, 0.28], [250, 0.1], [330, 0]];
+      const anim = el.animate(
+        T.map((k) => ({ transform: pose(k[1], tx, ty, s, ang), offset: k[0] / 370, easing: 'step-end' }))
+          .concat([{ transform: pose(0, tx, ty, s, ang), offset: 1 }]),
+        { duration: 370 },
+      );
+      later(() => { if (!ended) impact(px, py); }, 110);
+      anim.onfinish = () => {
+        busy = false;
+        if (queued && !ended) { const q = queued; queued = null; punch(q.x, q.y); }
+      };
+    }
+
+    /* ---------- render loop ---------- */
+    function startLoop() {
+      if (!raf && !ended) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    }
+
+    function render() {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (hits < 3) ctx.drawImage(cache, 0, 0, W, H);
+      for (const d of debris) {
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.r);
+        const fadeFrom = H * 0.78;
+        ctx.globalAlpha = d.y > fadeFrom ? clamp(1 - (d.y - fadeFrom) / (H * 0.3), 0, 1) : 1;
+        if (d.spr) {
+          ctx.drawImage(d.spr, -bw / 2, -bh / 2, bw, bh);
+        } else {
+          ctx.beginPath();
+          d.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+          ctx.closePath();
+          ctx.fillStyle = d.col;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = INK;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawDust(now) {
+      dctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dctx.clearRect(0, 0, W, H);
+      if (!puffs.length) return;
+      const e = now - dustStart;
+      const g = clamp(e / 650, 0, 1);
+      const grow = 0.35 + 0.75 * (1 - Math.pow(1 - g, 3));
+      const rise = g * 70;
+      const place = (p) => [p.x + p.vx * (e / 1000), p.y - rise * (0.6 + (p.r % 7) / 14)];
+      dctx.fillStyle = INK;
+      for (const p of puffs) { const q = place(p); dctx.beginPath(); dctx.arc(q[0], q[1], p.r * grow + 5, 0, 6.283); dctx.fill(); }
+      dctx.fillStyle = CREAM;
+      for (const p of puffs) { const q = place(p); dctx.beginPath(); dctx.arc(q[0], q[1], p.r * grow, 0, 6.283); dctx.fill(); }
+      dctx.fillStyle = 'rgba(19,18,17,0.08)';
+      for (const p of puffs) { const q = place(p); dctx.beginPath(); dctx.arc(q[0] + p.r * 0.15, q[1] + p.r * 0.2, p.r * grow * 0.7, 0, 6.283); dctx.fill(); }
+      dustCanvas.style.opacity = String(e < 800 ? 1 : Math.max(0, Math.round((1 - (e - 800) / 700) * 4) / 4));
+    }
+
+    function frame(t) {
+      raf = 0;
+      const dt = Math.min(0.034, (t - last) / 1000);
+      last = t;
+      const g = 2600 * (H / 900 > 0.6 ? H / 900 : 0.6);
+      const alive = [];
+      for (const d of debris) {
+        if (d.delay > 0) { d.delay -= dt * 1000; alive.push(d); continue; }
+        d.vy += g * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.r += d.vr * dt;
+        if (d.y < H + 110 && d.y < H * 1.08) alive.push(d);
+      }
+      debris = alive;
+      render();
+      drawDust(t);
+      const dustLive = puffs.length && t - dustStart < 1500;
+      const waiting = hits === 3 && (!puffs.length || dustLive);
+      if (debris.length || dustLive || waiting) {
+        raf = requestAnimationFrame(frame);
+      } else if (hits >= 3) {
+        finish();
+      }
+    }
+
+    /* ---------- finish ---------- */
+    function finish() {
+      if (ended) return;
+      ended = true;
+      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('pageshow', onShow);
+      inerted.forEach((el) => el.removeAttribute('inert'));
+      root.remove();
+      html.classList.remove('bw-lock');
+      const main = document.getElementById('main-content');
+      if (main) {
+        if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+        main.focus({ preventScroll: true });
+      }
+    }
+
+    /* ---------- input ---------- */
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      punch(e.clientX, e.clientY);
+    });
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
+    root.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    root.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
+    skip.addEventListener('click', finish);
+
+    function onKey(e) {
+      if (ended) return;
+      if (e.key === 'Escape') { e.preventDefault(); finish(); return; }
+      if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === stage) {
+        e.preventDefault();
+        punch(W / 2, H / 2);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const items = [skip, stage].filter((x) => x.style.visibility !== 'hidden');
+        const i = items.indexOf(document.activeElement);
+        e.preventDefault();
+        const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i + 1) % items.length;
+        items[next].focus({ preventScroll: true });
+      }
+    }
+    document.addEventListener('keydown', onKey, true);
+
+    let rz = 0;
+    function onResize() {
+      cancelAnimationFrame(rz);
+      rz = requestAnimationFrame(() => { if (!ended) size(); });
+    }
+    window.addEventListener('resize', onResize);
+    function onShow(e) {
+      if (!e.persisted) return;
+      let s = false;
+      try { s = sessionStorage.getItem(KEY) === '1'; } catch (err) {}
+      if (s && !/[?&]wall=1(&|$)/.test(location.search)) finish();
+    }
+    window.addEventListener('pageshow', onShow);
+
+    size();
+    skip.focus({ preventScroll: true });
+  }
+
+  boot();
+</script>
+
+<style is:global>
+  html.bw-lock,
+  html.bw-lock body {
+    overflow: hidden;
+  }
+  .bw-root {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    overflow: hidden;
+    pointer-events: auto;
+    overscroll-behavior: none;
+  }
+  .bw-stage {
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+  }
+  .bw-stage:focus-visible {
+    outline: 4px solid #f2ca46;
+    outline-offset: -8px;
+  }
+  .bw-canvas,
+  .bw-dust {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+  }
+  .bw-fist {
+    position: absolute;
+    bottom: -9%;
+    width: clamp(150px, 26vw, 320px);
+    aspect-ratio: 640 / 656;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .bw-fist-r {
+    right: -6%;
+  }
+  .bw-fist-l {
+    left: -6%;
+  }
+  .bw-fist-l .bw-mirror {
+    transform: scaleX(-1);
+  }
+  .bw-bob,
+  .bw-mirror {
+    width: 100%;
+    height: 100%;
+  }
+  .bw-bob {
+    animation: bw-bob 1.6s steps(8, jump-none) infinite alternate;
+  }
+  .bw-fist-l .bw-bob {
+    animation-delay: -0.8s;
+  }
+  .bw-mirror img,
+  .bw-mirror svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(5px 6px 0 rgba(19, 18, 17, 0.55));
+  }
+  @keyframes bw-bob {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-14px);
+    }
+  }
+  .bw-bursts {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .bw-burst {
+    position: absolute;
+    pointer-events: none;
+  }
+  .bw-burst svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .bw-burst text {
+    font-family: var(--font-display, 'Anton', Impact, sans-serif);
+    fill: #131211;
+    stroke: #f0e7d5;
+    stroke-width: 3px;
+    paint-order: stroke;
+    letter-spacing: 0.02em;
+  }
+  .bw-skip {
+    position: absolute;
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+    min-height: 44px;
+    padding: 0.55rem 1.1rem;
+    background: #f0e7d5;
+    color: #131211;
+    border: 2px solid #131211;
+    box-shadow: 4px 4px 0 #131211;
+    font-family: var(--font-display, 'Anton', Impact, sans-serif);
+    font-size: 1.05rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .bw-skip:hover {
+    background: #f2ca46;
+  }
+  .bw-skip:active {
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 #131211;
+  }
+  .bw-skip:focus-visible {
+    outline: 3px solid #f2ca46;
+    outline-offset: 3px;
+    box-shadow: 4px 4px 0 #131211, 0 0 0 3px #131211;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bw-root {
+      display: none;
+    }
+  }
+</style>

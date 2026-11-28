@@ -1,16 +1,67 @@
 {
   "title": "About",
-  "description": "Placeholder about page for the V03 foundation.",
+  "description": "About Stefan Malinović: UX designer for games and products in Belgrade. Ubisoft, PlayStudios, Welt der Wunder, Red Sixteen, and his own studio Triardor.",
   "blocks": [
     {
       "id": "bio",
       "departments": [],
-      "text": "Placeholder bio. Copy arrives in a later task."
+      "text": "I design how people find their way through a game or a product. I started at Ubisoft Belgrade in 2018, first testing and then designing levels and missions for Riders Republic and Assassin's Creed Nexus VR. I built UI in Unity for Tetris at PlayStudios, led design on the MILC metaverse at Welt der Wunder, and was the senior level designer on Tale's Edge at Red Sixteen."
     },
     {
       "id": "product-line",
-      "departments": ["product"],
-      "text": "Placeholder sentence about product work."
+      "departments": [
+        "product"
+      ],
+      "text": "Since 2025 I run my own studio, Triardor, where I take products from the first client meeting to release."
+    },
+    {
+      "id": "voice",
+      "departments": [],
+      "text": "Wild heart. Steady hands. Husband and dad. Rock and roll, video games, sports and whiskey."
+    }
+  ],
+  "career": [
+    {
+      "dates": "May 2025 to now",
+      "org": "Triardor, my own studio",
+      "title": "Product UX and UI design",
+      "note": "MBS Kontrolor, Qponko, LexArdor, Waylo, client sites, and level design on Propast for Drill Deep Digital"
+    },
+    {
+      "dates": "May 2024 to Jun 2026",
+      "org": "Red Sixteen Interactive",
+      "title": "Senior Level Designer",
+      "note": "Tale's Edge, UE5"
+    },
+    {
+      "dates": "Apr 2023 to Apr 2024",
+      "org": "Welt der Wunder e-lab",
+      "title": "Lead Designer",
+      "note": "MILC metaverse, UE4 and UE5"
+    },
+    {
+      "dates": "Aug 2022 to Apr 2023",
+      "org": "PlayStudios",
+      "title": "Technical Artist",
+      "note": "Tetris, a live free-to-play mobile game, Unity"
+    },
+    {
+      "dates": "Sep 2021 to Aug 2022",
+      "org": "Ubisoft Belgrade",
+      "title": "Level Designer",
+      "note": "Assassin's Creed Nexus VR"
+    },
+    {
+      "dates": "Oct 2020 to Aug 2021",
+      "org": "Ubisoft Belgrade",
+      "title": "Junior Level Designer",
+      "note": "Riders Republic"
+    },
+    {
+      "dates": "Dec 2018 to Oct 2020",
+      "org": "Ubisoft Belgrade",
+      "title": "Development Tester",
+      "note": "Steep"
     }
   ]
 }

@@ -1,0 +1,79 @@
+---
+import Layout from '../layouts/Layout.astro';
+import BrickWall from '../components/fx/BrickWall.astro';
+import facts from '../data/facts.json';
+---
+
+<Layout title="The garage" description="The garage: the off-duty side of Stefan Malinović. Punch through the wall to get in.">
+  <BrickWall slot="overlay" />
+  <section data-surface="ink" class="garage halftone">
+    <div class="container garage-grid">
+      <div>
+        <h1>The garage</h1>
+        <p class="lead">You made it through. This is the off-duty side.</p>
+        <blockquote class="bubble">
+          <p>Wild heart. Steady hands. Husband and dad. Rock and roll, video games, sports and whiskey.</p>
+        </blockquote>
+        <p class="garage-actions">
+          <a class="btn" href="/">Back to the work</a>
+          <a class="btn btn--quiet" href={`mailto:${facts.contact.email}`}>Email me</a>
+        </p>
+      </div>
+      <img class="garage-art" src="/hero/hero-biker.webp" width="550" height="754" alt="Comic drawing of Stefan: a bearded biker in a leather jacket on a motorcycle, throwing the horns." />
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .garage {
+    min-height: calc(100svh - 67px);
+    padding-block: var(--s-7);
+    display: grid;
+    align-items: center;
+  }
+  .garage-grid {
+    display: grid;
+    gap: var(--s-6);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .garage-grid {
+      grid-template-columns: 7fr 5fr;
+    }
+  }
+  h1 {
+    font-size: var(--fs-hero);
+    line-height: 0.85;
+    text-shadow: 6px 6px 0 var(--red);
+  }
+  .lead {
+    font-size: var(--fs-21);
+    color: var(--cream);
+    margin-top: var(--s-5);
+  }
+  .bubble {
+    margin: var(--s-6) 0;
+    background: var(--cream);
+    color: var(--ink-text);
+    border: 3px solid var(--ink-text);
+    box-shadow: 6px 6px 0 var(--red);
+    padding: var(--s-5) var(--s-6);
+    font-size: var(--fs-21);
+    font-weight: 600;
+    max-width: 30ch;
+    border-radius: 40px;
+  }
+  .bubble p {
+    margin: 0;
+  }
+  .garage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-4);
+  }
+  .garage-art {
+    width: min(100%, 460px);
+    justify-self: center;
+    filter: drop-shadow(8px 8px 0 var(--red));
+  }
+</style>

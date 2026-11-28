@@ -1,0 +1,33 @@
+---
+import { Image } from 'astro:assets';
+import { workPath, type Project } from '../lib/visibility';
+
+interface Props {
+  project: Project;
+  variant?: 'feature' | 'archive';
+  heading?: 'h2' | 'h3';
+  // Short line override (home uses a shorter line than department pages).
+  line?: string;
+  eager?: boolean;
+}
+const { project, variant = 'archive', heading = 'h3', line, eager = false } = Astro.props;
+const { slug, title, oneLine, spec, cover, coverAlt } = project.data;
+const H = heading;
+---
+
+<li class:list={['work', `work--${variant}`, 'slam']}>
+  <div class="work-media panel drift" style={`view-transition-name: cover-${slug}`}>
+    <Image
+      src={cover}
+      alt={coverAlt}
+      widths={variant === 'feature' ? [640, 960, 1400] : [480, 800]}
+      sizes={variant === 'feature' ? '(min-width: 900px) 66vw, 100vw' : '(min-width: 900px) 33vw, 100vw'}
+      loading={eager ? 'eager' : 'lazy'}
+    />
+  </div>
+  <div class="work-text">
+    <p class="work-meta">{spec.role}, {spec.dates}</p>
+    <H class="work-title"><a href={workPath(project)}>{title}</a></H>
+    <p class="work-line">{line ?? oneLine}</p>
+  </div>
+</li>

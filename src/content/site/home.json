@@ -1,21 +1,21 @@
 {
   "title": "Stefan Malinović",
-  "description": "Placeholder home page for the V03 foundation.",
+  "description": "Stefan Malinović, UX designer for games and products, Belgrade. In game development since 2018, at Ubisoft, PlayStudios and RedSixteen, and in my own studio since 2025.",
   "blocks": [
     {
-      "id": "intro",
+      "id": "hero",
       "departments": [],
-      "text": "Placeholder intro. Copy arrives in a later task."
+      "text": "UX designer for games and products. In game development since 2018, at Ubisoft, PlayStudios and RedSixteen, and in my own studio since 2025."
     },
     {
-      "id": "ux-line",
-      "departments": ["ux"],
-      "text": "Placeholder sentence about the first department."
+      "id": "bio",
+      "departments": [],
+      "text": "Wild heart. Steady hands. Husband and dad. Rock and roll, video games, sports and whiskey."
     },
     {
-      "id": "game-line",
-      "departments": ["game", "level"],
-      "text": "Placeholder sentence about games and levels."
+      "id": "closing",
+      "departments": [],
+      "text": "Let's make something worth a damn."
     }
   ]
 }

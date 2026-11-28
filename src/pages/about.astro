@@ -1,11 +1,141 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import about from '../content/site/about.json';
+import facts from '../data/facts.json';
 import { siteCopy } from '../lib/visibility';
 
 const copy = siteCopy('about');
+const blocks = copy.blocks.filter((b) => b.id !== 'voice');
+const voice = copy.blocks.find((b) => b.id === 'voice')?.text;
 ---
 
 <Layout title={copy.title} description={copy.description}>
-  <h1>{copy.title}</h1>
-  {copy.blocks.map((b) => <p>{b.text}</p>)}
+  <section data-surface="ink" class="about-head">
+    <div class="container about-grid">
+      <div>
+        <h1>About</h1>
+        {blocks.map((b) => <p class="lead">{b.text}</p>)}
+        <p class="about-actions">
+          <a class="btn" href={`mailto:${facts.contact.email}`}>Email me</a>
+          <a class="btn btn--quiet" href={facts.contact.linkedin}>LinkedIn</a>
+        </p>
+      </div>
+      <figure class="about-art">
+        <img src="/hero/hero-biker.webp" width="550" height="754" alt="Comic drawing of Stefan: a bearded biker in a leather jacket on a motorcycle, throwing the horns." loading="eager" />
+        {voice && <figcaption class="caption">{voice}</figcaption>}
+      </figure>
+    </div>
+  </section>
+  <section class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="career-title">
+    <div class="container">
+      <h2 id="career-title" class="beat-title">Where I've worked</h2>
+      <ol class="career">
+        {
+          about.career.map((c) => (
+            <li>
+              <p class="career-dates">{c.dates}</p>
+              <div>
+                <h3>{c.title}</h3>
+                <p class="career-org">{c.org}</p>
+                <p>{c.note}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="garage-link">
+        Got a minute to spare? <a href="/garage/">Punch through the wall in the garage.</a>
+      </p>
+    </div>
+  </section>
 </Layout>
+
+<style>
+  .about-head {
+    padding-block: var(--s-7);
+  }
+  .about-grid {
+    display: grid;
+    gap: var(--s-6);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .about-grid {
+      grid-template-columns: 7fr 5fr;
+    }
+  }
+  h1 {
+    font-size: var(--fs-hero);
+    line-height: 0.85;
+    margin-bottom: var(--s-5);
+  }
+  .lead {
+    font-size: var(--fs-21);
+    color: var(--fg);
+    max-width: 52ch;
+  }
+  .about-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-4);
+    margin-top: var(--s-6);
+  }
+  .about-art {
+    margin: 0;
+    display: grid;
+    justify-items: center;
+    gap: var(--s-4);
+  }
+  .about-art img {
+    width: min(100%, 440px);
+    filter: drop-shadow(8px 8px 0 var(--red));
+  }
+  .about-art .caption {
+    transform: rotate(-2deg);
+    max-width: 30ch;
+    text-align: center;
+  }
+  .career {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 3px solid var(--frame-c);
+  }
+  .career li {
+    display: grid;
+    gap: var(--s-2) var(--gutter);
+    padding-block: var(--s-5);
+    border-bottom: 2px solid var(--frame-c);
+  }
+  @media (min-width: 768px) {
+    .career li {
+      grid-template-columns: 3fr 9fr;
+    }
+  }
+  .career-dates {
+    margin: 0;
+    font-weight: 700;
+    color: var(--fg);
+  }
+  .career h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    text-transform: uppercase;
+    word-spacing: 0.04em;
+    font-size: var(--fs-40);
+    line-height: 1;
+  }
+  .career-org {
+    font-weight: 700;
+    color: var(--red);
+    margin: var(--s-1) 0 var(--s-2);
+  }
+  .career p:last-child {
+    margin: 0;
+  }
+  .garage-link {
+    margin-top: var(--s-7);
+    font-size: var(--fs-21);
+    color: var(--fg);
+  }
+</style>

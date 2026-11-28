@@ -140,7 +140,7 @@ if (mode === 'src') {
       if (!seen.has(e.name))
         fail('static', `src/static-by-project/${e.name} has no project record`);
   const allowedPublic =
-    /^(fonts\/|cv\/|favicon\.(ico|svg)$|robots\.txt$|privacy\.html$)/;
+    /^(fonts\/|cv\/|cursor\/|fx\/|hero\/|models\/|favicon\.(ico|svg)$|robots\.txt$|privacy\.html$)/;
   for (const f of walk(path.join(root, 'public')))
     if (!allowedPublic.test(rel(path.join(root, 'public'), f)))
       fail(

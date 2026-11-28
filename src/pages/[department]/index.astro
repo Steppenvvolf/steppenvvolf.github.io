@@ -1,13 +1,12 @@
 ---
 import type { GetStaticPaths } from 'astro';
-import { Image } from 'astro:assets';
 import Layout from '../../layouts/Layout.astro';
+import WorkPanel from '../../components/WorkPanel.astro';
 import {
   departmentByParam,
   departmentParam,
   enabledDepartments,
   visibleProjects,
-  workPath,
 } from '../../lib/visibility';
 
 export const getStaticPaths = (() =>
@@ -17,29 +16,52 @@ export const getStaticPaths = (() =>
 
 const department = departmentByParam(Astro.params.department)!;
 const projects = await visibleProjects(department.id);
+const lead = projects.slice(0, 2);
+const rest = projects.slice(2);
 ---
 
-<Layout
-  title={department.label}
-  description={`${department.label} projects. Placeholder description.`}
->
-  <h1>{department.label}</h1>
-  <ol>
-    {
-      projects.map((p) => (
-        <li>
-          <a href={workPath(p)}>
-            <Image
-              src={p.data.cover}
-              alt={p.data.coverAlt}
-              widths={[400, 800]}
-              sizes="(min-width: 768px) 33vw, 100vw"
-            />
-            <span>{p.data.title}</span>
-          </a>
-          <p>{p.data.oneLine}</p>
-        </li>
-      ))
-    }
-  </ol>
+<Layout title={department.label} description={`${department.label} by Stefan Malinović. ${department.intro}`}>
+  <div data-surface="ink" class="halftone">
+    <header class="container dept-head">
+      <h1>{department.label}</h1>
+      <p>{department.intro}</p>
+    </header>
+  </div>
+  <div class="beat page-turn" data-surface="paper" style="--prev: var(--ink)">
+    <div class="container">
+      <ul class="work-list" aria-label={`${department.label} projects`}>
+        {lead.map((p, i) => <WorkPanel project={p} variant="feature" heading="h2" eager={i === 0} />)}
+      </ul>
+      {
+        rest.length > 0 && (
+          <>
+            <h2 class="beat-title dept-more">More</h2>
+            <ul class="work-list work-list--archive">
+              {rest.map((p) => <WorkPanel project={p} />)}
+            </ul>
+          </>
+        )
+      }
+    </div>
+  </div>
 </Layout>
+
+<style>
+  .dept-head {
+    padding-block: var(--s-8) var(--s-7);
+  }
+  .dept-head h1 {
+    font-size: var(--fs-hero);
+    line-height: 0.85;
+  }
+  .dept-head p {
+    font-size: var(--fs-21);
+    color: var(--fg);
+    max-width: 40ch;
+    margin-top: var(--s-5);
+  }
+  .dept-more {
+    margin-top: var(--s-8);
+    font-size: var(--fs-64);
+  }
+</style>

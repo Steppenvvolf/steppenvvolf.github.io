@@ -1,12 +1,17 @@
 ---
 import '../styles/tokens.css';
+import '../styles/site.css';
+import '../styles/case.css';
 import facts from '../data/facts.json';
 import { enabledDepartments } from '../lib/visibility';
+import Cursor from '../components/fx/Cursor.astro';
 
 interface Props {
   title: string;
   description: string;
   path?: string;
+  // Surface of the first band under the header (for the header edge).
+  surface?: 'ink' | 'paper' | 'red';
 }
 const { title, description, path = Astro.url.pathname } = Astro.props;
 const site = Astro.site!;
@@ -14,6 +19,7 @@ const canonical = new URL(path, site).href;
 const fullTitle =
   title === facts.person.name ? title : `${title} | ${facts.person.name}`;
 const departments = enabledDepartments();
+const here = Astro.url.pathname;
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -21,6 +27,7 @@ const jsonLd = {
   url: facts.person.url,
   sameAs: [facts.contact.linkedin, facts.contact.github],
 };
+const mail = `mailto:${facts.contact.email}`;
 ---
 
 <!doctype html>
@@ -32,52 +39,76 @@ const jsonLd = {
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link
-      rel="preload"
-      href="/fonts/anton.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link
-      rel="preload"
-      href="/fonts/inter-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
+    <meta name="theme-color" content="#131211" />
+    <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <script type="speculationrules" set:html={JSON.stringify({ prefetch: [{ where: { href_matches: '/*' }, eagerness: 'moderate' }] })} />
+    <slot name="head" />
   </head>
   <body>
+    <slot name="overlay" />
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <header class="container">
-      <nav aria-label="Main">
-        <a href="/">{facts.person.name}</a>
-        <ul>
-          {
-            departments.map((d) => (
-              <li>
-                <a href={d.path}>{d.label}</a>
-              </li>
-            ))
-          }
-          <li><a href="/about/">About</a></li>
-        </ul>
-        <a href={`mailto:${facts.contact.email}`}>Email me</a>
-      </nav>
+    <header class="site-header" data-surface="ink">
+      <div class="container bar">
+        <a class="wordmark" href="/">{facts.person.name}</a>
+        <nav id="site-nav" aria-label="Main">
+          <ul class="nav-list">
+            {
+              departments.map((d) => (
+                <li>
+                  <a href={d.path} aria-current={here.startsWith(d.path) ? 'page' : undefined}>
+                    {d.label}
+                  </a>
+                </li>
+              ))
+            }
+            <li>
+              <a href="/about/" aria-current={here.startsWith('/about') ? 'page' : undefined}>About</a>
+            </li>
+          </ul>
+        </nav>
+        <a class="btn" href={mail}>Email me</a>
+        <button class="btn btn--quiet menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+          Menu
+        </button>
+      </div>
     </header>
-    <main id="main-content" class="container">
+    <main id="main-content" tabindex="-1">
       <slot />
     </main>
-    <footer class="container">
-      <p>
-        <a href={`mailto:${facts.contact.email}`}>Email me</a>
-        <a href="/contact/">Contact</a>
-        <a href="/privacy.html">Privacy</a>
-      </p>
+    <footer class="site-footer" data-surface="ink">
+      <div class="container row">
+        <ul>
+          <li><a href={mail}>Email me</a></li>
+          <li><a href={facts.contact.linkedin}>LinkedIn</a></li>
+          <li><a href="/contact/">Contact</a></li>
+          <li><a href="/garage/">The garage</a></li>
+          <li><a href="/privacy.html">Privacy</a></li>
+        </ul>
+        <small>{facts.person.name}, {facts.person.location}</small>
+      </div>
     </footer>
+    <Cursor />
+    <script>
+      const header = document.querySelector<HTMLElement>('.site-header');
+      const toggle = header?.querySelector<HTMLButtonElement>('.menu-toggle');
+      const setOpen = (open: boolean) => {
+        if (!header || !toggle) return;
+        header.toggleAttribute('data-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.textContent = open ? 'Close' : 'Menu';
+      };
+      toggle?.addEventListener('click', () => setOpen(!header!.hasAttribute('data-open')));
+      addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && header?.hasAttribute('data-open')) {
+          setOpen(false);
+          toggle?.focus();
+        }
+      });
+    </script>
   </body>
 </html>

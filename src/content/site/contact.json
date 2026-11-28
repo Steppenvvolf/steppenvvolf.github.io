@@ -1,11 +1,11 @@
 {
   "title": "Contact",
-  "description": "Placeholder contact page for the V03 foundation.",
+  "description": "Email Stefan Malinović, UX designer for games and products in Belgrade.",
   "blocks": [
     {
-      "id": "intro",
+      "id": "lead",
       "departments": [],
-      "text": "Placeholder contact text. One verb across the site: email me."
+      "text": "Email is the fastest way to reach me."
     }
   ]
 }

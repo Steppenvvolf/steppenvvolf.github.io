@@ -21,57 +21,85 @@ const { project } = Astro.props;
 const { Content } = await renderProject(project);
 const departments = projectDepartments(project);
 const next = await nextProject(project, departments[0]!.id);
-const { spec } = project.data;
+const { spec, slug } = project.data;
+const evidenceLabel: Record<string, string> = {
+  shipped: 'Shipped build',
+  redrawn: 'Redrawn',
+  prototype: 'Prototype',
+  'demo-data': 'Demo data',
+  study: 'Study',
+};
 ---
 
 <Layout title={project.data.title} description={project.data.oneLine}>
-  <h1>{project.data.title}</h1>
-  <p>{project.data.oneLine}</p>
-  <Image
-    src={project.data.cover}
-    alt={project.data.coverAlt}
-    widths={[600, 1200]}
-    sizes="(min-width: 1240px) 1240px, 100vw"
-    loading="eager"
-  />
-  <section id="case-file" aria-labelledby="case-file-title">
-    <h2 id="case-file-title">Case file</h2>
-    <dl>
-      <dt>Role</dt><dd>{spec.role}</dd>
-      <dt>Team</dt><dd>{spec.team}</dd>
-      <dt>Dates</dt><dd>{spec.dates}</dd>
-      <dt>Platform</dt><dd>{spec.platform}</dd>
+  <div data-surface="ink">
+    <header class="container case-head">
+      <ul class="crumbs">
+        {departments.map((d) => <li><a href={d.path}>{d.label}</a></li>)}
+      </ul>
+      <h1>{project.data.title}</h1>
+      <p class="one-line">{project.data.oneLine}</p>
+      <div class="case-cover panel" style={`view-transition-name: cover-${slug}`}>
+        <Image
+          src={project.data.cover}
+          alt={project.data.coverAlt}
+          widths={[600, 1200, 1800]}
+          sizes="(min-width: 1240px) 1240px, 100vw"
+          loading="eager"
+          fetchpriority="high"
+        />
+      </div>
+      <section id="case-file" class="case-file panel" aria-labelledby="case-file-title">
+        <div>
+          <h2 id="case-file-title">Case file</h2>
+          <dl>
+            <dt>Role</dt><dd>{spec.role}</dd>
+            <dt>Team</dt><dd>{spec.team}</dd>
+            <dt>Dates</dt><dd>{spec.dates}</dd>
+            <dt>Platform</dt><dd>{spec.platform}</dd>
+            {spec.engine && <><dt>Engine</dt><dd>{spec.engine}</dd></>}
+            <dt>Status</dt><dd>{spec.status}</dd>
+          </dl>
+        </div>
+        <dl class="spec-mine">
+          <dt>Mine</dt><dd>{spec.mine}</dd>
+          <dt>Not mine</dt><dd>{spec.notMine}</dd>
+          <dt>Evidence</dt>
+          <dd>
+            <ul class="legend">
+              {project.data.evidence.map((e) => <li class="caption">{evidenceLabel[e] ?? e}</li>)}
+            </ul>
+          </dd>
+        </dl>
+      </section>
       {
-        spec.engine && (
-          <>
-            <>
-              <dt>Engine</dt>
-              <dd>{spec.engine}</dd>
-            </>
-          </>
-        )
+        project.data.links?.length ? (
+          <ul class="links">
+            {project.data.links.map((l) => (
+              <li>
+                <a class="btn btn--quiet" href={l.href}>{l.label}</a>
+              </li>
+            ))}
+          </ul>
+        ) : null
       }
-      <dt>Status</dt><dd>{spec.status}</dd>
-      <dt>Mine</dt><dd>{spec.mine}</dd>
-      <dt>Not mine</dt><dd>{spec.notMine}</dd>
-      <dt>Evidence</dt><dd>{project.data.evidence.join(', ')}</dd>
-    </dl>
-    <ul>
-      {
-        departments.map((d) => (
-          <li>
-            <a href={d.path}>{d.label}</a>
-          </li>
-        ))
-      }
-    </ul>
-  </section>
-  <Content components={caseComponents} />
+    </header>
+  </div>
+  <div class="case-body page-turn" data-surface="paper" style="--prev: var(--ink)">
+    <div class="container">
+      <Content components={caseComponents} />
+    </div>
+  </div>
   {
     next && (
-      <p>
-        <a href={workPath(next)}>Next: {next.data.title}</a>
-      </p>
+      <div class="next page-turn" data-surface="ink" style="--prev: var(--paper)">
+        <div class="container">
+          <a href={workPath(next)}>
+            <span class="label">Next project</span>
+            <span class="title">{next.data.title}</span>
+          </a>
+        </div>
+      </div>
     )
   }
 </Layout>
