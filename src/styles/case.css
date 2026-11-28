@@ -111,6 +111,9 @@
   padding: 0;
   max-width: var(--max-width);
 }
+.case-body .case-toc li {
+  margin: 0;
+}
 .case-toc a {
   display: block;
   white-space: nowrap;
