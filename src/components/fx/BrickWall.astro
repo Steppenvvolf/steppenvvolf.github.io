@@ -1,9 +1,12 @@
 ---
 /*
  * BrickWall: comic "punch through the brick wall" intro overlay.
- * Self-initialising and page-agnostic. Shown once per session
- * (sessionStorage "wall-broken"), forced with ?wall=1, never under
- * prefers-reduced-motion. Real modal: role=dialog, aria-modal, page inert.
+ * Self-initialising and page-agnostic. Shown on every page load (no
+ * storage, no session memory), never under prefers-reduced-motion and never
+ * without JS. A wooden sign ("Unavailable for weaklings") hangs on the wall
+ * and is knocked off by the first punch. Real modal: role=dialog,
+ * aria-modal, page inert. A bfcache restore keeps whatever state the page
+ * was left in.
  */
 ---
 
@@ -12,7 +15,7 @@
   class="bw-root"
   role="dialog"
   aria-modal="true"
-  aria-label="Brick wall. Punch through it, or skip it."
+  aria-label="Brick wall with a sign: Unavailable for weaklings. Punch through it, or skip it."
 >
   <p class="bw-hint" aria-hidden="true">Punch it. <span class="bw-count">3</span> hits to get in.</p>
   <div class="bw-stage" data-cursor="light" tabindex="0" role="button" aria-label="Punch the wall. Press Enter or Space to punch, Escape to skip.">
@@ -34,18 +37,14 @@
   (function () {
     var r = document.getElementById('brick-wall');
     if (!r) return;
-    var force = /[?&]wall=1(&|$)/.test(location.search);
-    var seen = false;
-    try { seen = sessionStorage.getItem('wall-broken') === '1'; } catch (e) {}
     var reduced = false;
     try { reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-    if (reduced || (seen && !force)) { r.remove(); return; }
+    if (reduced) { r.remove(); return; }
     document.documentElement.classList.add('bw-lock');
   })();
 </script>
 
 <script>
-  const KEY = 'wall-broken';
   const INK = '#131211';
   const CREAM = '#f0e7d5';
   const GOLD = '#f2ca46';
@@ -69,10 +68,6 @@
   function boot() {
     const root = document.getElementById('brick-wall');
     if (!root) return;
-    const force = /[?&]wall=1(&|$)/.test(location.search);
-    let seen = false;
-    try { seen = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
-    if (seen && !force) { root.remove(); html.classList.remove('bw-lock'); return; }
     run(root);
   }
 
@@ -111,6 +106,10 @@
     let bricks = [], sprites = [], debris = [], cracks = [], craters = [], puffs = [];
     let hits = 0, busy = false, queued = null, hand = null;
     let raf = 0, last = 0, ended = false, dustStart = 0, collapseAt = 0;
+    // Hanging sign: nail position, swing angle, then free-fall physics.
+    const sign = { nx: 0, ny: 0, pw: 0, ph: 0, L: 0, ang: -0.035, spr: null, state: 'hang', x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0 };
+    const SWING = [0, 1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1];
+    let swingI = 0, swingTimer = 0;
     const timers = new Set();
     const later = (fn, ms) => {
       const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
@@ -201,6 +200,7 @@
       canvas.style.width = dustCanvas.style.width = W + 'px';
       canvas.style.height = dustCanvas.style.height = H + 'px';
       if (hits === 0) buildWall();
+      if (sign.state === 'hang') buildSign();
       drawWall();
       render();
     }
@@ -251,6 +251,172 @@
         cg.fill();
       }
       cg.restore();
+    }
+
+    /* ---------- hanging sign ---------- */
+    function fontFamily() {
+      let f = '';
+      try { f = getComputedStyle(html).getPropertyValue('--font-display').trim(); } catch (e) {}
+      return f || "Anton, Impact, sans-serif";
+    }
+    function fitText(g, txt, fam, target) {
+      g.font = `100px ${fam}`;
+      return (100 * target) / Math.max(1, g.measureText(txt).width);
+    }
+    function buildSign() {
+      const pw = Math.round(clamp(W * 0.46, 250, 440));
+      const ph = Math.round(pw * 0.38);
+      sign.pw = pw; sign.ph = ph; sign.L = Math.round(pw * 0.2);
+      sign.nx = W / 2;
+      sign.ny = Math.round(Math.max(96, H * 0.16));
+      const pad = 6, sw = pw + 16, sh = ph + 16;
+      const c = document.createElement('canvas');
+      c.width = Math.ceil(sw * dpr);
+      c.height = Math.ceil(sh * dpr);
+      const g = c.getContext('2d');
+      g.scale(dpr, dpr);
+      const x = pad, y = pad;
+      g.lineJoin = 'round';
+      // hard ink drop shadow
+      g.fillStyle = INK;
+      g.fillRect(x + 6, y + 7, pw, ph);
+      // plank
+      g.fillStyle = CREAM;
+      g.fillRect(x, y, pw, ph);
+      g.save();
+      g.beginPath();
+      g.rect(x, y, pw, ph);
+      g.clip();
+      // halftone shade, lower part
+      g.fillStyle = 'rgba(19,18,17,0.28)';
+      const step = 9;
+      let row = 0;
+      for (let yy = y + ph * 0.66; yy < y + ph; yy += step * 0.8, row++) {
+        const r = 0.6 + ((yy - (y + ph * 0.66)) / (ph * 0.34)) * 1.9;
+        for (let xx = x + (row % 2 ? step / 2 : 0); xx < x + pw; xx += step) {
+          g.beginPath(); g.arc(xx, yy, r, 0, 6.283); g.fill();
+        }
+      }
+      // wood grain
+      g.strokeStyle = 'rgba(19,18,17,0.22)';
+      g.lineWidth = 1.6;
+      for (let i = 0; i < 4; i++) {
+        const gy = y + ph * (0.18 + i * 0.22);
+        g.beginPath();
+        g.moveTo(x + 6, gy);
+        g.quadraticCurveTo(x + pw * 0.5, gy + (i % 2 ? 4 : -4), x + pw - 6, gy + 2);
+        g.stroke();
+      }
+      g.restore();
+      // text
+      const fam = fontFamily();
+      const tw = pw - 52;
+      const f1 = Math.min(fitText(g, 'UNAVAILABLE', fam, tw), ph * 0.44);
+      const f2 = Math.min(fitText(g, 'FOR WEAKLINGS', fam, tw), ph * 0.36);
+      g.textAlign = 'center';
+      g.textBaseline = 'alphabetic';
+      g.font = `${f1}px ${fam}`;
+      g.fillStyle = INK;
+      g.fillText('UNAVAILABLE', x + pw / 2, y + ph * 0.5);
+      g.font = `${f2}px ${fam}`;
+      g.lineWidth = Math.max(3, f2 * 0.16);
+      g.strokeStyle = INK;
+      g.strokeText('FOR WEAKLINGS', x + pw / 2, y + ph * 0.84);
+      g.fillStyle = '#d4402c';
+      g.fillText('FOR WEAKLINGS', x + pw / 2, y + ph * 0.84);
+      // outline
+      g.strokeStyle = INK;
+      g.lineWidth = 6;
+      g.strokeRect(x + 3, y + 3, pw - 6, ph - 6);
+      // rivets where the string goes through
+      for (const rx of [x + 16, x + pw - 16]) {
+        g.fillStyle = GOLD;
+        g.beginPath(); g.arc(rx, y + 16, 6.5, 0, 6.283); g.fill();
+        g.lineWidth = 3; g.stroke();
+      }
+      sign.spr = c;
+      sign.sw = sw; sign.sh = sh; sign.pad = pad;
+      if (sign.state === 'hang') sign.ang = (-2 + SWING[swingI] * 1.2) * 0.01745;
+    }
+    function signCenter() {
+      // plaque centre in screen space while hanging
+      const d = sign.L + sign.ph / 2;
+      return [sign.nx - Math.sin(sign.ang) * d, sign.ny + Math.cos(sign.ang) * d];
+    }
+    function drawSign() {
+      if (!sign.spr) return;
+      const nx = sign.nx, ny = sign.ny;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (sign.state === 'hang') {
+        const a = sign.ang, ca = Math.cos(a), sa = Math.sin(a);
+        const hw = sign.pw / 2 - 16;
+        // anchor points on the plaque: rotate about the nail
+        const pts = [-hw, hw].map((lx) => [nx + lx * ca - sign.L * sa, ny + lx * sa + sign.L * ca]);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(nx, ny); ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.stroke();
+        const cc = signCenter();
+        ctx.translate(cc[0], cc[1]);
+        ctx.rotate(a);
+        ctx.drawImage(sign.spr, -sign.pw / 2 - sign.pad, -sign.ph / 2 - sign.pad, sign.sw, sign.sh);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      } else if (hits < 3) {
+        // snapped: frayed stubs stay on the nail
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(nx, ny); ctx.lineTo(nx - 16, ny + 14); ctx.lineTo(nx - 11, ny + 20); ctx.lineTo(nx - 19, ny + 28);
+        ctx.moveTo(nx, ny); ctx.lineTo(nx + 15, ny + 12); ctx.lineTo(nx + 20, ny + 18); ctx.lineTo(nx + 13, ny + 26);
+        ctx.stroke();
+      }
+      if (sign.state === 'fall') {
+          ctx.translate(sign.x, sign.y);
+          ctx.rotate(sign.r);
+          ctx.drawImage(sign.spr, -sign.pw / 2 - sign.pad, -sign.ph / 2 - sign.pad, sign.sw, sign.sh);
+      }
+      ctx.restore();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (hits >= 3) return;
+      // the nail
+      ctx.fillStyle = '#7d7466';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(nx, ny, 6, 0, 6.283); ctx.fill(); ctx.stroke();
+    }
+    function swingStep() {
+      swingTimer = 0;
+      if (ended || sign.state !== 'hang') return;
+      if (!document.hidden) {
+        swingI = (swingI + 1) % SWING.length;
+        sign.ang = (-2 + SWING[swingI] * 1.2) * 0.01745;
+        render();
+      }
+      swingTimer = setTimeout(swingStep, 230);
+    }
+    function knockSign(px, py) {
+      if (sign.state !== 'hang') return;
+      const cc = signCenter();
+      // direct hit? test the point in plaque space
+      const dx = px - sign.nx, dy = py - sign.ny, ca = Math.cos(-sign.ang), sa = Math.sin(-sign.ang);
+      const lx = dx * ca - dy * sa, ly = dx * sa + dy * ca;
+      const direct = Math.abs(lx) < sign.pw / 2 + 8 && ly > sign.L - 8 && ly < sign.L + sign.ph + 8;
+      let ax = cc[0] - px, ay = cc[1] - py;
+      let len = Math.hypot(ax, ay);
+      if (len < 6) { ax = rnd(-1, 1); ay = -1; len = Math.hypot(ax, ay); }
+      ax /= len; ay /= len;
+      const k = (H / 900 > 0.6 ? H / 900 : 0.6) * (direct ? 1.6 : 1);
+      sign.state = 'fall';
+      sign.x = cc[0]; sign.y = cc[1]; sign.r = sign.ang;
+      sign.vx = ax * 700 * k + rnd(-40, 40);
+      sign.vy = ay * 500 * k - (direct ? 650 : 380) * k;
+      const dir = ax >= 0 ? 1 : -1;
+      sign.vr = dir * rnd(direct ? 9 : 5, direct ? 14 : 9);
+      clearTimeout(swingTimer);
+      swingTimer = 0;
     }
 
     /* ---------- cracks ---------- */
@@ -346,6 +512,7 @@
       var left = 3 - hits;
       var hint = root.querySelector('.bw-hint');
       if (hint) hint.textContent = left > 1 ? left + ' more hits.' : left === 1 ? 'One more.' : 'In you go.';
+      if (hits === 1) knockSign(px, py);
       kick(px, py);
       shake(hits === 1 ? 4 : hits === 2 ? 5 : 6);
       burst(px, py, hits);
@@ -498,6 +665,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       if (hits < 3) ctx.drawImage(cache, 0, 0, W, H);
+      if (hits < 3 || sign.state === 'fall') drawSign();
       for (const d of debris) {
         ctx.save();
         ctx.translate(d.x, d.y);
@@ -553,11 +721,18 @@
         if (d.y < H + 110 && d.y < H * 1.08) alive.push(d);
       }
       debris = alive;
+      if (sign.state === 'fall') {
+        sign.vy += g * dt;
+        sign.x += sign.vx * dt;
+        sign.y += sign.vy * dt;
+        sign.r += sign.vr * dt;
+        if (sign.y > H + sign.pw) sign.state = 'gone';
+      }
       render();
       drawDust(t);
       const dustLive = puffs.length && t - dustStart < 1500;
       const waiting = hits === 3 && (!puffs.length || dustLive);
-      if (debris.length || dustLive || waiting) {
+      if (debris.length || dustLive || waiting || sign.state === 'fall') {
         raf = requestAnimationFrame(frame);
       } else if (hits >= 3) {
         finish();
@@ -570,10 +745,9 @@
       ended = true;
       cancelAnimationFrame(raf);
       timers.forEach(clearTimeout);
-      try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+      clearTimeout(swingTimer);
       document.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('pageshow', onShow);
       inerted.forEach((el) => el.removeAttribute('inert'));
       root.remove();
       html.classList.remove('bw-lock');
@@ -619,15 +793,14 @@
       rz = requestAnimationFrame(() => { if (!ended) size(); });
     }
     window.addEventListener('resize', onResize);
-    function onShow(e) {
-      if (!e.persisted) return;
-      let s = false;
-      try { s = sessionStorage.getItem(KEY) === '1'; } catch (err) {}
-      if (s && !/[?&]wall=1(&|$)/.test(location.search)) finish();
-    }
-    window.addEventListener('pageshow', onShow);
-
+    // Back/forward cache would restore the page with the wall gone; the wall shows on every visit.
+    window.addEventListener('pageshow', (e) => { if (e.persisted && ended) location.reload(); });
     size();
+    swingTimer = setTimeout(swingStep, 230);
+    try {
+      const fam = fontFamily().split(',')[0].trim();
+      document.fonts.load(`40px ${fam}`).then(() => { if (!ended && sign.state === 'hang') { buildSign(); render(); } }).catch(() => {});
+    } catch (e) {}
     skip.focus({ preventScroll: true });
   }
 
@@ -662,6 +835,11 @@
     text-transform: uppercase;
     transform: rotate(-2deg);
     pointer-events: none;
+  }
+  @media (max-width: 420px) {
+    .bw-hint {
+      top: calc(max(14px, env(safe-area-inset-top)) + 62px);
+    }
   }
   .bw-root {
     position: fixed;

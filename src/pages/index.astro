@@ -15,7 +15,6 @@ const all = await visibleProjects();
 const featured = home.featured
   .map((s) => all.find((p) => p.data.slug === s))
   .filter((p) => p && !p.data.minor) as typeof all;
-const firstDept = departments[0];
 // Each department panel shows the cover of its first project.
 const deptCover = await Promise.all(
   departments.map(async (d) => (await visibleProjects(d.id))[0]),
@@ -33,7 +32,7 @@ const [first, last] = facts.person.name.split(' ');
         </h1>
         <p class="caption hero-aka">aka Steppenwolf</p>
         <p class="hero-line">{text('hero')}</p>
-        {firstDept && <a class="btn" href={firstDept.path}>See my {firstDept.label.replace(/ Design$/, '')} work</a>}
+        <a class="btn" href="#selected-work">Check my work</a>
       </div>
     </div>
     <div class="hero-stage">
@@ -42,7 +41,7 @@ const [first, last] = facts.person.name.split(' ');
     <div class="hero-road" aria-hidden="true"></div>
   </section>
 
-  <section class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="work-title">
+  <section id="selected-work" class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="work-title">
     <div class="container">
       <h2 id="work-title" class="beat-title">Selected work</h2>
       <ul class="work-list work-list--lead">
@@ -128,7 +127,7 @@ const [first, last] = facts.person.name.split(' ');
     position: relative;
     z-index: 1;
     width: min(100%, 460px);
-    height: min(70vw, 560px);
+    height: min(115vw, 560px);
     margin: calc(-1 * var(--road) - var(--s-6)) auto calc(var(--road) * 0.35);
   }
   .hero-text {
@@ -142,8 +141,8 @@ const [first, last] = facts.person.name.split(' ');
       position: absolute;
       right: max(var(--gutter), calc((100vw - var(--max-width)) / 2));
       bottom: calc(var(--road) * 0.2);
-      width: min(38vw, 520px);
-      height: min(68svh, 640px);
+      width: min(42vw, 600px);
+      height: min(86svh, 780px);
       margin: 0;
     }
   }
