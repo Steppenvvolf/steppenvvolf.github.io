@@ -268,7 +268,7 @@
       const ph = Math.round(pw * 0.38);
       sign.pw = pw; sign.ph = ph; sign.L = Math.round(pw * 0.2);
       sign.nx = W / 2;
-      sign.ny = Math.round(Math.max(96, H * 0.16));
+      sign.ny = Math.round(Math.max(W <= 420 ? 156 : 96, H * 0.16)); // clear of the hint badge on phones
       const pad = 6, sw = pw + 16, sh = ph + 16;
       const c = document.createElement('canvas');
       c.width = Math.ceil(sw * dpr);

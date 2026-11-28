@@ -96,6 +96,7 @@
   color: var(--cream);
   text-decoration: none;
   line-height: 1;
+  padding-block: 0.6rem;
   margin-right: auto;
   white-space: nowrap;
 }
