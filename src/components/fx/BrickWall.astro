@@ -14,7 +14,8 @@
   aria-modal="true"
   aria-label="Brick wall. Punch through it, or skip it."
 >
-  <div class="bw-stage" tabindex="0" role="button" aria-label="Punch the wall. Press Enter or Space to punch, Escape to skip.">
+  <p class="bw-hint" aria-hidden="true">Punch it. <span class="bw-count">3</span> hits to get in.</p>
+  <div class="bw-stage" data-cursor="light" tabindex="0" role="button" aria-label="Punch the wall. Press Enter or Space to punch, Escape to skip.">
     <canvas class="bw-canvas" aria-hidden="true"></canvas>
     <canvas class="bw-dust" aria-hidden="true"></canvas>
     <div class="bw-fist bw-fist-l" data-hand="L" aria-hidden="true">
@@ -342,6 +343,9 @@
     /* ---------- impact ---------- */
     function impact(px, py) {
       hits++;
+      var left = 3 - hits;
+      var hint = root.querySelector('.bw-hint');
+      if (hint) hint.textContent = left > 1 ? left + ' more hits.' : left === 1 ? 'One more.' : 'In you go.';
       kick(px, py);
       shake(hits === 1 ? 4 : hits === 2 ? 5 : 6);
       burst(px, py, hits);
@@ -634,6 +638,30 @@
   html.bw-lock,
   html.bw-lock body {
     overflow: hidden;
+  }
+  /* Hidden unless the inline gate kept it (no JS = no wall, page usable). */
+  .bw-root {
+    display: none;
+  }
+  html.bw-lock .bw-root {
+    display: block;
+  }
+  .bw-hint {
+    position: absolute;
+    z-index: 3;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    margin: 0;
+    padding: 0.35rem 0.8rem;
+    background: #f2ca46;
+    color: #131211;
+    border: 2px solid #131211;
+    box-shadow: 4px 4px 0 #131211;
+    font-family: var(--font-display, 'Anton', Impact, sans-serif);
+    font-size: 1.25rem;
+    text-transform: uppercase;
+    transform: rotate(-2deg);
+    pointer-events: none;
   }
   .bw-root {
     position: fixed;

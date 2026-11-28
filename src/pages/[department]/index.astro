@@ -16,8 +16,8 @@ export const getStaticPaths = (() =>
 
 const department = departmentByParam(Astro.params.department)!;
 const projects = await visibleProjects(department.id);
-const lead = projects.slice(0, 2);
-const rest = projects.slice(2);
+const lead = projects.slice(0, 3);
+const rest = projects.slice(3);
 ---
 
 <Layout title={department.label} description={`${department.label} by Stefan Malinović. ${department.intro}`}>
@@ -29,7 +29,7 @@ const rest = projects.slice(2);
   </div>
   <div class="beat page-turn" data-surface="paper" style="--prev: var(--ink)">
     <div class="container">
-      <ul class="work-list" aria-label={`${department.label} projects`}>
+      <ul class="work-list work-list--lead" aria-label={`${department.label} projects`}>
         {lead.map((p, i) => <WorkPanel project={p} variant="feature" heading="h2" eager={i === 0} />)}
       </ul>
       {

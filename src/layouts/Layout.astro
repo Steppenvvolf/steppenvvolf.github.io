@@ -69,6 +69,8 @@ const mail = `mailto:${facts.contact.email}`;
             <li>
               <a href="/about/" aria-current={here.startsWith('/about') ? 'page' : undefined}>About</a>
             </li>
+            <li class="nav-mobile-only"><a href="/contact/">Contact</a></li>
+            <li class="nav-mobile-only"><a href={mail}>Email me</a></li>
           </ul>
         </nav>
         <a class="btn" href={mail}>Email me</a>

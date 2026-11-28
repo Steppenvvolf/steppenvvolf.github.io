@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import about from '../content/site/about.json';
 import facts from '../data/facts.json';
 import { siteCopy } from '../lib/visibility';
+import { cvHref } from '../lib/cv';
 
 const copy = siteCopy('about');
 const blocks = copy.blocks.filter((b) => b.id !== 'voice');
@@ -17,6 +18,7 @@ const voice = copy.blocks.find((b) => b.id === 'voice')?.text;
         {blocks.map((b) => <p class="lead">{b.text}</p>)}
         <p class="about-actions">
           <a class="btn" href={`mailto:${facts.contact.email}`}>Email me</a>
+          {cvHref && <a class="btn btn--quiet" href={cvHref} download>Download CV</a>}
           <a class="btn btn--quiet" href={facts.contact.linkedin}>LinkedIn</a>
         </p>
       </div>

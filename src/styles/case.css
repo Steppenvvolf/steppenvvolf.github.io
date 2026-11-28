@@ -1,7 +1,9 @@
 /* Case pages: ink header band, paper reading page, evidence frames. */
 
-@view-transition {
-  navigation: auto;
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -51,6 +53,7 @@
 }
 .case-file h2 {
   font-size: var(--fs-28);
+  margin-bottom: var(--s-4);
 }
 .case-file dl {
   display: grid;
@@ -87,6 +90,45 @@
   margin: 0;
 }
 
+/* Jump bar for long cases. */
+.case-body > .container > .case-toc {
+  max-width: none;
+  position: sticky;
+  top: 67px;
+  z-index: 20;
+  margin: calc(-1 * var(--s-5)) calc(-1 * var(--gutter)) var(--s-6);
+  padding: var(--s-2) var(--gutter);
+  background: var(--paper);
+  border-bottom: 3px solid var(--ink-text);
+}
+.case-toc ol {
+  display: flex;
+  gap: var(--s-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: var(--max-width);
+}
+.case-toc a {
+  display: block;
+  white-space: nowrap;
+  padding: 0.4rem 0.75rem;
+  border: 2px solid transparent;
+  color: var(--ink-text);
+  font-weight: 700;
+  font-size: var(--fs-15);
+  text-decoration: none;
+}
+.case-toc a:hover {
+  border-color: var(--ink-text);
+}
+.case-toc a[aria-current] {
+  background: var(--gold);
+  border-color: var(--ink-text);
+}
+
 /* Reading page. */
 .case-body {
   padding-block: var(--s-7) var(--s-8);
@@ -105,15 +147,6 @@
 }
 .case-body > .container > h2 {
   margin-top: var(--s-7);
-}
-.case-body section > h2::before,
-.case-body > .container > h2::before {
-  content: '';
-  display: block;
-  width: 64px;
-  height: 8px;
-  background: var(--red);
-  margin-bottom: var(--s-4);
 }
 .case-body :where(p, li) {
   color: var(--fg-soft);

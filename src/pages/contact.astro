@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import facts from '../data/facts.json';
 import { siteCopy } from '../lib/visibility';
+import { cvHref } from '../lib/cv';
 
 const copy = siteCopy('contact');
 ---
@@ -19,6 +20,7 @@ const copy = siteCopy('contact');
       <ul class="elsewhere">
         <li><a class="btn btn--quiet" href={facts.contact.linkedin}>LinkedIn</a></li>
         <li><a class="btn btn--quiet" href={facts.contact.github}>GitHub</a></li>
+        {cvHref && <li><a class="btn btn--quiet" href={cvHref} download>Download CV</a></li>}
       </ul>
     </div>
   </section>

@@ -11,12 +11,14 @@ interface Props {
   eager?: boolean;
 }
 const { project, variant = 'archive', heading = 'h3', line, eager = false } = Astro.props;
-const { slug, title, oneLine, spec, cover, coverAlt } = project.data;
+const { slug, title, oneLine, spec, cover, coverAlt, template } = project.data;
+// Game art can drift and crop; UI screenshots stay whole on an ink mat.
+const isArt = template === 'game-case';
 const H = heading;
 ---
 
 <li class:list={['work', `work--${variant}`, 'slam']}>
-  <div class="work-media panel drift" style={`view-transition-name: cover-${slug}`}>
+  <div class:list={['work-media', 'panel', isArt ? 'drift' : 'mat']} style={`view-transition-name: cover-${slug}`}>
     <Image
       src={cover}
       alt={coverAlt}
@@ -26,7 +28,7 @@ const H = heading;
     />
   </div>
   <div class="work-text">
-    <p class="work-meta">{spec.role}, {spec.dates}</p>
+    <p class="work-meta">{spec.dates}</p>
     <H class="work-title"><a href={workPath(project)}>{title}</a></H>
     <p class="work-line">{line ?? oneLine}</p>
   </div>

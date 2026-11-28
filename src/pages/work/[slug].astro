@@ -87,6 +87,9 @@ const evidenceLabel: Record<string, string> = {
   </div>
   <div class="case-body page-turn" data-surface="paper" style="--prev: var(--ink)">
     <div class="container">
+      <nav class="case-toc" aria-label="On this page" hidden>
+        <ol></ol>
+      </nav>
       <Content components={caseComponents} />
     </div>
   </div>
@@ -103,3 +106,40 @@ const evidenceLabel: Record<string, string> = {
     )
   }
 </Layout>
+
+<script>
+  // Jump bar: one chip per section heading, current one marked while reading.
+  const toc = document.querySelector<HTMLElement>('.case-toc');
+  const list = toc?.querySelector('ol');
+  const heads = [...document.querySelectorAll<HTMLElement>('.case-body h2')];
+  if (toc && list && heads.length > 3) {
+    const links = heads.map((h, i) => {
+      const id = h.closest('section')?.id || h.id || `part-${i + 1}`;
+      if (!h.closest('section')?.id && !h.id) h.id = id;
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = `#${id}`;
+      a.textContent = h.textContent?.trim() ?? '';
+      li.append(a);
+      list.append(li);
+      return { a, h };
+    });
+    toc.hidden = false;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          links.forEach(({ a, h }) => {
+            const on = h === e.target;
+            if (on) {
+              a.setAttribute('aria-current', 'true');
+              list.scrollTo({ left: a.offsetLeft - list.clientWidth / 2 + a.offsetWidth / 2 });
+            } else a.removeAttribute('aria-current');
+          });
+        }
+      },
+      { rootMargin: '-20% 0px -70% 0px' },
+    );
+    heads.forEach((h) => io.observe(h));
+  }
+</script>

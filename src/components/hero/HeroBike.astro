@@ -37,13 +37,15 @@ const modelUrl = `${base}models/bike.glb`;
   data-ground={ground}
   style={`--hb-ground:${ground * 100}%`}
 >
-  <canvas class="hb-canvas" aria-hidden="true"></canvas>
-  <div class="hb-sprite">
+  <canvas class="hb-canvas" aria-hidden="true" data-cursor="hand"></canvas>
+  <div class="hb-sprite" data-cursor="hand">
     <div class="hb-pose">
       <div class="hb-flip">
         <img
           class="hb-poster"
           src={poster}
+          srcset={`${base}hero/hero-biker-560.webp 560w, ${poster} 1100w`}
+          sizes="(min-width: 900px) min(38vw, 520px), 90vw"
           width="1100"
           height="1507"
           alt="A bearded biker in a leather jacket on a flame-painted motorcycle, throwing the horns."
@@ -163,8 +165,8 @@ const modelUrl = `${base}models/bike.glb`;
   }
   .hero-bike .hb-controls {
     position: absolute;
-    left: 12px;
-    bottom: 12px;
+    right: 0;
+    bottom: 0;
     display: none;
     gap: 8px;
     flex-wrap: wrap;
@@ -187,8 +189,20 @@ const modelUrl = `${base}models/bike.glb`;
     box-shadow: 3px 3px 0 var(--hb-ink);
     cursor: pointer;
   }
+  /* The bike itself is the rev control for pointers; this button is for keyboards. */
+  .hero-bike .hb-rev:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .hero-bike .hb-rev {
     background: var(--hb-gold);
+  }
+  .hero-bike .hb-sprite,
+  .hero-bike .hb-canvas {
+    cursor: var(--cur-hand, pointer), pointer;
   }
   .hero-bike .hb-btn:hover {
     transform: translate(-1px, -1px);

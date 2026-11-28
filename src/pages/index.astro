@@ -4,6 +4,7 @@ import Layout from '../layouts/Layout.astro';
 import WorkPanel from '../components/WorkPanel.astro';
 import HeroBike from '../components/hero/HeroBike.astro';
 import facts from '../data/facts.json';
+import { cvHref } from '../lib/cv';
 import { home } from '../config/site.config';
 import { enabledDepartments, siteCopy, visibleProjects } from '../lib/visibility';
 
@@ -44,7 +45,7 @@ const [first, last] = facts.person.name.split(' ');
   <section class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="work-title">
     <div class="container">
       <h2 id="work-title" class="beat-title">Selected work</h2>
-      <ul class="work-list">
+      <ul class="work-list work-list--lead">
         {featured.map((p) => <WorkPanel project={p} variant="feature" />)}
       </ul>
     </div>
@@ -79,6 +80,7 @@ const [first, last] = facts.person.name.split(' ');
         <ul class="closing-links">
           <li><a class="btn" href={`mailto:${facts.contact.email}`}>Email me</a></li>
           <li><a class="btn btn--quiet" href={facts.contact.linkedin}>LinkedIn</a></li>
+          {cvHref && <li><a class="btn btn--quiet" href={cvHref} download>Download CV</a></li>}
           <li><a class="btn btn--quiet" href="/about/">About me</a></li>
         </ul>
       </div>
@@ -100,6 +102,7 @@ const [first, last] = facts.person.name.split(' ');
   .hero-grid {
     position: relative;
     z-index: 2;
+    pointer-events: none;
     width: 100%;
     padding-bottom: calc(var(--road) + var(--s-6));
   }
@@ -127,6 +130,9 @@ const [first, last] = facts.person.name.split(' ');
     width: min(100%, 460px);
     height: min(70vw, 560px);
     margin: calc(-1 * var(--road) - var(--s-6)) auto calc(var(--road) * 0.35);
+  }
+  .hero-text {
+    pointer-events: auto;
   }
   @media (min-width: 900px) {
     .hero-text {
@@ -261,35 +267,22 @@ const [first, last] = facts.person.name.split(' ');
       grid-template-columns: 5fr 7fr;
     }
   }
+  /* Narrator caption box, not a speech bubble (nobody is speaking here). */
   .bubble {
-    position: relative;
     margin: 0;
-    background: var(--cream);
+    background: var(--gold);
     color: var(--ink-text);
     border: 3px solid var(--ink-text);
-    border-radius: 48% 52% 46% 54% / 56% 50% 50% 44%;
-    padding: var(--s-6) var(--s-6) var(--s-6);
+    padding: var(--s-5) var(--s-6);
     font-size: var(--fs-21);
-    font-weight: 600;
-    text-align: center;
+    font-weight: 700;
     box-shadow: var(--lift) var(--lift) 0 var(--ink-text);
+    transform: rotate(-2deg);
+    max-width: 26ch;
   }
   .bubble p {
     margin: 0;
     color: var(--ink-text);
-  }
-  .bubble::after {
-    content: '';
-    position: absolute;
-    left: 22%;
-    bottom: -34px;
-    width: 46px;
-    height: 46px;
-    background: var(--cream);
-    border-right: 3px solid var(--ink-text);
-    border-bottom: 3px solid var(--ink-text);
-    clip-path: polygon(0 0, 100% 0, 100% 100%);
-    transform: skewX(-20deg);
   }
   .closing-title {
     font-size: var(--fs-104);
