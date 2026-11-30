@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@astrojs/mdx": "^6.0.3",
-    "astro": "^6.4.7",
+    "astro": "^7.4.13",
     "three": "0.187.0"
   },
   "devDependencies": {
