@@ -18,6 +18,10 @@ import facts from '../data/facts.json';
           <a class="btn" href="/">Back to the work</a>
           <a class="btn btn--quiet" href={`mailto:${facts.contact.email}`}>Email me</a>
         </p>
+        <p class="horns-note horns-only">
+          You earned the metal horns cursor.
+          <button type="button" class="btn btn--quiet" data-horns-toggle><span class="if-horns">Back to the classic cursor</span><span class="if-classic">Metal horns cursor</span></button>
+        </p>
       </div>
       <img class="garage-art" src="/hero/hero-biker.webp" width="550" height="754" alt="Comic drawing of Stefan: a bearded biker in a leather jacket on a motorcycle, throwing the horns." />
     </div>
@@ -70,6 +74,13 @@ import facts from '../data/facts.json';
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-4);
+  }
+  html.horns-earned .horns-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-4);
+    margin-top: var(--s-5);
   }
   .garage-art {
     width: min(100%, 460px);

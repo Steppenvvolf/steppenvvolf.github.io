@@ -4,13 +4,19 @@ title: Assassin's Creed Nexus VR
 oneLine: Four missions for a Meta Quest game, two of them mine end to end. I built objectives, stealth routes and puzzles around what a player can do in VR.
 template: game-case
 departments:
-  - level
+  - game
 order:
-  level: 2
+  game: 3
+roleShort: Level and mission designer
+labels: [Level Design, Mission Design]
+studio: Ubisoft Belgrade
+years: "2020 - 2022"
+proof: released
+origin: studio
 spec:
-  role: Level and mission designer
+  role: Level and Mission Designer
   team: Ubisoft Belgrade, with other level designers
-  dates: Sep 2021 to Aug 2022
+  dates: Oct 2020 - Aug 2022, Ubisoft Belgrade
   platform: Meta Quest
   engine: Unity
   status: Released
@@ -38,9 +44,11 @@ links:
 
 import dock from '../../assets/projects/ac-nexus-vr/dock-market.webp';
 import tunnels from '../../assets/projects/ac-nexus-vr/monteriggioni-tunnels.webp';
+import bossEntrance from '../../assets/projects/ac-nexus-vr/boss-entrance-schematic.webp';
+import clocktower from '../../assets/projects/ac-nexus-vr/cover.webp';
 
-{/* IMAGE NOTES: all three images are 1412 px wide or more. No small images. */}
-{/* CONFLICT: Dates follow LinkedIn (Level Designer Sep 2021 to Aug 2022, ledger C-24). His new CV says Oct 2020 to Aug 2022 for the whole Ubisoft block. */}
+{/* IMAGE NOTES: boss-entrance-schematic.webp is rendered from the approved portfolio PDF (page 7). The clocktower image is the cover file. Its label (STUDY) is a guess like the dock image. */}
+{/* NOTE: Dates and title follow the CV: Level and Mission Designer, Oct 2020 - Aug 2022, one role for all Ubisoft design work. */}
 {/* CONFLICT: Label of the dock image is a guess (STUDY). I do not know if it is a shipped frame, an editor view or a schematic. Stefan to confirm. */}
 
 <PlayerProblem>
@@ -48,42 +56,97 @@ In VR the player has hands and a head, not a controller and a camera. Scale, sig
 </PlayerProblem>
 {/* L:UBI-03 */}
 
-## Intent
+<Decision
+  eyebrow="Assassin's Creed Nexus VR / Dock market"
+  title="Keep route choice. Simplify the objective."
+  meta="Level and mission design. Ubisoft. Unity."
+  image={dock}
+  alt="The dock market in Venice seen from above, with moored boats, wooden jetties and a lit objective marker."
+  caption="Mission 13, dock market: multiple approaches around a shared progression objective."
+  label="STUDY"
+  problemTitle="My spatial proposal"
+  callTitle="An iteration that mattered"
+  resultTitle="Design judgment"
+>
+<div slot="problem">
 
-Objectives, stealth routes and puzzles that a player can do comfortably in VR. I did not run an ergonomics test.
-{/* L:UBI-03 */}
+I proposed three dock approaches connected by smaller paths, hiding spaces and traversal options. Patrols, sightlines and objective placement had to support both stealth and direct combat.
 
-## Layout and flow
+</div>
+<div slot="call">
 
-Mission 13, the Cult of Hermes dock market, has three readable approaches. Smaller connections, hiding spaces and traversal options sit between them. In the Monteriggioni Tunnels I built a wave-based combat sequence that ends in a larger knight encounter. Mission logic connects to animation, VFX and audio hooks.
+I also prototyped randomized chest and key placement across the dock fingers. The extra uncertainty became overwhelming, so balancing simplified the objective placement while retaining the three-route structure.
+
+</div>
+<div slot="result">
+
+Route variety is useful when players can understand the choices. I kept the spatial options and reduced uncertainty around progression.
+
+</div>
+</Decision>
 {/* L:UBI-01 */}
 
-## What testing showed and what changed
+<Decision
+  flip
+  eyebrow="Assassin's Creed Nexus VR / Boss entrance"
+  title="Change the space to solve the entrance."
+  meta="Monteriggioni encounter integration. Level design and cross-team iteration."
+  image={bossEntrance}
+  alt="Two plan diagrams of a circular arena. Left: a boss above the wall with a dashed arrow across it, labelled jump over the wall. Right: a gap in the wall with a solid arrow through it, labelled walk through an opening."
+  caption="Design reconstruction of the entrance decision. A schematic, not original arena geometry or gameplay footage."
+  label="REDRAWN"
+  problemTitle="The constraint"
+  callTitle="My decision"
+  resultTitle="Why it mattered"
+>
+<div slot="problem">
 
-In the dock market, a randomised placement of chests and keys felt overwhelming in the prototype. I simplified where the objectives sit and kept the three-route structure.
-{/* L:UBI-01 */}
+A large, multi-weapon boss was planned to jump over an arena wall. With the final character art and animation, the entrance looked awkward.
 
-In the Venice clocktower, the clues were easy to read in the blockout. After art and lighting they were harder to find. I changed the flow and added movable props to bring the clarity back.
-{/* L:UBI-02 */}
+</div>
+<div slot="call">
 
-One boss entrance is solved with geometry: a wall opens, instead of an animation.
+After trying platforms, altered approaches and an arrival from above, I removed a section of wall so the boss could walk into the arena.
+
+</div>
+<div slot="result">
+
+A geometry change resolved the entrance without forcing a difficult animation. It preserved the encounter and gave the team a simpler implementation path.
+
+</div>
+</Decision>
 {/* L:UBI-04 */}
 
-## Result
+<Decision
+  eyebrow="Assassin's Creed Nexus VR / Clocktower"
+  title="Protect the puzzle's readability."
+  meta="Spatial implementation, traversal and clue visibility. Ubisoft. Unity."
+  image={clocktower}
+  alt="The Venice clocktower puzzle space, a large clock mechanism in a timber and brick room with a workbench in the foreground."
+  caption="Clocktower puzzle space: existing mechanisms, spatial arrangement and visible interaction cues."
+  label="STUDY"
+  problemTitle="The brief I inherited"
+  callTitle="The problem I addressed"
+  resultTitle="My wider scope"
+>
+<div slot="problem">
 
-Four missions are in the released game. The links open each one in a walkthrough.
+The puzzle team had defined the core flow, and the main historical art pieces already existed. My work was to arrange those ingredients into a readable VR space.
 
-## My part and others' parts
+</div>
+<div slot="call">
 
-I owned missions 2, 3, 4 and 13. Other level designers supported them. The city layout was not mine.
-{/* L:UBI-03 */}
+Clues were readable in blockout, but the art and lighting pass made them harder to find. I adjusted the flow and placed movable environmental props, including barrels and boxes, to recover clarity.
 
-## Media
+</div>
+<div slot="result">
 
-<Evidence src={dock} alt="The dock market in Venice seen from above, with moored boats, wooden jetties and a lit objective marker." label="STUDY" />
+Across Nexus I contributed to four missions and owned two end to end. My work included mission logic, puzzles, combat events, breakables and animation, audio and VFX hooks. Four missions are in the released game. The links above open each one in a walkthrough. The city layout was not mine.
 
-Mission 13, dock market. I pitched the three-finger dock structure.
+</div>
+</Decision>
+{/* L:UBI-02, UBI-03 */}
 
 <Evidence src={tunnels} alt="A dark stone tunnel with glowing markers and a hanging wooden panel." label="SHIPPED BUILD" />
 
-Monteriggioni Tunnels.
+Monteriggioni Tunnels: a wave-based combat sequence that ends in a larger knight encounter.

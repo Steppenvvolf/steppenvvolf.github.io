@@ -13,6 +13,8 @@ import Iteration from './Iteration.astro';
 import Finding from './Finding.astro';
 import BeforeAfter from './BeforeAfter.astro';
 import Evidence from './Evidence.astro';
+import Decision from './Decision.astro';
+import IfProject from './IfProject.astro';
 
 // Components available inside project MDX without imports.
 export const caseComponents = {
@@ -31,4 +33,6 @@ export const caseComponents = {
   Finding,
   BeforeAfter,
   Evidence,
+  Decision,
+  IfProject,
 };

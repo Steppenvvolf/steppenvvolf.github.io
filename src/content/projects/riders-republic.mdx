@@ -1,25 +1,31 @@
 ---
 slug: riders-republic
 title: Riders Republic
-oneLine: Ubisoft's open-world sports game. I placed and staged all 45 landmarks and worked on 11 stunt challenges with other level designers.
+oneLine: Ubisoft's open-world sports game. I owned all 45 in-world landmarks and designed 11 stunt challenges.
 template: game-case
 departments:
-  - level
+  - game
 order:
-  level: 1
+  game: 1
+roleShort: Level and mission designer
+labels: [Level Design]
+studio: Ubisoft Belgrade
+years: "2020 - 2022"
+proof: released
+origin: studio
 spec:
-  role: Level designer
+  role: Level and Mission Designer
   team: Ubisoft Belgrade, with other level designers and the creative director
-  dates: Oct 2020 to Aug 2021
+  dates: Oct 2020 - Aug 2022, Ubisoft Belgrade
   platform: PC and console
   engine: Anvil
   status: Released
-  mine: All 45 landmarks, from scouting and placement to wildlife scripting, camera setup and gameplay integration. Eleven stunt challenges, shared with other level designers. Flow and metrics support on the 6v6 Showdown arena.
-  notMine: The creative direction and the world itself. The Showdown feature, which another level designer owned.
+  mine: All 45 landmarks, with their composition, cinematic camera, UI element setup, wildlife scripting and gameplay integration. Eleven stunt challenges, which I designed, covering checkpoint readability, route choice, guidance and difficulty.
+  notMine: The creative direction and the world itself.
 evidence:
   - shipped
-cover: ../../assets/projects/riders-republic/cover.webp
-coverAlt: Riders Republic key art. Three mountain bikers on a red canyon ridge, with wingsuit fliers and a bike trick in the air above.
+cover: ../../assets/projects/riders-republic/double-arch-cover.webp
+coverAlt: Double Arch in Riders Republic, red sandstone arches under a blue sky. A landmark I staged.
 leakTerms:
   - Riders Republic
   - Double Arch
@@ -32,8 +38,6 @@ links:
     href: https://youtu.be/jg0Kav5u2bY
   - label: Stunt challenges (video)
     href: https://youtu.be/4QCd6p9wmeA
-  - label: Showdown arena (video)
-    href: https://youtu.be/3MPsMw3f1Bk
 ---
 
 import theSubway from '../../assets/projects/riders-republic/the-subway.webp';
@@ -43,70 +47,97 @@ import rocketSquirrel from '../../assets/projects/riders-republic/rocket-squirre
 import cloudFlight from '../../assets/projects/riders-republic/cloud-flight.webp';
 import wildYosemite from '../../assets/projects/riders-republic/wild-yosemite.webp';
 
-{/* IMAGE NOTES: cover is the 1600 px key art. Not used: double-arch-cover.webp (930 px wide, too small). The Subway image is 1600 x 342, a thin strip. */}
-{/* CONFLICT: Dates follow LinkedIn (Junior Level Designer Oct 2020 to Aug 2021, ledger C-24). His new CV gives Oct 2020 to Aug 2022 for all Ubisoft work together. */}
-{/* CONFLICT: His CV says "designed 11 stunt challenges". The old site said made together with other level designers. I used the old site wording. */}
+{/* IMAGE NOTES: cover is the 1600 px key art. Not used: double-arch-cover.webp (930 px wide, too small). The PDF captures of Cloud Flight and Mirror Lake carry a third-party watermark and are not used. */}
+{/* NOTE: Dates and title follow the CV: Level and Mission Designer, Oct 2020 - Aug 2022, one role for all Ubisoft design work. */}
+{/* NOTE: The CV says "designed 11 stunt challenges", so the page says designed. */}
 
 <PlayerProblem>
-Each landmark had to be a designed moment. Each stunt had to be a route a rider can read at speed and want to run again.
+Each landmark had to be a designed moment. Each stunt had to be a route a rider can read at speed and want to run again. I grounded every landmark in the real place and in the world's own logic.
 </PlayerProblem>
 {/* L:UBI-07 */}
 
-## Intent
+<Decision
+  eyebrow="Riders Republic / Cloud Flight"
+  title="Make the line readable, then worth mastering."
+  meta="One of the 11 stunt challenges I designed. Ubisoft. Anvil."
+  image={cloudFlight}
+  alt="Cloud Flight stunt over a snowy forest, with a flight ring, route markers and score HUD."
+  caption="Cloud Flight wingsuit stunt."
+  label="SHIPPED BUILD"
+  image2={rocketSquirrel}
+  alt2="A rider flying through a ring among Sequoia trees, with timer and progress HUD."
+  caption2="Rocket Squirrel. Checkpoint and obstacle placement at speed."
+  problemTitle="The experience"
+  callTitle="My difficulty tools"
+  resultTitle="Iteration"
+>
+<div slot="problem">
 
-The world had to feel real and varied. I grounded every landmark in the real place and in the world's own logic. I placed them together with the creative director.
+Cloud Flight is a wingsuit checkpoint challenge through forest obstacles. It needed to be approachable on a first attempt and rewarding to replay for a cleaner, faster line.
 
-## Layout and flow
+</div>
+<div slot="call">
 
-A landmark: I scouted the location, placed it, then set the camera, the light and the wildlife. The Subway runs from dark to light, with bats and birdsong at the canyon mouth. At Double Arch I animated the camera and tilted the final framing. At Delicate Arch I changed the scene to night and set a flock leaving the arch.
-{/* L:UBI-07 */}
+I tuned checkpoint approach angles, route precision, obstacles and altitude demands. Motion blur and checkpoint visibility were key readability constraints; later marker improvements helped players see further ahead. I asked for different checkpoint sizes, so a rider can take a safer pass or a riskier line along the edge to save time.
 
-A stunt: I found a location, or took one from the director. I blocked out the route, set the checkpoints and wildlife, replaced rocks, trees and bushes, and added grass with Houdini. Then I tested and iterated.
-{/* L:UBI-05 */}
+</div>
+<div slot="result">
 
-## What testing showed and what changed
+QA attempts informed the tuning. Internal testing also showed players repeating runs to improve their times, supporting the intended distinction between completion and mastery.
 
-At speed, a rider reads a route differently than a person walking it in a blockout. I tuned checkpoint approach angles, route precision and obstacles for that. Motion blur and checkpoint visibility limited how far ahead a rider could see. Marker improvements later helped riders see further.
-{/* L:UBI-05 */}
+</div>
+<div slot="more">
 
-Several people tested the stunt feature during production, before it reached the testers. Internal tests showed players repeating runs to improve their time. That fit what I wanted: a stunt to master, not only to finish.
-{/* L:UBI-06 */}
+<Evidence src={wildYosemite} alt="Two stunt views of a rider on rocky forest trails, with a French-language event HUD." label="SHIPPED BUILD" />
 
-In Cloud Flight I asked for different checkpoint sizes. A rider can take a safer pass or a riskier line along the edge to save time.
-{/* L:UBI-05; Cloud Flight detail is from the old site, no ledger entry */}
+Wild Yosemite, one of the 11 stunts.
 
-## Result
+</div>
+</Decision>
+{/* L:UBI-05, UBI-06; checkpoint sizes are from the old site, no ledger entry */}
 
-Players and streamers use Cloud Flight as a speedrun challenge. The videos in the links show all 45 landmarks, the stunts and the Showdown arena.
-{/* L:UBI-05; speedrun line from the old site, no ledger entry */}
+<Decision
+  flip
+  eyebrow="Riders Republic / Landmarks and wildlife"
+  title="Shape the moment of discovery."
+  meta="Presentation ownership across 45 landmarks. Ubisoft. Anvil."
+  image={doubleArch}
+  alt="Double Arch, red sandstone, with the landmark title and description."
+  caption="Double Arch. I animated the camera and tilted the final framing."
+  label="SHIPPED BUILD"
+  image2={delicateArch}
+  alt2="Delicate Arch silhouetted at night under a bright moon, with its landmark description."
+  caption2="Delicate Arch. I switched it from day to night and set a flock leaving the arch."
+  problemTitle="Precise ownership"
+  callTitle="Presentation, landmark by landmark"
+  resultTitle="Authored wildlife"
+>
+<div slot="problem">
 
-## My part and others' parts
+Game directors selected the landmark locations. I owned their presentation: camera composition, animation blockout, wildlife placement and triggers, selected sound and environmental timing. I owned all 45 of them.
 
-The landmarks were mine from placement to scripting. The stunts were shared with other level designers. On the Showdown arena I worked on the layout of grinds and slopes and the distances between zones, partly as a development tester and partly as support for the designer who owned it.
-{/* L:UBI-07 */}
+</div>
+<div slot="call">
 
-## Media
+For each landmark I set the camera, the light and the wildlife. The Subway runs from dark to light, with bats and birdsong at the canyon mouth. At Mirror Lake I worked with camera framing, wildlife and world settings to present the dense wilderness setting as a distinctive discovery.
+
+</div>
+<div slot="result">
+
+I configured existing wildlife AI across landmarks, stunts and racing events: which animals appeared, when they triggered, their sounds and retreat behavior. My work authored how wildlife supported the location and event.
+
+</div>
+<div slot="more">
 
 <Evidence src={theSubway} alt="The Subway landmark screen: a narrow canyon with the landmark description." label="SHIPPED BUILD" />
 
 The Subway.
 
-<Evidence src={doubleArch} alt="Double Arch, red sandstone, with the landmark title and description." label="SHIPPED BUILD" />
+</div>
+</Decision>
+{/* L:UBI-07 */}
 
-Double Arch. I animated the camera and tilted the final framing.
+## My part and others' parts
 
-<Evidence src={delicateArch} alt="Delicate Arch silhouetted at night under a bright moon, with its landmark description." label="SHIPPED BUILD" />
-
-Delicate Arch. I switched it from day to night.
-
-<Evidence src={rocketSquirrel} alt="A rider flying through a ring among Sequoia trees, with timer and progress HUD." label="SHIPPED BUILD" />
-
-Rocket Squirrel. Checkpoint and obstacle placement at speed.
-
-<Evidence src={cloudFlight} alt="Cloud Flight stunt over a snowy forest, with a flight ring, route markers and score HUD." label="SHIPPED BUILD" />
-
-Cloud Flight.
-
-<Evidence src={wildYosemite} alt="Two stunt views of a rider on rocky forest trails, with a French-language event HUD." label="SHIPPED BUILD" />
-
-Wild Yosemite, one of the 11 stunts.
+The presentation of all 45 landmarks was mine, from camera to scripting. I designed the 11 stunts. The videos in the links show all 45 landmarks and the stunts.
+{/* L:UBI-07 */}

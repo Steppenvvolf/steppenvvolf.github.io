@@ -2,20 +2,43 @@
 import Layout from '../layouts/Layout.astro';
 import about from '../content/site/about.json';
 import facts from '../data/facts.json';
-import { siteCopy } from '../lib/visibility';
+import { hiddenProjects } from '../config/site.config';
+import { forEnabled, siteCopy } from '../lib/visibility';
 import { cvHref } from '../lib/cv';
 
+interface CareerEntry {
+  dates: string;
+  org: string;
+  title: string;
+  departments?: string[];
+  note?: string;
+  noteParts?: { departments: string[]; project?: string; text: string }[];
+}
+const joinList = (xs: string[]) =>
+  xs.length > 1 ? `${xs.slice(0, -1).join(', ')}, and ${xs.at(-1)}` : (xs[0] ?? '');
+// A note can be built from parts that belong to one lens each.
+const careerNote = (c: CareerEntry) =>
+  c.noteParts
+    ? joinList(
+        forEnabled(c.noteParts)
+          .filter((p) => !p.project || !hiddenProjects.includes(p.project))
+          .map((p) => p.text),
+      )
+    : c.note;
 const copy = siteCopy('about');
 const blocks = copy.blocks.filter((b) => b.id !== 'voice');
 const voice = copy.blocks.find((b) => b.id === 'voice')?.text;
+const story = about.story;
+const songUrl = `https://youtu.be/${story.song.youtube}`;
 ---
 
 <Layout title={copy.title} description={copy.description}>
   <section data-surface="ink" class="about-head">
     <div class="container about-grid">
       <div>
-        <h1>About</h1>
-        {blocks.map((b) => <p class="lead">{b.text}</p>)}
+        <p class="caption about-kicker">About</p>
+        <h1>{story.title}</h1>
+        {story.intro.map((t) => <p class="lead" set:html={t} />)}
         <p class="about-actions">
           <a class="btn" href={`mailto:${facts.contact.email}`}>Email me</a>
           {cvHref && <a class="btn btn--quiet" href={cvHref} download>Download CV</a>}
@@ -28,18 +51,46 @@ const voice = copy.blocks.find((b) => b.id === 'voice')?.text;
       </figure>
     </div>
   </section>
-  <section class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="career-title">
+  <section class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="logic-title">
+    <div class="container story">
+      <h2 id="logic-title" class="beat-title">{story.logic.title}</h2>
+      {story.logic.paragraphs.map((t) => <p>{t}</p>)}
+      <ul class="feel-words" aria-label="Feelings I design for">
+        {story.logic.words.map((w) => <li>{w}.</li>)}
+      </ul>
+      <p>{story.logic.after}</p>
+    </div>
+  </section>
+  <section class="beat page-turn" data-surface="red" style="--prev: var(--paper)" aria-labelledby="question-title">
+    <div class="container story">
+      <h2 id="question-title" class="beat-title">{story.question.title}</h2>
+      {story.question.paragraphs.map((t) => <p>{t}</p>)}
+      <p class="closer">{story.question.closer}</p>
+      {/* Song card: a plain link without JS; with JS a click turns it into the player. */}
+      <div class="song" data-song={story.song.youtube}>
+        <a class="song-card" href={songUrl} rel="noopener">
+          <span class="song-lines">
+            {story.song.lines.map((l) => <span>{l}</span>)}
+          </span>
+          <span class="song-by">{story.song.artist}, {story.song.title}</span>
+          <span class="song-play" aria-hidden="true">&#9654; Play it loud</span>
+        </a>
+      </div>
+    </div>
+  </section>
+  <section class="beat page-turn" data-surface="paper" style="--prev: var(--red)" aria-labelledby="career-title">
     <div class="container">
       <h2 id="career-title" class="beat-title">Where I've worked</h2>
+      {blocks.map((b) => <p class="career-lead">{b.text}</p>)}
       <ol class="career">
         {
-          about.career.map((c) => (
+          forEnabled(about.career as CareerEntry[]).map((c) => (
             <li>
               <p class="career-dates">{c.dates}</p>
               <div>
                 <h3>{c.title}</h3>
                 <p class="career-org">{c.org}</p>
-                <p>{c.note}</p>
+                <p>{careerNote(c)}</p>
               </div>
             </li>
           ))
@@ -51,6 +102,25 @@ const voice = copy.blocks.find((b) => b.id === 'voice')?.text;
     </div>
   </section>
 </Layout>
+
+<script>
+  // The lyric card becomes the YouTube player in place (privacy-enhanced domain, loads only on click).
+  document.querySelectorAll<HTMLElement>('[data-song]').forEach((box) => {
+    const link = box.querySelector<HTMLAnchorElement>('.song-card');
+    link?.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      const f = document.createElement('iframe');
+      f.src = `https://www.youtube-nocookie.com/embed/${box.dataset.song}?autoplay=1&rel=0`;
+      f.title = 'Steppenwolf, Born to Be Wild, on YouTube';
+      f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      f.allowFullscreen = true;
+      box.classList.add('is-playing');
+      box.replaceChildren(f);
+      f.focus();
+    });
+  });
+</script>
 
 <style>
   .about-head {
@@ -66,10 +136,126 @@ const voice = copy.blocks.find((b) => b.id === 'voice')?.text;
       grid-template-columns: 7fr 5fr;
     }
   }
+  .about-kicker {
+    transform: rotate(-2deg);
+    margin-bottom: var(--s-4);
+  }
   h1 {
-    font-size: var(--fs-hero);
-    line-height: 0.85;
+    font-size: var(--fs-64);
+    line-height: 0.95;
     margin-bottom: var(--s-5);
+    max-width: 16ch;
+  }
+  .about-head .lead + .lead {
+    margin-top: var(--s-4);
+  }
+  .story p {
+    font-size: var(--fs-21);
+    max-width: 60ch;
+    color: var(--fg);
+  }
+  .feel-words {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-5) 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+  }
+  .feel-words li {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    font-size: var(--fs-28);
+    line-height: 1;
+    padding: 0.3em 0.6em;
+    background: var(--gold);
+    color: var(--ink-text);
+    border: 3px solid var(--ink-text);
+    box-shadow: 4px 4px 0 var(--red);
+    transform: rotate(-2deg);
+  }
+  .feel-words li:nth-child(even) {
+    transform: rotate(2deg);
+  }
+  .closer {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    font-size: var(--fs-40) !important;
+    line-height: 1;
+    margin-top: var(--s-6);
+  }
+  .song {
+    margin-top: var(--s-6);
+    max-width: 640px;
+  }
+  .song-card {
+    display: grid;
+    gap: var(--s-3);
+    padding: var(--s-5) var(--s-6);
+    background: var(--cream);
+    color: var(--ink-text);
+    border: 3px solid var(--ink-text);
+    border-radius: 6px;
+    box-shadow: 8px 8px 0 var(--ink-text);
+    text-decoration: none;
+    transform: rotate(-1deg);
+    transition: transform 140ms steps(3, end);
+  }
+  .song-card:hover,
+  .song-card:focus-visible {
+    transform: rotate(0deg) scale(1.02);
+  }
+  .song-lines {
+    display: grid;
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    font-size: var(--fs-40);
+    line-height: 1.05;
+  }
+  .song-lines span:first-child::before {
+    content: '\201C';
+  }
+  .song-lines span:last-child::after {
+    content: '\201D';
+  }
+  .song-by {
+    font-weight: 700;
+    color: var(--red);
+  }
+  .song-play {
+    justify-self: start;
+    font-weight: 700;
+    background: var(--red);
+    color: var(--cream);
+    border: 2px solid var(--ink-text);
+    padding: 0.35em 0.8em;
+  }
+  .song.is-playing {
+    aspect-ratio: 16 / 9;
+    border: 3px solid var(--ink-text);
+    box-shadow: 8px 8px 0 var(--ink-text);
+  }
+  /* The iframe is created by script, so it has no scoped attribute: target it globally. */
+  .song.is-playing :global(iframe) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+  .career-lead {
+    font-size: var(--fs-21);
+    max-width: 60ch;
+    color: var(--fg);
+  }
+  .career-lead:last-of-type {
+    margin-bottom: var(--s-6);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .song-card,
+    .song-card:hover,
+    .feel-words li {
+      transform: none;
+    }
   }
   .lead {
     font-size: var(--fs-21);

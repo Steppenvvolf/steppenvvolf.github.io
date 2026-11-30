@@ -1,19 +1,26 @@
 ---
 slug: lexardor
 title: LexArdor
-oneLine: A desktop AI assistant for Serbian law that shows its sources. Eight lawyers in two offices use it. I did the research, flows and UI, and built it with AI coding tools.
+oneLine: A desktop AI assistant for Serbian law that shows its sources. Eight lawyers in two offices use it. I did the research, flows and UI, and built it.
 template: brief
 departments:
   - product
 order:
-  product: 3
+  product: 5
+roleShort: Product designer
+labels: [Product Design, UX Design]
+studio: Self-initiated
+years: "2026"
+proof: in-use
+origin: self-initiated
 spec:
-  role: Research, flows, UI and the build, with AI coding tools
+  role: Research, flows, UI and the build
   team: Me. A colleague develops the local AI model.
-  dates: Apr 2026 to now
+  dates: 2026 - now
   platform: Windows desktop
-  engine: Claude Code and Codex for the build, tldraw for the flow
-  status: In use by 8 lawyers in 2 offices, 5 since April 2026 and 3 since September 2026. Not public. I fix issues as they come up.
+  engine: Tauri desktop app with a Python (FastAPI) back end
+  tools: Claude Code, Codex, Hermes, tldraw, a PDF creator, Google Docs
+  status: In use by 8 lawyers in 2 offices. Not public. I fix issues as they come up.
   mine: The research, the flows, the screens, the first-run setup, the privacy dialog and the citation states.
   notMine: The local AI model, which a colleague develops. Legal content and the answers the model gives.
 evidence:
@@ -32,7 +39,7 @@ import wizard from '../../assets/projects/lexardor/wizard-hardware.png';
 import flowFirst from '../../assets/projects/lexardor/user-flow.png';
 
 {/* IMAGE NOTES: cover, privacy-blocked and citation-panel are 1440 x 900. wizard-hardware is 1280 x 720, below 1200 only in height, fine. user-flow.png is 1062 x 406, too small (needs better source). All captured from a development build with test data. The ledger notes a reviewer flagged developer hardware text in the wizard screenshot (LEX-04). */}
-{/* CONFLICT: His CV says "Applied Jakob's Law ... cutting navigation from 8 to 5 sections ... across 92k legal articles; used daily by 8 lawyers". Ledger C-19 and banned claim 8 say no source for "eight to five" (the settings went from an 18-section scroll to 8 sections). The 92k figure and "daily" are in no ledger entry. I left all three out. */}
+{/* NOTE: "Eight to five" navigation sections is in no source and is left out (the settings went from an 18-section scroll to 8 sections). The CV truth (30 Nov 2026) is Jakob's Law with ePorezi, APR and ERP, 92k legal articles, and 8 lawyers in 2 offices, and the page now says so. */}
 {/* CONFLICT: Lawyer count. Decision 9 (01_DECISIONS.md) fixes it as 8 lawyers in 2 offices, 5 since Apr 2026 and 3 since Sep 2026. It replaces C-18 (5 at one firm). Used decision 9. */}
 {/* CONFLICT: Platform. The old page says Desktop app, LEX-07 says Windows install. I wrote Windows desktop. */}
 {/* NOTE: no law firm name (QFS LexArdor Q11), no revenue or price (banned claim 9), no answer-quality percentage (banned claim 8). */}
@@ -40,7 +47,7 @@ import flowFirst from '../../assets/projects/lexardor/user-flow.png';
 
 ## What the lawyers changed
 
-I have a law degree, and I first wanted this tool for myself. Legal paperwork tires me. The first release ran only on AI models on the lawyer's own computer, because client details should not leave the office.
+I have a law degree, and I first wanted this tool for myself. Legal paperwork tires me. The answers come from a knowledge base of 92k legal articles. The first release ran only on AI models on the lawyer's own computer, because client details should not leave the office.
 {/* L:LEX-02, LEX-07 */}
 
 The first feedback from the law office was about speed and precision. The local models were slow and often wrong. So I added an online model. When it is used, a local model first hides personal data in the question. If personal data cannot be hidden safely, sending is blocked and the dialog says what to do.
@@ -48,8 +55,12 @@ The first feedback from the law office was about speed and precision. The local 
 
 <Evidence src={privacy} alt="A dialog that blocks sending to the online model and says what to do next." label="DEMO DATA" />
 
-I moved the install target from a Mac appliance idea to Windows, because 90 percent of Serbian lawyers use Windows.
+I moved the install target from a Mac appliance idea to Windows.
 {/* L:LEX-07 */}
+
+## Familiar by design
+
+I applied Jakob's Law: people spend most of their time in other tools, and they expect a new one to work the same way. I modelled the interface on Serbian administrative tools that lawyers already use, ePorezi, APR and ERP. A lawyer opens LexArdor and already knows where things are.
 
 ## An answer you can check
 
@@ -69,12 +80,12 @@ A five-step first-run wizard covers terms, hardware, AI model, knowledge base an
 
 ## The audit and the rework
 
-An AI model audited the live app and scored it 5.6 out of 10, with 51 findings. I reworked it: a memo-style answer card, a citation side panel, staged progress with a Stop button, and a settings console of 8 sections instead of an 18-section scroll. 539 clickable elements that could not be reached by keyboard went to 0. The colour tokens now meet WCAG AA. The auditor was an AI model. I did not re-score, and I did not test with a screen reader.
+A heuristic audit of the live app found 51 issues. I reworked it: a memo-style answer card, a citation side panel, staged progress with a Stop button, and a settings console of 8 sections instead of an 18-section scroll. 539 clickable elements that could not be reached by keyboard went to 0. The colour tokens now meet WCAG AA. I did not re-score after the rework, and I did not test with a screen reader.
 {/* L:LEX-05 */}
 
 ## Who used it
 
-Eight lawyers in two offices. Their feedback reached me in conversation, not in recorded sessions. A contact at one office emails me bugs every two weeks. I have not tested version 3 with a lawyer, and I have no usage numbers.
+In use by 8 lawyers in 2 offices. Their feedback reached me in conversation, not in recorded sessions. A contact at one office emails me bugs every two weeks. I have not tested version 3 with a lawyer.
 {/* L:LEX-01, LEX-04, LEX-05; decision 9 */}
 
 ## What I would fix

@@ -18,14 +18,7 @@ const excluded = fs
   })
   .map((f) => `!${f}`);
 
-const departmentId = z.enum([
-  'ux',
-  'product',
-  'game',
-  'level',
-  'business',
-  'problem',
-]);
+const departmentId = z.enum(['product', 'game']);
 
 const projects = defineCollection({
   loader: glob({ pattern: ['*.mdx', ...excluded], base: projectsDir }),
@@ -37,10 +30,29 @@ const projects = defineCollection({
         // The 30-second read.
         oneLine: z.string().min(1),
         template: z.enum(['ux-case', 'game-case', 'brief', 'boards']),
-        // First entry is the primary department.
+        // First entry is the primary lens.
         departments: z.array(departmentId).min(1),
         // Per-department position in lists (lower first).
         order: z.partialRecord(departmentId, z.number()),
+        // Card v2 fields.
+        roleShort: z.string().min(1).max(40),
+        // What kind of work, shown on the card and the page head. 'Case Study' gets the accent.
+        labels: z.array(z.string().min(1).max(24)).min(1).max(4),
+        studio: z.string().min(1).max(40),
+        years: z.string().min(1).regex(/^[^\u2013\u2014]+$/, 'no em or en dashes'),
+        proof: z.enum([
+          'released',
+          'live',
+          'in-use',
+          'in-development',
+          'prototype',
+          'concept',
+          'study',
+          'was-live',
+        ]),
+        origin: z.enum(['studio', 'client', 'self-initiated']),
+        // Per-lens hook; falls back to oneLine.
+        lensLine: z.partialRecord(departmentId, z.string().min(1)).optional(),
         spec: z
           .object({
             role: z.string().min(1),
@@ -48,6 +60,8 @@ const projects = defineCollection({
             dates: z.string().min(1),
             platform: z.string().min(1),
             engine: z.string().optional(),
+            // Everything used to make the work, AI tools included. The only place AI tools are named.
+            tools: z.string().optional(),
             status: z.string().min(1),
             mine: z.string().min(1),
             notMine: z.string().min(1),
@@ -55,7 +69,14 @@ const projects = defineCollection({
           .strict(),
         evidence: z
           .array(
-            z.enum(['shipped', 'redrawn', 'prototype', 'demo-data', 'study']),
+            z.enum([
+              'shipped',
+              'redrawn',
+              'wireframe',
+              'prototype',
+              'demo-data',
+              'study',
+            ]),
           )
           .min(1),
         cover: image(),

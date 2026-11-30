@@ -140,7 +140,7 @@ if (mode === 'src') {
       if (!seen.has(e.name))
         fail('static', `src/static-by-project/${e.name} has no project record`);
   const allowedPublic =
-    /^(fonts\/|cv\/|cursor\/|fx\/|hero\/|models\/|favicon\.(ico|svg)$|robots\.txt$|privacy\.html$)/;
+    /^(fonts\/|cv\/|files\/|cursor\/|fx\/|hero\/|models\/|favicon\.(ico|svg)$|robots\.txt$|privacy\.html$)/;
   for (const f of walk(path.join(root, 'public')))
     if (!allowedPublic.test(rel(path.join(root, 'public'), f)))
       fail(
@@ -178,7 +178,10 @@ if (mode === 'dist') {
   for (const page of pages) {
     const name = rel(distDir, page);
     const html = fs.readFileSync(page, 'utf8');
-    const isPrivacy = name === 'privacy.html';
+    // Redirect stubs (old lens URLs) are not pages: no h1, title or main by design.
+    if (/http-equiv="refresh"/i.test(html)) continue;
+    // Private lab experiments (noindex) are exempt from the meta and main checks.
+    const isPrivacy = name === 'privacy.html' || /^lab\//.test(name);
     const isStatic = /^work\/[^/]+\/files\//.test(name);
     if ((html.match(/<h1(?:\s|>)/g) ?? []).length !== 1)
       fail('h1', `${name}: expected exactly one h1`);
@@ -252,7 +255,6 @@ if (mode === 'dist') {
       'prototype',
       'outcome',
       'still-wrong',
-      'ai-note',
     ],
     'game-case': ['case-file', 'player-problem'],
     brief: ['case-file'],
@@ -320,7 +322,13 @@ if (mode === 'dist') {
       const html = fs.readFileSync(f, 'utf8');
       for (const ctx of labelContexts)
         for (const m of html.matchAll(ctx))
-          if (re.test(m[0].replace(/<[^>]*>/g, ' ')))
+          if (
+            re.test(
+              m[0]
+                .replace(/<[^>]*>/g, ' ')
+                .replace(/&(?:amp|#38|#x26);/gi, '&'),
+            )
+          )
             fail(
               'leak',
               `"${d.label}" (department ${d.id}) used as a heading or nav label in ${rel(distDir, f)}`,

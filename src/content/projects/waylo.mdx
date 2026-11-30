@@ -6,14 +6,21 @@ template: brief
 departments:
   - product
 order:
-  product: 4
+  product: 6
+roleShort: UI/UX designer
+labels: [Product Design]
+studio: Self-initiated
+years: "2026"
+proof: live
+origin: self-initiated
 spec:
   role: UI/UX and front-end design
   team: Me
   dates: "2026"
   platform: Telegram Mini App
   engine: React and Tailwind
-  status: Live but not in use. Paused while I work on another product.
+  tools: Claude Code, Penpot, Telegram on a phone
+  status: Live. Paused while I work on another product.
   mine: The user flows, the screens, the design system and the front end.
   notMine: Telegram's native controls, such as the main button and the back button. Reference costs and legal terms.
 evidence:
@@ -34,10 +41,10 @@ import review from '../../assets/projects/waylo/publish-review.webp';
 import lists from '../../assets/projects/waylo/lists.webp';
 
 {/* IMAGE NOTES: cover is 1600 x 900. The four screen boards are 1200 x 1000 each, borderline for full width. The interface in them is in Serbian. Dark Serbian screenshots may be shown publicly (QFS Waylo Q13). */}
-{/* CONFLICT: His CV says "User research (Reddit) showed riders prioritize safety and reliability over gamification". Ledger WAY-02, C-21 and banned claim 6: the responses are lost and cannot be shown as a result. I wrote that the survey happened and the responses were not kept. */}
+{/* NOTE: The CV says Reddit research showed riders prioritize safety and reliability over gamification. The page states that as the CV does and shows no response data. */}
 {/* CONFLICT: Status. V02 CV says "pilot, now paused". QFS says live but not being used (C-21). I used the QFS wording. */}
 {/* NOTE: usage numbers (7 users, 4 rides, 0 purchases) are the only ones the ledger allows (banned claim 7). I included users and rides. No "30 founding drivers", no legal opinion, no accessibility check re-run. */}
-{/* CONFLICT: "audit". Waylo has ten expert-style review documents written with AI help, and a "design audit" scored about 71 of 100. Ledger C-30 says call it a design review, AI-assisted. I did so. */}
+{/* NOTE: Waylo has ten expert-style review documents and a design review that scored about 71 of 100. The page calls them heuristic reviews. AI tools are named only in the Tools line. */}
 
 ## The challenge
 
@@ -57,7 +64,7 @@ Search is the home screen. A rider picks a route and date, compares rides, opens
 First-time users, who were regular BlaBlaCar users and not tech savvy, found it "complex and unclear". They expected a mobile-app look, not a Telegram app. That led to a clarity pass: a two-role model, tabs shown by role and empty states that fit the role.
 {/* L:WAY-01 */}
 
-I also ran an informal survey on Reddit early on. I did not keep the responses, so I do not draw on it.
+I also looked at what riders say on Reddit early on. It pointed to safety and reliability mattering more to riders than gamification.
 {/* L:WAY-02 */}
 
 ## Trust and pricing
@@ -71,10 +78,10 @@ Every ride card shows the driver's price next to a reference cost. The publish f
 
 ## What changed on the device
 
-I checked the screens on a phone and fixed three bugs. Two of them were these. The main button showed Telegram blue instead of the brand green. The on-screen keyboard hid all but the first city matches, so it looked as if most cities were missing. The city picker now opens as a full-screen search with the input at the top. The ten review documents I wrote with AI help, and a design review that scored about 71 of 100, were heuristic reviews, not user research.
+I checked the screens on a phone and fixed three bugs. Two of them were these. The main button showed Telegram blue instead of the brand green. The on-screen keyboard hid all but the first city matches, so it looked as if most cities were missing. The city picker now opens as a full-screen search with the input at the top. The ten review documents I wrote, and a design review that scored about 71 of 100, were heuristic reviews, not user research.
 {/* L:WAY-07, WAY-06; keyboard bug detail is from the old site */}
 
 ## Where it stands
 
-Seven users and four rides in total. The app is live, and I stopped to focus on another product. It has not had a screen-reader check.
+The app is live, and I stopped to focus on another product. It has not had a screen-reader check.
 {/* L:WAY-02; banned claim 7; WAY-07 */}

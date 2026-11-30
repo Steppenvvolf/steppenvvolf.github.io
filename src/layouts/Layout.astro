@@ -3,7 +3,7 @@ import '../styles/tokens.css';
 import '../styles/site.css';
 import '../styles/case.css';
 import facts from '../data/facts.json';
-import { enabledDepartments } from '../lib/visibility';
+import { enabledDepartments, type DepartmentId } from '../lib/visibility';
 import Cursor from '../components/fx/Cursor.astro';
 
 interface Props {
@@ -12,8 +12,10 @@ interface Props {
   path?: string;
   // Surface of the first band under the header (for the header edge).
   surface?: 'ink' | 'paper' | 'red';
+  // Lens that owns this page (project pages): keeps its nav item marked.
+  lens?: DepartmentId;
 }
-const { title, description, path = Astro.url.pathname } = Astro.props;
+const { title, description, path = Astro.url.pathname, lens } = Astro.props;
 const site = Astro.site!;
 const canonical = new URL(path, site).href;
 const fullTitle =
@@ -47,6 +49,8 @@ const mail = `mailto:${facts.contact.email}`;
     <meta property="og:url" content={canonical} />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
     <script type="speculationrules" set:html={JSON.stringify({ prefetch: [{ where: { href_matches: '/*' }, eagerness: 'moderate' }] })} />
+    {/* Metal-horns cursor once the garage wall was punched through (BrickWall sets the flag). Inline so there is no flash of the old cursor. */}
+    <script is:inline>try{var h=localStorage.getItem('sv-horns');if(h==='1')document.documentElement.classList.add('horns');if(h)document.documentElement.classList.add('horns-earned')}catch(e){}</script>
     <slot name="head" />
   </head>
   <body>
@@ -60,12 +64,15 @@ const mail = `mailto:${facts.contact.email}`;
             {
               departments.map((d) => (
                 <li>
-                  <a href={d.path} aria-current={here.startsWith(d.path) ? 'page' : undefined}>
-                    {d.label}
+                  <a href={d.path} aria-current={here.startsWith(d.path) || lens === d.id ? 'page' : undefined}>
+                    {d.short}
                   </a>
                 </li>
               ))
             }
+            <li>
+              <a href="/work/" aria-current={here === '/work/' ? 'page' : undefined}>All work</a>
+            </li>
             <li>
               <a href="/about/" aria-current={here.startsWith('/about') ? 'page' : undefined}>About</a>
             </li>
@@ -89,7 +96,7 @@ const mail = `mailto:${facts.contact.email}`;
           <li><a href={facts.contact.linkedin}>LinkedIn</a></li>
           <li><a href="/contact/">Contact</a></li>
           <li><a href="/garage/">The garage</a></li>
-          <li><a href="/privacy.html">Privacy</a></li>
+          <li class="horns-only"><button type="button" class="foot-btn" data-horns-toggle><span class="if-horns">Classic cursor</span><span class="if-classic">Metal horns cursor</span></button></li>
         </ul>
         <small>{facts.person.name}, {facts.person.location}</small>
       </div>
@@ -105,6 +112,17 @@ const mail = `mailto:${facts.contact.email}`;
         toggle.textContent = open ? 'Close' : 'Menu';
       };
       toggle?.addEventListener('click', () => setOpen(!header!.hasAttribute('data-open')));
+      // Earned metal-horns cursor: any [data-horns-toggle] switches it off and back on, and the choice is remembered.
+      document.addEventListener('click', (e) => {
+        if (!(e.target as Element | null)?.closest?.('[data-horns-toggle]')) return;
+        const root = document.documentElement;
+        const on = root.classList.toggle('horns');
+        root.classList.add('horns-earned');
+        try {
+          localStorage.setItem('sv-horns', on ? '1' : '0');
+        } catch {}
+        document.dispatchEvent(new Event('sv:horns'));
+      });
       addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && header?.hasAttribute('data-open')) {
           setOpen(false);

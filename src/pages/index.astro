@@ -15,9 +15,9 @@ const all = await visibleProjects();
 const featured = home.featured
   .map((s) => all.find((p) => p.data.slug === s))
   .filter((p) => p && !p.data.minor) as typeof all;
-// Each department panel shows the cover of its first project.
-const deptCover = await Promise.all(
-  departments.map(async (d) => (await visibleProjects(d.id))[0]),
+// Each door shows the covers of its first three projects.
+const doorCovers = await Promise.all(
+  departments.map(async (d) => (await visibleProjects(d.id)).slice(0, 3)),
 );
 const [first, last] = facts.person.name.split(' ');
 ---
@@ -30,9 +30,20 @@ const [first, last] = facts.person.name.split(' ');
           <span>{first}</span>
           <span>{last}</span>
         </h1>
-        <p class="caption hero-aka">aka Steppenwolf</p>
+        <button type="button" class="hero-sticker" data-sticker aria-label="Rock and roll sticker. Hit it four times to open the garage.">
+          <img src="/cursor/horns-80.png" alt="" width="80" height="80" draggable="false" />
+          <span class="hs-text" aria-hidden="true">Rock<br />&amp; roll</span>
+          <span class="hs-pop" aria-hidden="true"></span>
+        </button>
         <p class="hero-line">{text('hero')}</p>
-        <a class="btn" href="#selected-work">Check my work</a>
+        <ul class="hero-facts" aria-label="At a glance">
+          {home.facts.map((f) => <li>{f}</li>)}
+        </ul>
+        <ul class="hero-actions">
+          {departments.map((d, i) => (
+            <li><a class:list={['btn', i > 0 && 'btn--quiet']} href={d.path}>{d.short} work</a></li>
+          ))}
+        </ul>
       </div>
     </div>
     <div class="hero-stage">
@@ -44,24 +55,28 @@ const [first, last] = facts.person.name.split(' ');
   <section id="selected-work" class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="work-title">
     <div class="container">
       <h2 id="work-title" class="beat-title">Selected work</h2>
-      <ul class="work-list work-list--lead">
-        {featured.map((p) => <WorkPanel project={p} variant="feature" />)}
+      <ul class="work-list work-list--lead work-list--even">
+        {featured.map((p, i) => <WorkPanel project={p} variant="feature" lens={p.data.departments[0]} eager={i === 0} />)}
       </ul>
     </div>
   </section>
 
   <section class="beat page-turn" data-surface="ink" style="--prev: var(--paper)" aria-labelledby="design-title">
     <div class="container">
-      <h2 id="design-title" class="beat-title">What I design</h2>
-      <ul class="depts">
+      <h2 id="design-title" class="beat-title">Two ways in</h2>
+      <ul class="doors">
         {
           departments.map((d, i) => (
-            <li class="dept panel slam">
-              {deptCover[i] && (
-                <Image src={deptCover[i]!.data.cover} alt="" widths={[480, 800]} sizes="(min-width: 900px) 50vw, 100vw" loading="lazy" />
-              )}
+            <li class="door panel slam">
               <h3><a href={d.path}>{d.label}</a></h3>
               <p>{d.intro}</p>
+              <ul class="door-shots" aria-hidden="true">
+                {doorCovers[i]!.map((p) => (
+                  <li>
+                    <Image src={p.data.cover} alt="" widths={[240, 480]} sizes="(min-width: 900px) 160px, 28vw" loading="lazy" />
+                  </li>
+                ))}
+              </ul>
             </li>
           ))
         }
@@ -86,6 +101,26 @@ const [first, last] = facts.person.name.split(' ');
     </div>
   </section>
 </Layout>
+
+<script>
+  const sticker = document.querySelector<HTMLButtonElement>('[data-sticker]');
+  if (sticker) {
+    const WORDS = ['Yeah!', 'Louder!', 'One more!'];
+    const pop = sticker.querySelector<HTMLElement>('.hs-pop')!;
+    let hits = 0;
+    sticker.addEventListener('click', () => {
+      hits += 1;
+      if (hits >= 4) {
+        location.href = '/garage/';
+        return;
+      }
+      pop.textContent = WORDS[hits - 1]!;
+      sticker.classList.remove('hit');
+      void sticker.offsetWidth; // restart the animation on every hit
+      sticker.classList.add('hit');
+    });
+  }
+</script>
 
 <style>
   /* ---------- hero ---------- */
@@ -112,9 +147,74 @@ const [first, last] = facts.person.name.split(' ');
     color: var(--cream);
     text-shadow: 6px 6px 0 var(--red);
   }
-  .hero-aka {
+  /* Rock and roll sticker: the horns headbang on every hit, the fourth hit opens the garage. */
+  .hero-sticker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
     margin: var(--s-5) 0 0;
-    transform: rotate(-2deg);
+    padding: 0.35rem 1rem 0.35rem 0.45rem;
+    background: var(--gold);
+    color: var(--ink-text);
+    border: 3px solid var(--ink-text);
+    border-radius: 18px 6px 18px 6px;
+    box-shadow: 5px 5px 0 var(--red);
+    font: 400 1.35rem/0.95 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-align: left;
+    transform: rotate(-4deg);
+    transition: transform 140ms steps(3, end);
+  }
+  .hero-sticker:hover {
+    transform: rotate(-1deg) scale(1.04);
+  }
+  .hero-sticker img {
+    width: 56px;
+    height: 56px;
+    transform-origin: 50% 90%;
+  }
+  .hero-sticker.hit img {
+    animation: hs-bang 420ms steps(6, end);
+  }
+  .hs-pop {
+    position: absolute;
+    left: 100%;
+    top: -0.9rem;
+    margin-left: -0.6rem;
+    padding: 0.1rem 0.45rem;
+    background: var(--cream);
+    border: 3px solid var(--ink-text);
+    font-size: 1.05rem;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .hero-sticker.hit .hs-pop:not(:empty) {
+    animation: hs-pop 700ms steps(5, end);
+  }
+  @keyframes hs-bang {
+    0% { transform: rotate(0deg); }
+    30% { transform: rotate(-28deg) scale(1.12); }
+    60% { transform: rotate(14deg) scale(1.05); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes hs-pop {
+    0% { opacity: 1; transform: scale(0.5) rotate(-8deg); }
+    25% { opacity: 1; transform: scale(1.1) rotate(4deg); }
+    80% { opacity: 1; transform: scale(1) rotate(4deg); }
+    100% { opacity: 0; transform: scale(1) rotate(4deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-sticker,
+    .hero-sticker:hover {
+      transform: rotate(-4deg);
+    }
+    .hero-sticker.hit img,
+    .hero-sticker.hit .hs-pop:not(:empty) {
+      animation: none;
+    }
   }
   .hero-line {
     font-size: var(--fs-21);
@@ -157,48 +257,57 @@ const [first, last] = facts.person.name.split(' ');
     border-top: 3px solid var(--cream);
   }
 
-  /* ---------- departments: unequal comic page ---------- */
-  .depts {
+  .hero-facts,
+  .hero-actions {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-5);
+  }
+  .hero-facts {
+    margin: calc(-1 * var(--s-3)) 0 var(--s-5);
+    color: var(--body);
+    font-size: var(--fs-15);
+    font-weight: 600;
+  }
+  .hero-facts li + li::before {
+    content: '/';
+    color: var(--red-text);
+    margin-right: var(--s-5);
+  }
+  .hero-actions {
+    margin: 0;
+    gap: var(--s-4);
+  }
+  @media (max-width: 599px) {
+    .hero-facts {
+      flex-direction: column;
+    }
+    .hero-facts li + li::before {
+      display: none;
+    }
+  }
+
+  /* ---------- two doors: comic panels ---------- */
+  .doors {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
     gap: var(--s-5);
   }
-  .dept {
+  .door {
     position: relative;
     display: grid;
-    align-content: end;
-    min-height: 260px;
+    gap: var(--s-3);
+    align-content: start;
     padding: var(--s-5);
-    overflow: clip;
     transition:
       transform var(--dur) var(--ease),
       box-shadow var(--dur) var(--ease);
   }
-  .dept :global(img) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0.28;
-    filter: grayscale(1) contrast(1.2);
-    transition:
-      opacity var(--dur) var(--ease),
-      filter var(--dur) var(--ease);
-  }
-  .dept::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(transparent 30%, var(--ink) 95%);
-  }
-  .dept > :not(img) {
-    position: relative;
-    z-index: 1;
-  }
-  .dept h3 {
+  .door h3 {
     font-family: var(--font-display);
     font-weight: 400;
     text-transform: uppercase;
@@ -206,52 +315,56 @@ const [first, last] = facts.person.name.split(' ');
     font-size: var(--fs-64);
     line-height: 0.95;
   }
-  .dept h3 a {
+  .door h3 a {
     color: var(--cream);
     text-decoration: none;
   }
-  .dept h3 a::after {
+  .door h3 a::after {
     content: '';
     position: absolute;
     inset: 0;
     z-index: 2;
   }
-  .dept p {
-    margin: var(--s-2) 0 0;
+  .door p {
+    margin: 0;
     color: var(--cream);
     max-width: 36ch;
   }
-  .dept:hover,
-  .dept:focus-within {
+  .door-shots {
+    list-style: none;
+    margin: var(--s-3) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--s-3);
+  }
+  .door-shots li {
+    border: 2px solid var(--cream);
+    aspect-ratio: 4 / 3;
+    overflow: clip;
+  }
+  .door-shots :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(0.6) contrast(1.1);
+    transition: filter var(--dur) var(--ease);
+  }
+  .door:hover,
+  .door:focus-within {
     transform: translate(-3px, -3px);
     box-shadow: calc(var(--lift) + 3px) calc(var(--lift) + 3px) 0 var(--shadow-c);
   }
-  .dept:hover :global(img),
-  .dept:focus-within :global(img) {
-    opacity: 0.6;
+  .door:hover .door-shots :global(img),
+  .door:focus-within .door-shots :global(img) {
     filter: none;
   }
   @media (min-width: 900px) {
-    .depts {
-      grid-template-columns: repeat(12, 1fr);
+    .doors {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .dept {
-      min-height: 340px;
-    }
-    .dept:nth-child(4n + 1) {
-      grid-column: span 7;
-    }
-    .dept:nth-child(4n + 2) {
-      grid-column: span 5;
-    }
-    .dept:nth-child(4n + 3) {
-      grid-column: span 5;
-    }
-    .dept:nth-child(4n + 4) {
-      grid-column: span 7;
-    }
-    .dept:last-child:nth-child(odd) {
-      grid-column: 1 / -1;
+    .door {
+      padding: var(--s-6);
     }
   }
 

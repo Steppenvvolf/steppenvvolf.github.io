@@ -5,14 +5,21 @@
     {
       "id": "bio",
       "departments": [],
-      "text": "I design how people find their way through a game or a product. I started at Ubisoft Belgrade in 2018, first testing and then designing levels and missions for Riders Republic and Assassin's Creed Nexus VR. I built UI in Unity for Tetris at PlayStudios, led design on the MILC metaverse at Welt der Wunder, and was the senior level designer on Tale's Edge at Red Sixteen."
+      "text": "I design how people find their way through a game or a product."
+    },
+    {
+      "id": "bio-game",
+      "departments": [
+        "game"
+      ],
+      "text": "I started at Ubisoft Belgrade in 2018, first testing and then designing levels and missions for Riders Republic and Assassin's Creed Nexus VR. I integrated player-facing UI for Tetris Story at PlayStudios, led design on the MILC metaverse at Welt der Wunder, and was the senior level designer on Tale's Edge at Red Sixteen."
     },
     {
       "id": "product-line",
       "departments": [
         "product"
       ],
-      "text": "Since 2025 I run my own studio, Triardor, where I take products from the first client meeting to release."
+      "text": "In 2025 I founded my own studio, Triardor, where I took products from the first client meeting to release."
     },
     {
       "id": "voice",
@@ -22,46 +29,140 @@
   ],
   "career": [
     {
-      "dates": "May 2025 to now",
+      "dates": "May 2025 - Nov 2026",
       "org": "Triardor, my own studio",
-      "title": "Product UX and UI design",
-      "note": "MBS Kontrolor, Qponko, LexArdor, Waylo, client sites, and level design on Propast for Drill Deep Digital"
+      "title": "Founder, Product Designer (UX/UI), Game and Level Design",
+      "departments": [],
+      "noteParts": [
+        {
+          "departments": [
+            "product"
+          ],
+          "project": "mbs-kontrolor",
+          "text": "MBS Kontrolor"
+        },
+        {
+          "departments": [
+            "product"
+          ],
+          "project": "qponko",
+          "text": "Qponko"
+        },
+        {
+          "departments": [
+            "product"
+          ],
+          "project": "lexardor",
+          "text": "LexArdor"
+        },
+        {
+          "departments": [
+            "product"
+          ],
+          "project": "waylo",
+          "text": "Waylo"
+        },
+        {
+          "departments": [
+            "product"
+          ],
+          "text": "client sites"
+        },
+        {
+          "departments": [
+            "game"
+          ],
+          "project": "propast",
+          "text": "Senior Level and Game Designer on Propast for Drill Deep Digital, Jun 2026 - Nov 2026"
+        }
+      ]
     },
     {
-      "dates": "May 2024 to Jun 2026",
+      "dates": "May 2024 - Jun 2026",
       "org": "Red Sixteen Interactive",
-      "title": "Senior Level Designer",
-      "note": "Tale's Edge, UE5"
+      "title": "Senior Level Designer and Game Design Contributor",
+      "note": "Tale's Edge, UE5, through Triardor from May 2025",
+      "departments": [
+        "game"
+      ]
     },
     {
-      "dates": "Apr 2023 to Apr 2024",
-      "org": "Welt der Wunder e-lab",
-      "title": "Lead Designer",
-      "note": "MILC metaverse, UE4 and UE5"
+      "dates": "Apr 2023 - Apr 2024",
+      "org": "Welt der Wunder / MILC",
+      "title": "Lead Designer (Product, Level, Game, 3D Art)",
+      "note": "MILC metaverse, UE4 and UE5",
+      "departments": []
     },
     {
-      "dates": "Aug 2022 to Apr 2023",
+      "dates": "Aug 2022 - Apr 2023",
       "org": "PlayStudios",
       "title": "Technical Artist",
-      "note": "Tetris, a live free-to-play mobile game, Unity"
+      "note": "Tetris Story, a live free-to-play mobile game, on the studio's engine, Shaker",
+      "departments": [
+        "game"
+      ]
     },
     {
-      "dates": "Sep 2021 to Aug 2022",
+      "dates": "Oct 2020 - Aug 2022",
       "org": "Ubisoft Belgrade",
-      "title": "Level Designer",
-      "note": "Assassin's Creed Nexus VR"
+      "title": "Level and Mission Designer",
+      "note": "Riders Republic and Assassin's Creed Nexus VR",
+      "departments": [
+        "game"
+      ]
     },
     {
-      "dates": "Oct 2020 to Aug 2021",
-      "org": "Ubisoft Belgrade",
-      "title": "Junior Level Designer",
-      "note": "Riders Republic"
-    },
-    {
-      "dates": "Dec 2018 to Oct 2020",
+      "dates": "Dec 2018 - Oct 2020",
       "org": "Ubisoft Belgrade",
       "title": "Development Tester",
-      "note": "Steep"
+      "note": "Steep",
+      "departments": [
+        "game"
+      ]
     }
-  ]
+  ],
+  "story": {
+    "title": "Designer by trade. Curious by nature.",
+    "intro": [
+      "I'm a designer. Not just by trade, but by the way I see, question and experience the world around me.",
+      "I spot friction in everyday objects. Look for patterns even when I'm outside playing with my kids. Try to simplify the noise of everyday life. I apply game and level design principles to organizing my kitchen.",
+      "I question the <strong>“Why?”</strong> behind almost everything. Even when my wife tells me something I probably shouldn't question. Every good design needs a stress test, right?"
+    ],
+    "logic": {
+      "title": "Logic in the process. Emotion in the experience.",
+      "paragraphs": [
+        "I approach design from two different perspectives: the objective and the subjective.",
+        "Objectively, design has a purpose. It needs to solve problems, serve people and deliver on its intentions.",
+        "Subjectively, I want what I create to make people feel something."
+      ],
+      "words": [
+        "Curiosity",
+        "Tension",
+        "Challenge",
+        "Relief",
+        "Discovery",
+        "Mastery"
+      ],
+      "after": "These are not just byproducts of an experience. They are part of what I design."
+    },
+    "question": {
+      "title": "Nothing is too good to be questioned.",
+      "paragraphs": [
+        "When something looks, feels and works perfectly, that's usually when my curiosity kicks in.",
+        "Why does it work so well? Where are its limits? What happens when I challenge its logic? Could it be done differently, or even better?",
+        "Sometimes I challenge things that aren't broken. Not because everything needs fixing, but because understanding why something works is just as valuable as understanding why it doesn't.",
+        "There are, however, three things I have no desire to redesign: nature, the authenticity of human emotions, and our freedom to be who we are."
+      ],
+      "closer": "Some things are better left wild."
+    },
+    "song": {
+      "lines": [
+        "Like a true nature's child",
+        "We were born, born to be wild."
+      ],
+      "artist": "Steppenwolf",
+      "title": "Born to Be Wild",
+      "youtube": "uYI5pUHy-tE"
+    }
+  }
 }

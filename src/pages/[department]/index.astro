@@ -2,10 +2,13 @@
 import type { GetStaticPaths } from 'astro';
 import Layout from '../../layouts/Layout.astro';
 import WorkPanel from '../../components/WorkPanel.astro';
+import facts from '../../data/facts.json';
+import { cvHref, publicFile } from '../../lib/cv';
 import {
   departmentByParam,
   departmentParam,
   enabledDepartments,
+  otherDepartment,
   visibleProjects,
 } from '../../lib/visibility';
 
@@ -18,30 +21,53 @@ const department = departmentByParam(Astro.params.department)!;
 const projects = await visibleProjects(department.id);
 const lead = projects.slice(0, 3);
 const rest = projects.slice(3);
+const other = otherDepartment(department.id);
+const cv = publicFile(department.cv) ?? cvHref;
+const portfolio = publicFile(department.portfolioPdf);
+const mail = `mailto:${facts.contact.email}`;
+const showStartLine = department.startLineNeeds.every((slug) => projects.some((p) => p.data.slug === slug));
 ---
 
 <Layout title={department.label} description={`${department.label} by Stefan Malinović. ${department.intro}`}>
   <div data-surface="ink" class="halftone">
     <header class="container dept-head">
       <h1>{department.label}</h1>
-      <p>{department.intro}</p>
+      <p class="dept-intro">{department.intro}</p>
+      <ul class="dept-facts" aria-label="At a glance">
+        {department.facts.map((f) => <li>{f}</li>)}
+      </ul>
+      <ul class="dept-actions">
+        <li><a class="btn" href={mail}>Email me</a></li>
+        {cv && <li><a class="btn btn--quiet" href={cv} download>CV (PDF)</a></li>}
+        {portfolio && <li><a class="btn btn--quiet" href={portfolio} download>{department.label.replace(/ Design$/, '')} portfolio (PDF)</a></li>}
+      </ul>
     </header>
   </div>
   <div class="beat page-turn" data-surface="paper" style="--prev: var(--ink)">
     <div class="container">
+      <h2 class="beat-title dept-start">Start here</h2>
+      {showStartLine && <p class="dept-startline">{department.startLine}</p>}
       <ul class="work-list work-list--lead" aria-label={`${department.label} projects`}>
-        {lead.map((p, i) => <WorkPanel project={p} variant="feature" heading="h2" eager={i === 0} />)}
+        {lead.map((p, i) => <WorkPanel project={p} variant="feature" heading="h3" lens={department.id} eager={i === 0} />)}
       </ul>
       {
         rest.length > 0 && (
           <>
-            <h2 class="beat-title dept-more">More</h2>
+            <h2 class="beat-title dept-more">More work</h2>
             <ul class="work-list work-list--archive">
-              {rest.map((p) => <WorkPanel project={p} />)}
+              {rest.map((p) => <WorkPanel project={p} lens={department.id} />)}
             </ul>
           </>
         )
       }
+      <p class="dept-also">
+        {other && (
+          <>
+            I also design {other.id === 'game' ? 'games' : 'products'}: <a class="text-link" href={other.path}>{other.label}</a>.{' '}
+          </>
+        )}
+        <a class="text-link" href="/work/">See all work</a>.
+      </p>
     </div>
   </div>
 </Layout>
@@ -53,15 +79,68 @@ const rest = projects.slice(3);
   .dept-head h1 {
     font-size: var(--fs-hero);
     line-height: 0.85;
+    overflow-wrap: anywhere;
   }
-  .dept-head p {
+  .dept-intro {
     font-size: var(--fs-21);
     color: var(--fg);
     max-width: 40ch;
     margin-top: var(--s-5);
   }
+  .dept-facts,
+  .dept-actions {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3) var(--s-5);
+  }
+  .dept-facts {
+    margin: var(--s-5) 0 0;
+    color: var(--fg-soft);
+    font-weight: 600;
+  }
+  .dept-facts li + li::before {
+    content: '/';
+    color: var(--red-text);
+    margin-right: var(--s-5);
+  }
+  .dept-actions {
+    margin: var(--s-6) 0 0;
+    gap: var(--s-4);
+  }
+  .dept-start {
+    font-size: var(--fs-64);
+  }
+  .dept-startline {
+    margin: calc(-1 * var(--s-3)) 0 var(--s-6);
+    font-size: var(--fs-21);
+    font-weight: 600;
+    max-width: 52ch;
+    color: var(--fg);
+  }
   .dept-more {
     margin-top: var(--s-8);
     font-size: var(--fs-64);
+  }
+  .dept-also {
+    margin: var(--s-8) 0 0;
+    font-size: var(--fs-21);
+    font-weight: 600;
+  }
+  @media (max-width: 899px) {
+    .dept-also a {
+      display: inline-block;
+      padding-block: 0.7rem;
+    }
+  }
+  @media (max-width: 599px) {
+    .dept-facts li + li::before {
+      display: none;
+    }
+    .dept-facts {
+      flex-direction: column;
+      gap: var(--s-1);
+    }
   }
 </style>

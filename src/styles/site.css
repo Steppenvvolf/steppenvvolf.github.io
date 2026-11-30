@@ -290,10 +290,35 @@
 .work:hover .work-media img {
   transform: scale(1.04);
 }
+.work-media {
+  position: relative;
+}
+/* Proof label: plain text on the cover corner. */
+.proof {
+  position: absolute;
+  top: var(--s-3);
+  left: var(--s-3);
+  z-index: 2;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--fs-13);
+  padding: 0.1em 0.55em 0.15em;
+}
+.proof--concept,
+.proof--study,
+.proof--prototype,
+.proof--was-live {
+  background: var(--cream);
+}
 .work-meta {
   color: var(--fg-mute);
   font-size: var(--fs-15);
   margin: 0 0 var(--s-2);
+}
+.work-read {
+  color: var(--fg-mute);
+  font-size: var(--fs-15);
+  margin: var(--s-3) 0 0;
 }
 .work-line {
   max-width: 52ch;
@@ -305,18 +330,39 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-7) var(--s-6);
   }
-  .work-list--lead > .work:first-child {
+  .work-list--lead > .work:first-child,
+  .work-list--lead > .work:last-child:nth-child(even) {
     grid-column: 1 / -1;
     grid-template-columns: 2fr 1fr;
     column-gap: var(--s-6);
     align-items: end;
   }
-  .work-list--lead > .work:first-child .work-media {
+  .work-list--lead > .work:first-child .work-media,
+  .work-list--lead > .work:last-child:nth-child(even) .work-media {
     grid-column: 1 / -1;
     aspect-ratio: 21 / 9;
   }
-  .work-list--lead > .work:first-child .work-title {
+  .work-list--lead > .work:first-child .work-title,
+  .work-list--lead > .work:last-child:nth-child(even) .work-title {
     font-size: var(--fs-64);
+  }
+}
+/* Home: four equal cards, plain 2x2. */
+@media (min-width: 900px) {
+  .work-list--even > .work:first-child,
+  .work-list--even > .work:last-child:nth-child(even) {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .work-list--even > .work:first-child .work-media,
+  .work-list--even > .work:last-child:nth-child(even) .work-media {
+    grid-column: auto;
+    aspect-ratio: 16 / 10;
+  }
+  .work-list--even > .work:first-child .work-title,
+  .work-list--even > .work:last-child:nth-child(even) .work-title {
+    font-size: clamp(1.75rem, 1.2rem + 1.6vw, 3rem);
   }
 }
 .work-list--archive {
@@ -335,7 +381,9 @@
   object-fit: contain;
 }
 
-/* Panels slam in once, stepped like a comic frame (not a fade-up). */
+/* Panels slam in once, stepped like a comic frame (not a fade-up).
+   Movement only, never opacity: content is visible with no JS, with reduced
+   motion, in print and in full-page screenshots. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .slam {
@@ -348,13 +396,11 @@
         translate: 0 40px;
         rotate: -1.5deg;
         scale: 0.96;
-        opacity: 0;
       }
       to {
         translate: 0 0;
         rotate: 0deg;
         scale: 1;
-        opacity: 1;
       }
     }
     /* Image drifts inside its frame while the page scrolls. */
@@ -400,7 +446,39 @@
   display: inline-block;
   padding-block: 0.6rem;
 }
+.site-footer .foot-btn {
+  font: inherit;
+  font-weight: 600;
+  color: var(--cream);
+  background: none;
+  border: 0;
+  padding: 0.6rem 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.horns-only,
+html.horns .if-classic,
+html:not(.horns) .if-horns {
+  display: none;
+}
+html.horns-earned .horns-only {
+  display: list-item;
+}
 .site-footer small {
   color: var(--muted);
   margin-left: auto;
 }
+
+/* ---------- phones: tap targets and minimum text size ---------- */
+@media (max-width: 640px) {
+  .proof,
+  .caption {
+    font-size: 0.875rem;
+  }
+}
+
+/* Kind-of-work labels on cards and case heads (Case Study is accented). */
+.work-labels { list-style: none; margin: 0 0 var(--s-2); padding: 0; display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.work-labels li { margin: 0; font-size: var(--fs-13); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.2; padding: 0.2em 0.55em; border: 2px solid currentColor; }
+.work-labels li.is-case { background: var(--red); border-color: var(--red); color: var(--cream); }
+@media (max-width: 640px) { .work-labels li { font-size: 0.875rem; } }

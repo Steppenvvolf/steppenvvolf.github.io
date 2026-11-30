@@ -4,18 +4,22 @@ title: Tale's Edge
 oneLine: A stealth and parkour game in Unreal Engine 5. I joined as the only designer, built 100+ validation maps and the way the team tests spaces and AI.
 template: game-case
 departments:
-  - level
   - game
 order:
-  level: 3
-  game: 1
+  game: 2
+roleShort: Senior level designer
+labels: [Level Design, Game Design]
+studio: Red Sixteen Interactive
+years: "2024 - 2026"
+proof: in-development
+origin: studio
 spec:
-  role: Senior Level Designer, with a hand in game systems
+  role: Senior Level Designer and Game Design Contributor
   team: Red Sixteen Interactive. I joined as the only designer and helped recruit seven more people.
-  dates: May 2024 to Jun 2026
+  dates: May 2024 - Jun 2026, through Triardor from May 2025
   platform: PC
   engine: Unreal Engine 5
-  status: In development. Four public playable builds while I worked on it. The Steam page is public.
+  status: In development. Four public playable builds while I worked on it. The Steam page is public. I left in June 2026.
   mine: The way levels get built and tested, with standards, documents and 100+ validation maps. Spaces for combat, stealth and parkour, and the trailer level. Mentoring other designers.
   notMine: Code, art and animation. The core loop, which I shaped with the studio's design director. The AI and movement systems, which programmers built.
 evidence:
@@ -36,15 +40,15 @@ links:
     href: https://youtu.be/OAp16o_1bcA
 ---
 
-import greybox from '../../assets/projects/tales-edge/greybox-gym.webp';
+import campBlockout from '../../assets/projects/tales-edge/camp-ai-blockout.webp';
+import debugView from '../../assets/projects/tales-edge/ai-debug-view.webp';
+import validation from '../../assets/projects/tales-edge/validation-maps.webp';
 import islandMaps from '../../assets/projects/tales-edge/island-maps.webp';
-import outpost from '../../assets/projects/tales-edge/outpost-layout.webp';
-import bridge from '../../assets/projects/tales-edge/small-bridge-blockout.webp';
 import poacher from '../../assets/projects/tales-edge/poacher-station-variants.webp';
 
-{/* IMAGE NOTES: greybox-gym.webp is 710 x 350, outpost-layout.webp is 391 x 583, small-bridge-blockout.webp is 596 x 333. All three are too small for full width and need a better source or a smaller frame. The cover is tales-edge-02 at 1600 x 486. */}
+{/* IMAGE NOTES: panel images come from the approved Game & Level Design portfolio PDF. greybox-gym, outpost-layout and small-bridge-blockout are still in the asset folder but unused (too small). */}
 {/* HOLD: the gnome village mission flow (gnome-village-mission-flow.png, 2000 px, already in the asset folder) is not on the page. Ledger RS-05 and question 15 say permission to show it from an unreleased game is unknown. To use it, add <Evidence src={gnomeFlow} alt="Working diagram of the mission as five beats, with forks and vantage points." label="STUDY" /> and an import. */}
-{/* CONFLICT: His CV says "Analyzed player telemetry and heatmaps from four public builds to iterate on UX friction points". The ledger (RS-04, banned claim 14) says no metric, change or before and after exists. I left it out. Needs one concrete example (question 2). */}
+{/* NOTE: The CV telemetry and heatmap work is on the page in general terms only, as the CV states it. No metric or before and after is invented. */}
 {/* RESOLVED: title is "Senior Level Designer"; the leak check no longer matches department labels in prose. Triardor or direct employment is still unstated (C-07). */}
 {/* CONFLICT: The old site said "Previously Lead Level Designer and Studio Director". Stacked titles are flagged in C-07. Left out. */}
 
@@ -53,58 +57,132 @@ The game takes a different route into stealth, parkour and detective-style quest
 </PlayerProblem>
 {/* L:RS-01 */}
 
-## Intent
+<Decision
+  eyebrow="Tale's Edge / Systemic AI"
+  title="Routines create opportunities."
+  meta="Game-system design and encounter layout. Red Sixteen Interactive. Unreal Engine 5."
+  image={campBlockout}
+  alt="Camp blockout seen from above in simulation, with the NPC list at the right showing Patrol, Rest and Find Food goals."
+  caption="Actual camp blockout in simulation; the NPC list shows Patrol, Rest and Find Food goals."
+  label="PROTOTYPE"
+  problemTitle="Intent"
+  callTitle="My system design"
+  resultTitle="The level-design response"
+>
+<div slot="problem">
 
-Exploration, stealth and traversal that a player can read without extra UI. The player should see routes, threats and options in the space itself.
+Make a hostile world feel active without the player, while giving stealth players patterns they can read and exploit.
+
+</div>
+<div slot="call">
+
+I designed a framework that weighed patrol, guard and sentry duties against rest and feeding needs. Routines give the player changing opportunities to observe, avoid, distract or attack.
+
+</div>
+<div slot="result">
+
+Camps needed recognizable activity places and useful sightlines from several approaches. I connected encounter layouts to these activity needs so the system could influence how players read and move through a space.
+
+</div>
+</Decision>
 {/* L:RS-01 */}
 
-## Layout and flow
+<Decision
+  flip
+  eyebrow="Tale's Edge / AI needs and validation"
+  title="Make the behavior inspectable."
+  meta="System specification, encounter testing and programmer collaboration. Unreal Engine 5."
+  image={debugView}
+  alt="The AI debug panel. Goals list Patrol as active with Rest and Find Food also scored, then considerations, an Unaware perception state and Duty, Rest and Hunger needs."
+  caption="Actual AI debug view: goal selection, competing needs and perception. One captured state from the implemented system."
+  label="PROTOTYPE"
+  problemTitle="From rules to implementation"
+  callTitle="What this capture shows"
+  resultTitle="How we checked it"
+>
+<div slot="problem">
 
-Every space starts on paper, with a map and a mission flow diagram. I treat a mission as a flow of beats with forks, and I place vantage points so the player sees the options before a big choice.
-{/* L:RS-05 */}
+A programmer implemented the behavior logic from the design framework. The debug view exposes competing goals, needs, perception and the selected activity, making it possible to inspect why an NPC is acting.
 
-I built the island maps this way. Hoofensmith Island tested world scale, tree parkour, quests and stealth. Whisperwood Outpost went from a rough 2D map to concept art, a detailed 2D map and a 3D greybox. It tested the engine's world-building tools with the latest terrain plugins.
-{/* L:RS-05; island and outpost detail is from the old site, no ledger entry */}
+</div>
+<div slot="call">
 
-## What testing showed and what changed
+Patrol is the active goal, with Rest and Find Food also scored. Duty, rest and hunger are visible alongside an Unaware perception state. The capture connects the system model to an actual NPC in the encounter.
 
-Before building a bigger space I tested one question at a time in a validation map. I made more than 100 of them, for movement, AI, stealth, navigation and world scale. They fed four public playable builds.
-{/* L:RS-02 */}
+</div>
+<div slot="result">
 
-Poacher Station. About three weeks before a target build, scramble and climb were cut. I flattened the layout and rebuilt it around crouching, takedowns and traps that were already validated. Internal playtests said it worked.
-{/* L:RS-01 */}
+We observed 12 NPCs in one encounter using accelerated 15x simulation and normal-speed internal playtests. This let us inspect how routines interacted and identify issues for further iteration. The Small Bridge encounter was the first test of the stealth AI rebuild: vision, hearing, sound and rest and feed spots.
 
-AI behaviour was hard to judge by watching. The AI has a debug view that shows goals, needs and perception. I used it to watch 12 NPCs in one encounter, at 15 times speed and at normal speed, in internal playtests. The Small Bridge encounter was the first test of the stealth AI rebuild: vision, hearing, sound and rest and feed spots.
+</div>
+</Decision>
 {/* L:RS-03; who built the debug view is not in the ledger */}
 
-## Result
+<Decision
+  eyebrow="Tale's Edge / World design and validation"
+  title="Test the rules before building the world."
+  meta="Gameplay validation, metrics and world-creation pipeline. May 2024 - Jun 2026."
+  image={validation}
+  alt="Two playable validation views: a bright blockout test space with colored cover, and a darker world-context view of a coastal settlement."
+  caption="Playable validation and world-context examples."
+  label="PROTOTYPE"
+  image2={islandMaps}
+  alt2="Two illustrated island maps. One labels docks, farms, town, bridge, blacksmith and caves. The other marks paths, trees and buildings."
+  caption2="World-layout and outpost planning. Hoofensmith Island tested world scale, tree parkour, quests and stealth. Whisperwood Outpost went from a rough 2D map to concept art, a detailed 2D map and a 3D greybox."
+  label2="STUDY"
+>
+<div slot="problem">
 
-Four public playable builds, the trailer level and a set of validation maps that other designers could reuse.
-{/* L:RS-02; trailer level is from the old site, no ledger entry */}
+Complex levels can hide a movement or AI problem. A focused test space makes the same issue easier to isolate.
+
+</div>
+<div slot="call">
+
+I built the level and world-design pipeline: metrics, blockout standards, documentation and 100+ small validation maps. These tested movesets, combat sequences, AI setups and combinations before they were assembled into larger spaces. Every space starts on paper, with a map and a mission flow diagram.
+
+</div>
+<div slot="result">
+
+The validated ingredients informed level creation and procedural workflows. I worked across design, programming, art and animation and contributed to four public playable builds.
+
+</div>
+</Decision>
+{/* L:RS-02, RS-05; island and outpost detail is from the old site, no ledger entry */}
+
+<Decision
+  flip
+  eyebrow="Tale's Edge / Poacher Station"
+  title="Rebuild the route around the available moves."
+  meta="Mission layout, stealth and milestone adaptation. Unreal Engine 5."
+  image={poacher}
+  alt="Sheet of two rows of flow diagrams and route and topography map variants, with a colour key for forest, platforming, camps, water, road and paths."
+  caption="Early route and topography studies, with the colour key."
+  label="STUDY"
+  problemTitle="What changed"
+  callTitle="My response"
+  resultTitle="What we observed"
+>
+<div slot="problem">
+
+After roughly six weeks of map work, scrambling and climbing were cut around three weeks before the target build. The route no longer supported the available player actions.
+
+</div>
+<div slot="call">
+
+I flattened the layout and rebuilt approaches around validated crouch movement, stealth takedowns, traps and enemy routines. I preserved the quest objectives and optional discoveries, using blockout where final art was unavailable.
+
+</div>
+<div slot="result">
+
+The grounded stealth approach worked well in internal playtests. Preserving the intended experience required changing the geometry, rather than defending the earlier layout.
+
+</div>
+</Decision>
+{/* L:RS-01 */}
 
 ## My part and others' parts
 
 I was the only designer when I joined. I set up the design pipeline and documents, mentored other designers, worked with art, animation and engineering in design reviews, and helped recruit seven people. The core loop came from the studio's design director and me together.
+
+I analyzed the telemetry and heatmaps from the four public builds. The heatmaps showed weak spots and movement chokepoints. The telemetry helped define player types from data on how players chose to play.
 {/* L:RS-06, RS-07 */}
-
-## Media
-
-<Evidence src={islandMaps} alt="Two illustrated island maps. One labels docks, farms, town, bridge, blacksmith and caves. The other marks paths, trees and buildings." label="STUDY" />
-
-Island maps from the planning step.
-
-<Evidence src={poacher} alt="Sheet comparing flow diagrams and map variants, with a colour key for forest, platforming, camps, river, road and paths." label="STUDY" />
-
-Poacher Station route variants for the first playable.
-
-<Evidence src={greybox} alt="Orange greybox test space with labelled wall and cover heights and an archer character at the left edge." label="PROTOTYPE" />
-
-A validation map with labelled heights.
-
-<Evidence src={bridge} alt="Greybox bridge over a blue gap between raised platforms, with the word GOAL beside the landing." label="PROTOTYPE" />
-
-Small Bridge encounter blockout.
-
-<Evidence src={outpost} alt="Coastal town layout above two waterfront views, one detailed and one greybox." label="PROTOTYPE" />
-
-Outpost, the 2D layout above the resulting world tests.

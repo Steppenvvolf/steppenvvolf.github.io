@@ -99,11 +99,35 @@ export function workPath(project: Project): string {
   return `/work/${project.data.slug}/`;
 }
 
+/** The other enabled lens (for "also see" links), or undefined when only one is on. */
+export function otherDepartment(id: DepartmentId): Department | undefined {
+  return enabledDepartments().find((d) => d.id !== id);
+}
+
+/** Hook for a card: the lens line when the project has one, else oneLine. */
+export function hookFor(project: Project, lens?: DepartmentId): string {
+  return (lens && project.data.lensLine?.[lens]) || project.data.oneLine;
+}
+
+/** Minutes to read the case body at 220 words per minute, at least 1. */
+export function readMinutes(project: Project): number {
+  const body = (project.body ?? '')
+    .replace(/^\s*(import|export)\s.*$/gm, ' ')
+    // Keep quoted prop text (captions, titles), drop the rest of each tag.
+    .replace(/<[^>]*>/g, (tag) =>
+      [...tag.matchAll(/"([^"]{12,})"/g)].map((m) => m[1]).join(' '),
+    )
+    .replace(/[#*_`>|\-]+/g, ' ');
+  const words = body.split(/\s+/).filter((w) => /\w/.test(w)).length;
+  return Math.max(1, Math.round(words / 220));
+}
+
 /** All indexable paths, for the sitemap. */
 export async function allPaths(): Promise<string[]> {
   const projects = await visibleProjects();
   return [
     '/',
+    '/work/',
     ...enabledDepartments().map((d) => d.path),
     ...projects.map(workPath),
     '/about/',
@@ -135,4 +159,16 @@ export function siteCopy(name: keyof typeof copies): Copy {
         b.departments.some((id) => ids.has(id as DepartmentId)),
     ),
   };
+}
+
+/** Keep items whose departments list is empty or names an enabled lens. */
+export function forEnabled<T extends { departments?: string[] }>(
+  items: T[],
+): T[] {
+  const ids = enabledIds();
+  return items.filter(
+    (i) =>
+      !i.departments?.length ||
+      i.departments.some((id) => ids.has(id as DepartmentId)),
+  );
 }

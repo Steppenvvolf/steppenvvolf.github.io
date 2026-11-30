@@ -10,8 +10,10 @@ interface Props {
   // Mandatory: SHIPPED BUILD, REDRAWN, PROTOTYPE, DEMO DATA or STUDY. Free text when awaiting.
   label: string;
   status?: 'final' | 'awaiting';
+  // Portrait phone screens: cap the width so one screen does not fill the page.
+  narrow?: boolean;
 }
-const { src, alt = '', label, status = 'final' } = Astro.props;
+const { src, alt = '', label, status = 'final', narrow = false } = Astro.props;
 if (status === 'final' && !src)
   throw new Error(`Evidence "${label}" needs src when status is final`);
 ---
@@ -26,13 +28,21 @@ if (status === 'final' && !src)
       <figcaption>{label}</figcaption>
     </figure>
   ) : (
-    <figure class="evidence">
-      <Image
-        src={src!}
-        alt={`${label}. ${alt}`}
-        widths={[480, 960, 1440]}
-        sizes="(min-width: 1240px) 1240px, 100vw"
-      />
+    <figure class={narrow ? 'evidence evidence-narrow' : 'evidence'}>
+      <a
+        class="zoom-link"
+        href={src!.src}
+        target="_blank"
+        rel="noopener"
+        aria-label={`Open ${label.toLowerCase()} image full size (opens in a new tab)`}
+      >
+        <Image
+          src={src!}
+          alt={`${label}. ${alt}`}
+          widths={[480, 960, 1440]}
+          sizes={narrow ? '420px' : '(min-width: 1240px) 1240px, 100vw'}
+        />
+      </a>
       <figcaption>{label}</figcaption>
     </figure>
   )

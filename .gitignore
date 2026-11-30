@@ -33,3 +33,16 @@ public/assets/reference-concept.png
 docs/UX-REPOSITION-BRIEF.md
 docs/review/2026-11-13/OPUS-REVIEW.md
 dist-test/
+
+# Private plans, reviews and PDF build sources (job application notes; never commit)
+docs/FINISH-PLAN-*.md
+docs/IA-PLAN-*.md
+docs/portfolio-ux/
+docs/review/bike/
+docs/review/fable-r1/
+docs/review/r1/
+docs/review/r1-rm/
+docs/review/r2/
+docs/review/r2-rm/
+docs/review/wall/
+_assets-src/

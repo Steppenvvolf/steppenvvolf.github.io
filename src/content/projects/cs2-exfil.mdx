@@ -1,0 +1,137 @@
+---
+slug: cs2-exfil
+title: "CS2: Exfil"
+oneLine: An unofficial Counter-Strike 2 mode on paper. Copy a USB from the server, protect the carrier and escape, on a map I laid out from scratch.
+template: game-case
+departments:
+  - game
+order:
+  game: 6
+roleShort: Game and level designer
+labels: [Game Design, Level Design]
+studio: Self-initiated
+years: "2026"
+proof: study
+origin: self-initiated
+spec:
+  role: Game and level designer
+  team: Personal design study, my own project
+  dates: 2026, in my free time
+  platform: PC
+  engine: Paper design and Figma
+  status: Paper design, not playtested
+  mine: The mode rules, the round structure, the Drone Factory map layout on pen and paper and in Figma, the flow studies and the counterplay.
+  notMine: Counter-Strike 2 itself. This is an unofficial mode proposal.
+evidence:
+  - study
+cover: ../../assets/projects/cs2-exfil/cover.webp
+coverAlt: Top-down plan of the Drone Factory ground floor, a grey map with black walls, spawn zones for both teams and labelled points A, B and C.
+leakTerms:
+  - Exfil
+minor: false
+---
+
+import ground from '../../assets/projects/cs2-exfil/ground-floor.webp';
+import upper from '../../assets/projects/cs2-exfil/upper-floor.webp';
+
+{/* SOURCE: portfolio PDF pages 15 and 16. Dates and year confirmed by Stefan: made in 2026 in his free time. No playable balance results are claimed. */}
+
+<PlayerProblem>
+In Counter-Strike the attackers win by holding a site long enough. In EXFIL, taking the objective is only half of the round: the attackers have to carry the data out, and the defenders switch from holding the server to intercepting the carrier.
+</PlayerProblem>
+
+<Decision
+  eyebrow="Personal design study / Counter-Strike 2"
+  title="EXFIL: secure the data, then escape."
+  meta="Unofficial mode proposal. Game and level design. Paper-design study."
+  label="STUDY"
+  problemTitle="The challenge"
+  callTitle="My proposal"
+  resultTitle="What I want to test"
+>
+<div slot="problem">
+
+Extend an established tactical FPS while preserving gunplay, information control and team coordination.
+
+</div>
+<div slot="call">
+
+A 5v5, single-life mode: breach the facility, copy one USB, protect the carrier and extract at D or E. CT shifts from server defense to interception and recovery. The proposed hard round limit is 180 seconds.
+
+</div>
+<div slot="result">
+
+Does taking the objective create a meaningful new problem about escape preparation and map control? Environmental rigs and EMP counterplay remain an optional layer, tested separately from the base mode.
+
+</div>
+<div slot="more">
+
+<ol class="phases" aria-label="Mission phases">
+  <li><strong>Breach</strong> A or B</li>
+  <li><strong>Acquire</strong> Server C</li>
+  <li><strong>Carry</strong> Protect the USB</li>
+  <li><strong>Extract</strong> D or E</li>
+</ol>
+<p class="phases-bar">5v5 · One life · Proposed 180-second hard limit</p>
+<p class="phases-note"><strong class="decision-label">STUDY</strong> EXFIL remains a paper design, with no playable balance results claimed.</p>
+
+<table>
+  <caption>Proposed rules</caption>
+  <thead>
+    <tr><th scope="col">Side</th><th scope="col">Wins by</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">T victory</th><td>Extract the USB at D or E.</td></tr>
+    <tr><th scope="row">CT victory</th><td>Recover and secure the USB at C, or deny extraction until timeout.</td></tr>
+    <tr><th scope="row">Either team</th><td>Eliminate the opposing team.</td></tr>
+  </tbody>
+</table>
+
+</div>
+</Decision>
+
+<Decision
+  flip
+  eyebrow="Personal design study / EXFIL: Drone Factory"
+  title="Design the attack and the return route."
+  meta="Authored 2D layout and phase-based flow studies. Paper design."
+  image={ground}
+  alt="Top-down plan of the Drone Factory ground floor with black walls, the server room and point C at the center, access points A and B, both spawns and stairs."
+  caption="Ground floor: access choices, server C and paired stairs."
+  label="STUDY"
+  image2={upper}
+  alt2="Top-down plan of the upper floor with green routes leading to extraction points D and E."
+  caption2="Upper floor: authored extraction routes toward D and E."
+  label2="STUDY"
+  problemTitle="Spatial structure"
+  callTitle="Counterplay"
+  resultTitle="Next validation"
+>
+<div slot="problem">
+
+A offers a closer, slower and louder breach; B provides switched access. The server is at C on the ground floor, while D and E are upstairs. Paired stairs support carrier choices and interception.
+
+</div>
+<div slot="call">
+
+CT can preselect one terminal for a proposed 40-second shutdown when the USB is collected. T can restore it with a five-second interaction. The route stays physically open.
+
+</div>
+<div slot="result">
+
+I developed the map through pen-and-paper, flow studies and a cleaner Figma layout. Blockout tests should check access and interception timing, D and E preference and how often rounds reach extraction before a team wipe.
+
+</div>
+<div slot="more">
+
+<ul>
+  <li><strong>A / B:</strong> access choices</li>
+  <li><strong>C:</strong> server objective</li>
+  <li><strong>D / E:</strong> extraction</li>
+  <li><strong>S / star:</strong> optional rigs</li>
+</ul>
+
+POI labels are enlarged for readability. These are design schematics; movement timing remains to be validated.
+
+</div>
+</Decision>

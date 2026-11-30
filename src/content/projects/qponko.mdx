@@ -1,23 +1,28 @@
 ---
 slug: qponko
 title: Qponko
-oneLine: An offline Android wallet for loyalty cards, with no account. I did the research, the flows and the UI, and built it with AI coding tools.
+oneLine: An offline Android wallet for loyalty cards, with no account. I did the research, the flows and the UI, and built it.
 template: brief
 departments:
   - product
-  - ux
 order:
-  product: 1
-  ux: 4
+  product: 4
+roleShort: UI/UX designer
+labels: [Case Study, UX Design]
+studio: Self-initiated
+years: "2026"
+proof: released
+origin: self-initiated
 spec:
   role: UI/UX and front-end design
   team: Solo
-  dates: Apr to Jul 2026
+  dates: "2026"
   platform: Android
   engine: React Native (Expo)
-  status: Released on Google Play as v1.1.0 in 2026 to 32 early users. Not on Google Play at the moment.
+  tools: Figma, Illustrator, Photoshop, Google Translate, Claude Code, ChatGPT for images, an Android phone for QA
+  status: Released on Google Play in 2026 (v1.1.0, 32 early users). Currently unlisted and available as a sharable APK.
   mine: Competitor research, the add-card flow, the screens, the design system, accessibility checks, QA on a physical phone. I drew the mascot.
-  notMine: The translations, made with Claude Code and Google Translate and not reviewed by native speakers. The mascot was posed and enhanced with GPT image prompts.
+  notMine: The translations, which were not reviewed by native speakers.
 evidence:
   - shipped
 cover: ../../assets/projects/qponko/cover.webp
@@ -29,13 +34,13 @@ minor: false
 
 import homeGrid from '../../assets/projects/qponko/home-grid.webp';
 import editCard from '../../assets/projects/qponko/edit-card.webp';
-import settingsLook from '../../assets/projects/qponko/settings-card-look.webp';
+import themes from '../../assets/projects/qponko/themes.webp';
 import onboarding from '../../assets/projects/qponko/onboarding.webp';
 
 {/* IMAGE NOTES: cover is 1600 x 900 (a device capture on a flat background). The four phone screens are 720 x 1584 each, below 1200 px, and need a better source. Not used: new-folder.webp, style-book.webp, style-monochrome.webp, and the three Qponko images from the V02 folder (dev-card-detail, dev-family-share, dev-grid-full, 500 x 1100). The two store-listing images from the old site are not used, they are marketing art, not device captures. */}
-{/* CONFLICT: His CV says "achieving a <2-minute unassisted onboarding flow ... through competitor analysis, WCAG contrast checks, and family usability testing". The ledger (QPK-03, banned claim 10) says no test was run and that older relatives use it but this was not a test. The two-minute figure is in no source. I left it out. */}
-{/* CONFLICT: His CV says "designed 15 out of 36 app screens from Figma wireframes". The Figma files are lost and he cannot say which 15 (QPK-10, C-17). I do not mention the number or Figma. */}
-{/* CONFLICT: Dates. The old site gave April to July 2026 (V02). Ledger C-29 says it went free on 2026-07-11 and left Play in August. I gave dates for the build, not for the listing. */}
+{/* NOTE: The two-minute onboarding figure is in no source and is left out. Per Stefan (30 Nov 2026) the CV truth is informal feedback from friends, his mother and his mother-in-law, and the page says so. */}
+{/* NOTE: The count of 15 out of 36 screens is not on the page. */}
+{/* NOTE: Dates are for the build, not for the listing. Status follows the CV: released on Google Play in 2026, currently unlisted, sharable APK. */}
 {/* CONFLICT: Team. The old V02 page said "designed and built solo". The V02 CV used the word solo for Qponko only. Fine for Qponko, flagged because MBS is not solo (C-11). */}
 
 ## Ten seconds at the till
@@ -44,6 +49,8 @@ A shopper has the card somewhere: a wallet, a photo gallery, Google Wallet or on
 
 My family uses between 22 and 27 loyalty programmes, some per household and some shared, and the codes change often. I wanted it to be easy to share.
 {/* L:QPK-04 */}
+
+I designed it for shoppers who are not very tech-savvy, such as my mother and my mother-in-law: simple onboarding, clear navigation and strong contrast.
 
 Before designing, I used five card apps and wrote down what worked and what did not in each: Catima, FidMe, Cards, an old version of Stocard and Klarna. The notes shaped batch add, gallery import, export, a migration screen and using the file name as the card name.
 {/* L:QPK-01 */}
@@ -62,19 +69,20 @@ At the till, the card screen is always white with a black code. Brightness is bo
 
 <Evidence src={editCard} alt="The edit card screen on the Basic tab, with card name, colour swatches, logo and tags." label="SHIPPED BUILD" />
 
-<Evidence src={settingsLook} alt="Settings, how cards look, in the dark theme, with theme, style, tile size and card view options." label="SHIPPED BUILD" />
+There are three styles, each in light and dark. Default is the calm teal of the original Qponko look. Book is warm paper and ink, like an old reading notebook. Monochrome is pure black and white, for maximum contrast. Whatever the style, the code at the till stays black on white.
 
-## What I checked and what I fixed
+<Evidence src={themes} alt="Six captures of the How cards look settings. Top row in light mode, bottom row in dark mode. From left: Default in calm teal, Book in warm paper and brown ink, Monochrome in black and white." label="SHIPPED BUILD" />
 
-I checked colour contrast against WCAG. The danger red was 3.73 to 1, so I darkened it to pass 4.5 to 1 on 5 May 2026. A TalkBack audit found a switch state that was not announced, and I fixed that. Touch targets are 44 px, and the action button is 56 px. I did not test with people who use assistive technology.
-{/* L:QPK-08 */}
+## What QA found and what I fixed
 
-I ran four QA rounds on a physical phone, with annotated screenshots: 20 April, 28 April, 1 May and 11 May 2026. The 1 May round found that the empty wallet repeated the onboarding text, and I rewrote the copy. The 5 May round found the Next and Save button hidden behind the Android navigation bar, which made adding a card impossible on some phones. I fixed it the same day.
-{/* L:QPK-11, QPK-07; the 5 May bug is from the old site, no ledger entry */}
+I ran four QA rounds on a physical phone, with annotated screenshots: 20 April, 28 April, 1 May and 11 May 2026. The 1 May round found that the empty wallet repeated the onboarding text, and I rewrote the copy.
+
+On 5 May, between rounds, I found the Next and Save button hidden behind the Android navigation bar, which made adding a card impossible on some phones. I fixed it the same day.
+{/* L:QPK-11, QPK-07; the 5 May bug is from the old site, no ledger entry, and is not one of the four QA rounds */}
 
 ## Who used it
 
-Thirty-two early users, from my own network and from Serbia. Several said it looked better and was easier to use than Google Wallet. They saw no need for differentiators such as family sharing. They called the mascot a fun extra. My mother, born 1971, and my mother-in-law, born 1964, use it on their own phones. These were conversations, not recorded sessions, and not a usability test.
+Thirty-two early users, from my own network and from Serbia. Several said it looked better and was easier to use than Google Wallet. They saw no need for differentiators such as family sharing. They called the mascot a fun extra. My mother and my mother-in-law use it on their own phones. I collected informal feedback from people I know personally: friends, my mother and my mother-in-law.
 {/* L:QPK-02, QPK-03 */}
 
 I set no success metric before launch. The app has no analytics by design, so I cannot learn from use. I chose that, and it costs me data.

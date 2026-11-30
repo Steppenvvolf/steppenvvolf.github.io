@@ -6,14 +6,20 @@ template: boards
 departments:
   - product
 order:
-  product: 6
+  product: 8
+roleShort: UI/UX designer
+labels: [UX Design, Web Design]
+studio: Client project
+years: "2026"
+proof: was-live
+origin: client
 spec:
   role: UI/UX and front-end design
   team: Me, for the owner
   dates: "2026"
   platform: Web, installable
   engine: Next.js 14, React 18, TypeScript, hand-written CSS
-  status: Offline since September 2026. Shown here from the design boards.
+  status: Out of service since Sep 2026. The domain is still up, with a banner that says so. Shown here from the design boards.
   mine: The booking flow, the screens, the design system, the owner's phone admin and the front end.
   notMine: Prices, ratings and opening hours inside the screens, which are the client's content. The photos, which the client owns.
 evidence:
@@ -25,6 +31,9 @@ leakTerms:
   - Trisha
   - Berbernica
 minor: false
+links:
+  - label: Berbernica Triša site
+    href: https://berbernicatrisa.com/
 ---
 
 import problem from '../../assets/projects/trisha/board-problem.webp';
@@ -38,7 +47,7 @@ import scope from '../../assets/projects/trisha/board-scope.webp';
 {/* CONFLICT: "over 388 bookings via the site" (TRI-01) and the "4.9 Google" rating are owner data with no surviving logs. Banned claim 12. I left both out. Stefan may add them with the caveat. */}
 {/* CONFLICT: who built the back end. DOC-TRI says Stefan alone. Memory says a hired freelance colleague did the backend on Trisha (C-12, TRI-07). The spec says "Me, for the owner". Stefan to resolve. */}
 {/* CONFLICT: the old page title is "Trisha". The task title is "Berbernica Triša". The leakTerms cover both. */}
-{/* CONFLICT: evidence label SHIPPED BUILD is for design boards of a site now offline, same as the Smokin' Hot page. Stefan to confirm. */}
+{/* CONFLICT: evidence label SHIPPED BUILD is for design boards of a site now out of service, same as the Smokin' Hot page. Stefan to confirm. */}
 {/* NOTE: TRI-05 (device and screen-reader checklist "worked well") has no filled-in results, so it is not claimed. */}
 
 A single-location barbershop wanted to replace its pen-and-paper appointment book with a phone-first scheduler. Customers are 18 to 60 and over. They book from a phone, and they need to know the slot is real and what it costs before they commit.
@@ -54,7 +63,7 @@ The owner asked for something against no-shows. A colleague and I researched it 
 The owner's admin is built for a phone. It has a thumb-sized PIN pad, a day list for today, the week and the month, one-tap done, no-show and cancel, a walk-in form and a customer profile. The owner used it daily. Push notifications came from an owner request.
 {/* L:TRI-03, TRI-04 */}
 
-The site had Serbian in Cyrillic and Latin, switchable, a small shop, and an installable web app with an offline page.
+The site was designed to read well in Serbian Cyrillic as well as Latin, switchable, a small shop, and an installable web app with an offline page.
 
 ## Boards
 

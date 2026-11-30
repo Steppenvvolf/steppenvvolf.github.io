@@ -735,6 +735,10 @@
       if (debris.length || dustLive || waiting || sign.state === 'fall') {
         raf = requestAnimationFrame(frame);
       } else if (hits >= 3) {
+        // Punched through (not skipped): earn the metal-horns cursor for the rest of the visit and later ones.
+        try { localStorage.setItem('sv-horns', '1'); } catch (e) {}
+        html.classList.add('horns', 'horns-earned');
+        document.dispatchEvent(new Event('sv:horns'));
         finish();
       }
     }

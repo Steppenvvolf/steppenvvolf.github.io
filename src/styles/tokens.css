@@ -65,6 +65,11 @@
   --cur-pointer: url('/cursor/pointer-40.png') 4 2;
   --cur-hand: url('/cursor/hand-40.png') 12 1;
 }
+/* Earned in the garage: one metal-horns cursor for pointer and links. */
+html.horns {
+  --cur-pointer: url('/cursor/horns-40.png') 5 3;
+  --cur-hand: url('/cursor/horns-40.png') 5 3;
+}
 @media (min-width: 768px) {
   :root {
     --gutter: 1.5rem;

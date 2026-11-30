@@ -56,6 +56,15 @@
     opacity: 1;
     transform: rotate(var(--tilt, 0deg));
   }
+  /* Metal horns (garage reward): same art in both states, tilts and grows over links. */
+  html.horns .cur-img {
+    left: -5px;
+    top: -3px;
+    transform-origin: 5px 3px;
+  }
+  html.horns .cur[data-hand] .cur-hand {
+    transform: rotate(calc(var(--tilt, 0deg) - 14deg)) scale(1.15);
+  }
   .cur:not([data-hand]) .cur-pointer {
     transform: rotate(var(--tilt, 0deg));
   }
@@ -94,6 +103,15 @@
 
   if (el && fine.matches && !calm.matches) {
     const root = document.documentElement;
+    const pointer = el.querySelector<HTMLImageElement>('.cur-pointer')!;
+    const hand = el.querySelector<HTMLImageElement>('.cur-hand')!;
+    const useHorns = () => {
+      const on = root.classList.contains('horns');
+      pointer.src = on ? '/cursor/horns-80.png' : '/cursor/pointer-80.png';
+      hand.src = on ? '/cursor/horns-80.png' : '/cursor/hand-80.png';
+    };
+    useHorns();
+    document.addEventListener('sv:horns', useHorns);
     const HAND = 'a, button, summary, label, select, [role="button"], [data-cursor="hand"]';
     const NATIVE = 'input, textarea, select, [contenteditable], iframe';
     let x = -100;

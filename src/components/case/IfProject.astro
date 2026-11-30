@@ -1,0 +1,8 @@
+---
+// Renders its content only when the named project is visible, so a cross-link
+// never breaks or leaks when that project's lens is disabled or it is hidden.
+import { projectBySlug } from '../../lib/visibility';
+interface Props { slug: string }
+const visible = Boolean(await projectBySlug(Astro.props.slug));
+---
+{visible && <slot />}

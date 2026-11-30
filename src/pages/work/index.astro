@@ -1,0 +1,240 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import WorkPanel from '../../components/WorkPanel.astro';
+import { enabledDepartments, visibleProjects, workPath } from '../../lib/visibility';
+
+const departments = enabledDepartments();
+const all = await visibleProjects();
+const startYear = (y: string) => Number(y.match(/\d{4}/)?.[0] ?? 0);
+// Credits table: newest first.
+const newest = (list: typeof all) =>
+  [...list].sort((a, b) => startYear(b.data.years) - startYear(a.data.years));
+const groups = [
+  { id: 'studio-credits', title: 'Studio credits', rows: newest(all.filter((p) => p.data.origin === 'studio')) },
+  { id: 'own-client', title: 'Own and client projects', rows: newest(all.filter((p) => p.data.origin !== 'studio')) },
+].filter((g) => g.rows.length > 0);
+const proofLabel: Record<string, string> = {
+  released: 'Released',
+  live: 'Live',
+  'in-use': 'In use',
+  'in-development': 'In development',
+  prototype: 'Prototype',
+  concept: 'Concept',
+  study: 'Study',
+  'was-live': 'Was live',
+};
+// Drop a lowercase subtitle ("MBS Kontrolor: fire-safety ..."), keep a name ("CS2: Exfil").
+const creditTitle = (t: string) => t.replace(/: [a-z].*$/, '');
+---
+
+<Layout title="All work" description="Every project by Stefan Malinović, with studio, role, years and status.">
+  <div data-surface="ink" class="halftone">
+    <header class="container all-head">
+      <h1>All work</h1>
+      <p class="all-count">{all.length} projects</p>
+      <ul class="all-filters" aria-label="Filter by lens">
+        {departments.map((d) => <li><a class="btn btn--quiet" href={d.path}>{d.label}</a></li>)}
+      </ul>
+    </header>
+  </div>
+  <div class="beat page-turn" data-surface="paper" style="--prev: var(--ink)">
+    <div class="container">
+      {
+        groups.map((g) => (
+          <>
+            <h2 id={g.id} class="beat-title all-sub all-table-title">{g.title}</h2>
+            <table class="credits" aria-labelledby={g.id}>
+              <thead>
+                <tr>
+                  <th scope="col">Project</th>
+                  <th scope="col">Studio / client</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Years</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {g.rows.map((p) => (
+                  <tr class="credits-row">
+                    <th scope="row"><a class="credits-title" href={workPath(p)}>{creditTitle(p.data.title)}</a></th>
+                    <td>{p.data.studio}</td>
+                    <td>{p.data.roleShort}</td>
+                    <td>{p.data.years}</td>
+                    <td>{proofLabel[p.data.proof]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        ))
+      }
+      <h2 class="beat-title all-sub all-cards">Every project</h2>
+      <ul class="work-list work-list--archive">
+        {all.map((p) => <WorkPanel project={p} lens={p.data.departments[0]} />)}
+      </ul>
+    </div>
+  </div>
+</Layout>
+
+<style>
+  .all-head {
+    padding-block: var(--s-8) var(--s-7);
+  }
+  .all-head h1 {
+    font-size: var(--fs-hero);
+    line-height: 0.85;
+  }
+  .all-count {
+    margin: var(--s-5) 0 0;
+    font-size: var(--fs-21);
+    font-weight: 600;
+  }
+  .all-filters {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-5) 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-4);
+  }
+  .all-sub {
+    font-size: var(--fs-64);
+  }
+  .all-cards {
+    margin-top: var(--s-8);
+  }
+
+  /* Credits: a table on wide screens, stacked rows on phones. Real table roles either way. */
+  .credits {
+    width: 100%;
+    border-collapse: collapse;
+    border: 3px solid var(--frame-c);
+    background: var(--surface);
+    box-shadow: var(--lift) var(--lift) 0 var(--shadow-c);
+    text-align: left;
+  }
+  .credits th,
+  .credits td {
+    padding: var(--s-3) var(--s-4);
+    vertical-align: baseline;
+  }
+  .credits thead th {
+    background: var(--ink-text);
+    color: var(--cream);
+    font-size: var(--fs-15);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .credits-row {
+    border-top: 2px solid var(--ink-text);
+  }
+  .credits tbody th {
+    font-weight: 700;
+  }
+  .credits-title {
+    display: inline-block;
+    color: var(--fg);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .credits-title:hover {
+    color: var(--red);
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .all-table-title {
+    margin-top: var(--s-7);
+    margin-bottom: var(--s-5);
+  }
+  .all-table-title:first-of-type {
+    margin-top: 0;
+  }
+  /* Phones: each row is a compact two-line item (title, then Studio · Role · Years · Status).
+     The table roles stay for assistive tech. */
+  @media (max-width: 640px) {
+    .credits,
+    .credits tbody,
+    .credits tr,
+    .credits th,
+    .credits td {
+      display: block;
+    }
+    .credits thead {
+      display: none;
+    }
+    .credits tr {
+      padding: var(--s-1) var(--s-4) var(--s-3);
+    }
+    .credits th,
+    .credits td {
+      padding: 0;
+    }
+    .credits tbody th {
+      font-size: var(--fs-21);
+    }
+    .credits-title {
+      display: inline-block;
+      padding-block: 0.65rem 0.4rem;
+      min-height: 44px;
+    }
+    .credits td {
+      display: inline;
+      font-size: 0.875rem;
+      color: var(--fg-soft);
+    }
+    .credits td:not(:last-child)::after {
+      content: ' \00b7';
+      white-space: pre;
+    }
+  }
+  @media print {
+    :global(.site-header),
+    :global(.site-footer),
+    :global(.skip-link),
+    .all-filters,
+    .all-cards,
+    .work-list {
+      display: none !important;
+    }
+    :global(body),
+    :global([data-surface]) {
+      background: #fff !important;
+      color: #000 !important;
+    }
+    .all-head,
+    .beat {
+      padding-block: 0.5rem;
+    }
+    .all-head h1,
+    .all-sub {
+      font-size: 22pt;
+      color: #000;
+      text-shadow: none;
+    }
+    .credits {
+      border: 1px solid #000;
+      box-shadow: none;
+    }
+    .credits thead th {
+      background: #fff;
+      color: #000;
+      border-bottom: 2px solid #000;
+    }
+    .credits-row {
+      border-top: 1px solid #000;
+      break-inside: avoid;
+    }
+    .credits-title {
+      color: #000;
+    }
+    .page-turn::before {
+      display: none;
+    }
+  }
+</style>

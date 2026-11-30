@@ -1,19 +1,31 @@
 // The only file to edit to hide or show things. See HIDE.md.
 // Keep this file free of imports: scripts/validate.mjs loads it with plain Node.
 
-export type DepartmentId =
-  'ux' | 'product' | 'game' | 'level' | 'business' | 'problem';
+export type DepartmentId = 'product' | 'game';
 
 export interface Department {
   id: DepartmentId;
   label: string;
+  // Short label for the nav.
+  short: string;
   path: string;
   enabled: boolean;
   order: number;
-  // Short code shown next to the label (index number in the design).
+  // Index code (not shown on pages).
   code: string;
-  // One line under the department title.
+  // One line under "Start here".
+  startLine: string;
+  // Projects named in startLine. The line is dropped if any of them is not visible.
+  startLineNeeds: string[];
+  // Plain intro under the lens title.
   intro: string;
+  // Three short facts shown as a strip under the intro.
+  facts: string[];
+  // Optional files under public/ (e.g. '/cv/x.pdf'). A button shows only when the file exists at build time.
+  cv?: string;
+  portfolioPdf?: string;
+  // Old URLs that redirect here. Only emitted while the lens is enabled.
+  redirectFrom: string[];
   // Text that must never appear anywhere in dist when this department is disabled.
   // The label is NOT here: it is checked only as a nav or heading label (validate.mjs).
   leakTerms: string[];
@@ -21,64 +33,50 @@ export interface Department {
 
 const baseDepartments: Department[] = [
   {
-    id: 'ux',
-    label: 'UX Design',
-    path: '/ux/',
+    id: 'product',
+    label: 'Product & UX',
+    short: 'Product & UX',
+    path: '/product-ux/',
     enabled: true,
     order: 1,
-    code: '01 UX',
-    intro: 'Flows, wireframes and dated iterations, from the brief to the shipped screen.',
-    leakTerms: ['/ux/'],
-  },
-  {
-    id: 'product',
-    label: 'Product Design',
-    path: '/product/',
-    enabled: true,
-    order: 2,
-    code: '02 PD',
-    intro: 'Products I took from the first client meeting to release.',
-    leakTerms: ['/product/'],
+    code: '01 PX',
+    startLine:
+      'Short on time? Top Eleven for the full UX process, MBS Kontrolor for a product taken from paper to release.',
+    startLineNeeds: ['top-eleven-assistant', 'mbs-kontrolor'],
+    intro:
+      'Apps and sites I took from research and flows to the finished screen. Some for clients, some of my own.',
+    facts: [
+      'In games since 2018',
+      'UX and product since 2025',
+      'Research, flows, UI and front end',
+    ],
+    cv: '/files/stefan-malinovic-ux-cv.pdf',
+    portfolioPdf: '/files/stefan-malinovic-product-ux-portfolio.pdf',
+    redirectFrom: ['/ux/', '/product/'],
+    leakTerms: ['/product-ux/'],
   },
   {
     id: 'game',
-    label: 'Game Design',
-    path: '/game-design/',
+    label: 'Game & Level Design',
+    short: 'Game & Level Design',
+    path: '/game-level-design/',
     enabled: true,
-    order: 3,
-    code: '03 GD',
-    intro: 'Game systems, and what changed in them after playtests.',
-    leakTerms: ['/game-design/'],
-  },
-  {
-    id: 'level',
-    label: 'Level Design',
-    path: '/level-design/',
-    enabled: true,
-    order: 4,
-    code: '04 LD',
-    intro: 'Spaces a player can read at speed.',
-    leakTerms: ['/level-design/'],
-  },
-  {
-    id: 'business',
-    label: 'Business Design',
-    path: '/business-design/',
-    enabled: false,
-    order: 5,
-    code: '05 BD',
-    intro: 'Business design.',
-    leakTerms: ['/business-design/'],
-  },
-  {
-    id: 'problem',
-    label: 'Problem Design',
-    path: '/problem-design/',
-    enabled: false,
-    order: 6,
-    code: '06 PRD',
-    intro: 'Problem design.',
-    leakTerms: ['/problem-design/'],
+    order: 2,
+    code: '02 GL',
+    startLine:
+      "Short on time? Riders Republic for shipped open-world work, Tale's Edge for process and systems.",
+    startLineNeeds: ['riders-republic', 'tales-edge'],
+    intro:
+      'Levels, missions and game systems for shipped games and for studio projects still in development.',
+    facts: [
+      'In games since 2018',
+      'Ubisoft, PlayStudios, Welt der Wunder, Red Sixteen',
+      'Level, mission and systems design',
+    ],
+    cv: '/files/stefan-malinovic-game-level-cv.pdf',
+    portfolioPdf: '/files/stefan-malinovic-game-level-portfolio.pdf',
+    redirectFrom: ['/game-design/', '/level-design/'],
+    leakTerms: ['/game-level-design/'],
   },
 ];
 
@@ -88,11 +86,11 @@ const baseHiddenProjects: string[] = []; // later: ['mbs-kontrolor']
 // Which CV the site offers. Checked against hidden projects at build time.
 export const cv = {
   file: 'stefan-malinovic-cv.pdf', // TODO: place the file in public/cv/ (task C-series)
-  mentions: ['mbs-kontrolor', 'top-eleven-training'],
+  mentions: ['mbs-kontrolor', 'top-eleven-assistant'],
 };
 
 // Test hook only: scripts/test-toggles.mjs sets SITE_TEST_OVERRIDE to
-// {"disable":["ux"],"hide":["mbs-kontrolor"]}. Never set in CI or production.
+// {"disable":["product"],"hide":["mbs-kontrolor"]}. Never set in CI or production.
 const raw =
   typeof process !== 'undefined' ? process.env?.SITE_TEST_OVERRIDE : undefined;
 const override: { disable?: string[]; hide?: string[] } = raw
@@ -128,7 +126,12 @@ export function isProjectVisible(
 export const home = {
   hero: { mode: '2d' as '2d' | '3d' },
   // Lead works, in order. Hidden or invisible ones are skipped.
-  featured: ['top-eleven-training', 'mbs-kontrolor', 'riders-republic'],
+  // Fact strip under the hero line.
+  facts: [
+    'In games since 2018',
+    'Ubisoft, PlayStudios, Welt der Wunder, Red Sixteen',
+  ],
+  featured: ['top-eleven-assistant', 'riders-republic', 'mbs-kontrolor', 'tales-edge'],
 };
 
 // Pages that open behind the brick wall (FX, shown once per session).

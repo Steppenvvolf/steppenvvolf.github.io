@@ -98,7 +98,10 @@ for (const s of scenarios) {
       `${s.name}: a link to ${d.path} remains`,
     );
     check(!sitemap.includes(d.path), `${s.name}: sitemap lists ${d.path}`);
-    check(!nav.includes(d.label), `${s.name}: nav shows ${d.label}`);
+    check(
+      !nav.includes(d.short) && !nav.replaceAll('&#38;', '&').includes(d.label),
+      `${s.name}: nav shows ${d.label}`,
+    );
   }
   for (const d of visibleDepartments.filter(
     (d) => !(s.disable ?? []).includes(d.id),
@@ -181,7 +184,8 @@ check(
 const astro = (rels) =>
   rels.filter((f) => f.startsWith('_astro/') && f.endsWith('.png'));
 check(
-  astro(hideRel).length === astro([...base]).length - 1,
+  // Zoom links emit every original, so hiding a project drops several files, not one.
+  astro(hideRel).length < astro([...base]).length,
   'hidden project original image still emitted',
 );
 
@@ -199,23 +203,23 @@ check(
 
 // Hidden department: a planted nav link must be caught, prose with the label must not.
 {
-  const dir = path.join(outRoot, 'off-level');
+  const dir = path.join(outRoot, 'off-game');
   const env = {
     SITE_OUT_DIR: dir,
-    SITE_TEST_OVERRIDE: JSON.stringify({ disable: ['level'] }),
+    SITE_TEST_OVERRIDE: JSON.stringify({ disable: ['game'] }),
   };
   const idx = path.join(dir, 'about', 'index.html');
   const orig = fs.readFileSync(idx, 'utf8');
-  fs.appendFileSync(idx, '<p>Senior Level Designer on a game</p>');
+  fs.appendFileSync(idx, '<p>Game &amp; Level Designer on a game</p>');
   const prose = run([...node, 'scripts/validate.mjs', 'dist', '--allow=cv'], env);
   check(prose.status === 0, `label in prose wrongly failed:\n${prose.stderr}`);
-  fs.writeFileSync(idx, orig + '<nav><a href="/level-design/">Level Design</a></nav>');
+  fs.writeFileSync(idx, orig + '<nav><a href="/game-level-design/">Game &#38; Level Design</a></nav>');
   const link = run([...node, 'scripts/validate.mjs', 'dist', '--allow=cv'], env);
   check(
     link.status === 1 && /\[leak\]/.test(link.stderr),
     'validator missed a planted hidden department nav link',
   );
-  fs.writeFileSync(idx, orig + '<nav><span>Level Design</span></nav>');
+  fs.writeFileSync(idx, orig + '<nav><span>Game &#38; Level Design</span></nav>');
   const lab = run([...node, 'scripts/validate.mjs', 'dist', '--allow=cv'], env);
   check(
     lab.status === 1 && /heading or nav label/.test(lab.stderr),
