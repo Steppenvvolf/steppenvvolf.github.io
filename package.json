@@ -20,7 +20,7 @@
     "validate:dist": "node --experimental-strip-types --no-warnings scripts/validate.mjs dist"
   },
   "dependencies": {
-    "@astrojs/mdx": "^6.0.3",
+    "@astrojs/mdx": "^8.1.6",
     "astro": "^6.4.7",
     "three": "0.187.0"
   },
