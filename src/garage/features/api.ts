@@ -45,6 +45,8 @@ export interface FeatureContext {
   dispatch(e: GameEvent): DispatchResult;
   settings(): Settings;
   reducedMotion(): boolean;
+  /** Current render tier. Low tier drops particles and dynamic effects. */
+  tier(): 'low' | 'high';
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   room: RoomHandle;

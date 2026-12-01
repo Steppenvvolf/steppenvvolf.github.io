@@ -111,6 +111,33 @@ export async function mountGarage(opts: GarageOptions): Promise<GarageHandle> {
     );
   };
 
+  /** Loading card with a real progress bar (share of bytes received). */
+  const showProgress = (key: string) => {
+    const line = el('p', 'cth-strong', `${t(key)}...`);
+    line.setAttribute('role', 'status');
+    line.dataset.status = key;
+    const bar = document.createElement('progress');
+    bar.className = 'cth-progress';
+    bar.max = 100;
+    bar.value = 0;
+    bar.setAttribute('aria-label', t(key));
+    const pct = el('p', 'cth-muted', t('ui.loading.percent', { percent: 0 }));
+    pct.setAttribute('aria-hidden', 'true');
+    card(
+      brand.title,
+      line,
+      bar,
+      pct,
+      row(btn(t('ui.exit'), () => exit('user'), 'cth-btn--quiet')),
+    );
+    return (fraction: number) => {
+      const p = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+      bar.value = p;
+      pct.textContent = t('ui.loading.percent', { percent: p });
+      root.dataset.progress = String(p);
+    };
+  };
+
   const showUnsupported = () => {
     root.dataset.state = 'unsupported';
     const exitBtn = btn(t('ui.exit'), () => exit('user'), 'cth-btn--primary');
@@ -145,18 +172,30 @@ export async function mountGarage(opts: GarageOptions): Promise<GarageHandle> {
     try {
       const game = await import('./game.ts');
       if (disposed) return;
+      const setProgress = showProgress('ui.loading.assets');
+      const assets = await game.loadGameAssets(
+        opts.assetBaseUrl,
+        setProgress,
+        signal,
+      );
+      if (disposed) return;
+      delete root.dataset.progress;
       showStatus('ui.loading.world');
       await nextPaint();
       if (disposed) return;
       status.hidden = true;
-      inner = game.startGame(opts, {
-        root,
-        t,
-        onDisposed: () => {
-          inner = null;
-          dispose();
+      inner = game.startGame(
+        opts,
+        {
+          root,
+          t,
+          onDisposed: () => {
+            inner = null;
+            dispose();
+          },
         },
-      });
+        assets,
+      );
       status.replaceChildren();
     } catch (err) {
       if (disposed) return;

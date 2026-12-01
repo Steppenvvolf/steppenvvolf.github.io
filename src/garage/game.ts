@@ -12,7 +12,16 @@ import { createMaterialKit } from './world/materials.ts';
 import { buildRoom } from './world/room.ts';
 import type { RoomHandle } from './world/room.ts';
 import { buildBikeProxy } from './world/bike.ts';
-import type { BikeRegionId } from './world/bike.ts';
+import type { BikeHandle, BikeRegionId } from './world/bike.ts';
+import {
+  buildBikeFromGltf,
+  setLowDetail,
+  syncAccessories,
+} from './world/bike-glb.ts';
+import { loadGameAssets } from './world/assets.ts';
+import type { GameAssets } from './world/assets.ts';
+import { applyBikeReflections, applyEnvironment } from './world/environment.ts';
+import { createEndCard } from './ui/endcard.ts';
 import { ROOM_ANCHORS, validateNodes } from './world/anchors.ts';
 import {
   COLLIDERS,
@@ -42,6 +51,7 @@ import {
   createStore,
   loadSettings,
   nextObjective,
+  nextStep,
   saveSettings,
 } from './state/index.ts';
 import type {
@@ -97,12 +107,20 @@ function controlsFrom(
  * listeners, observers and a GL context, so the failure path releases all of
  * it (one signal, one disposer) before the error goes on to the caller.
  */
-export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
+/** Download the bike and the room textures. Progress is 0..1 of the real bytes. */
+export { loadGameAssets };
+export type { GameAssets };
+
+export function startGame(
+  opts: GarageOptions,
+  env: GameEnv,
+  assets: GameAssets,
+): GarageHandle {
   const disposer = new Disposer();
   const abort = new AbortController();
   disposer.add(() => abort.abort());
   try {
-    return buildGame(opts, env, disposer, abort.signal);
+    return buildGame(opts, env, disposer, abort.signal, assets);
   } catch (err) {
     disposer.disposeAll();
     throw err;
@@ -114,6 +132,7 @@ function buildGame(
   env: GameEnv,
   disposer: Disposer,
   signal: AbortSignal,
+  assets: GameAssets,
 ): GarageHandle {
   const { root, t } = env;
   const { brand } = opts;
@@ -148,7 +167,9 @@ function buildGame(
 
   /* ---------- runtime and world ---------- */
   const kit = createMaterialKit(disposer);
+  kit.setTextures(assets.textures);
   let roomRef: RoomHandle | null = null;
+  let bikeRef: BikeHandle | null = null;
   let uiRef: Ui | null = null;
   const frameSubs = new Set<(dt: number, time: number) => void>();
   const runtime = createRuntime({
@@ -160,6 +181,8 @@ function buildGame(
     onResize: (w, h, dpr) => kit.setResolution(w * dpr, h * dpr),
     onTierChange: (tier, automatic) => {
       roomRef?.lights.setShadows(TIERS[tier].shadows);
+      kit.setInkReduced(tier === 'low');
+      if (bikeRef) setLowDetail(bikeRef.root, tier === 'low');
       if (automatic) uiRef?.toast(t('ui.quality.lowered'));
     },
     onHidden: () => {
@@ -184,11 +207,52 @@ function buildGame(
   const { scene, camera, canvas } = runtime;
   canvas.setAttribute('aria-label', t('ui.canvas'));
 
+  // A software rasteriser (SwiftShader, llvmpipe) cannot afford the high tier: start on low when quality is auto.
+  if (settings.quality === 'auto') {
+    const gl = runtime.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = info
+      ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
+      : '';
+    if (/swiftshader|llvmpipe|software/i.test(name)) runtime.setQuality('low');
+  }
+
+  // Art bible look: ACES tone mapping, a static PMREM environment for the reflections.
+  runtime.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  runtime.renderer.toneMappingExposure = 1;
+  const envMap = applyEnvironment(runtime.renderer, scene, disposer);
+
   const room = buildRoom(kit, disposer);
   roomRef = room;
-  const bike = buildBikeProxy(kit, disposer);
+  let glbBike: BikeHandle | null = null;
+  let bikeNote = '';
+  if (assets.bike) {
+    try {
+      const built = buildBikeFromGltf(assets.bike, kit, disposer);
+      const bad = [
+        ...built.handle.report.missing,
+        ...built.handle.report.untagged.map((x) => `tag:${x}`),
+      ];
+      if (bad.length)
+        bikeNote = `bike.glb breaks the node contract: ${bad.join(', ')}`;
+      else glbBike = built.handle;
+    } catch (err) {
+      bikeNote = `bike.glb could not be built: ${String(err)}`;
+    }
+  } else {
+    bikeNote = `bike.glb failed to load: ${String(assets.bikeError)}`;
+  }
+  if (!glbBike)
+    // Visible fallback: the procedural proxy, flagged in the DOM and (dev builds) a long toast.
+    console.warn(`[garage] using the procedural bike proxy. ${bikeNote}`);
+  const bike: BikeHandle = glbBike ?? buildBikeProxy(kit, disposer);
+  applyBikeReflections(bike.root, envMap);
+  bikeRef = bike;
+  setLowDetail(bike.root, runtime.tier() === 'low');
+  root.dataset.bike = bike.root.userData.proxy ? 'proxy' : 'glb';
   scene.add(room.root, bike.root);
   room.lights.setShadows(TIERS[runtime.tier()].shadows);
+  kit.setInkReduced(runtime.tier() === 'low');
   scene.updateMatrixWorld(true);
   disposer.add(() => scene.clear());
 
@@ -222,6 +286,8 @@ function buildGame(
   const panels = createPanels({ ui, t });
   if (missing.length && import.meta.env.DEV)
     ui.toast(`DEV: missing nodes: ${missing.join(', ')}`, 15000);
+  if (bikeNote && import.meta.env.DEV)
+    ui.toast(`DEV: proxy bike in use. ${bikeNote}`, 15000);
 
   /* ---------- audio ---------- */
   const audio = createAudio(settings);
@@ -323,12 +389,15 @@ function buildGame(
     const next = nextObjective(s, config);
     if (!s.completed.includes('inspect'))
       ui.setObjective(t('captions.objective'));
-    else if (next)
+    else if (next) {
+      // A task that has been started names its next step, so the line always says what to do now.
+      const step =
+        (s.steps[next]?.length ?? 0) > 0 ? nextStep(s, config, next) : null;
       ui.setObjective(
         t(`objectives.${next}.title`),
-        t(`objectives.${next}.instruction`),
+        step ? t(`steps.${next}.${step}`) : t(`objectives.${next}.instruction`),
       );
-    else ui.setObjective(t(`phases.${s.phase}`));
+    } else ui.setObjective(t(`phases.${s.phase}`));
   };
 
   /** Three.js is never the source of truth: rebuild what is visible from the state. */
@@ -770,6 +839,7 @@ function buildGame(
     },
     settings: () => settings,
     reducedMotion,
+    tier: () => runtime.tier(),
     scene,
     camera,
     room,
@@ -809,6 +879,53 @@ function buildGame(
   };
   for (const feature of FEATURES) feature(ctx);
 
+  // One shadow caster in the whole game: the bike under its pendant. Feature props never cast.
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !bike.root.getObjectById(m.id)) m.castShadow = false;
+  });
+
+  /* ---------- art: accessories follow the INSTALL objectives ---------- */
+  ctx.onState((s) => syncAccessories(bike.root, s));
+
+  /* ---------- finale stub: end card once the run is complete ---------- */
+  const endCard = createEndCard({
+    ui,
+    t,
+    gsap: tweens.gsap,
+    reducedMotion,
+    assetBaseUrl: opts.assetBaseUrl,
+  });
+  const showEndCard = () => {
+    const s = store.getState();
+    const routeTitle = t(`routes.${s.route}.title`);
+    const tasks = checklist(s, config)
+      .filter((r) => r.status === 'done' && r.id !== 'depart')
+      .map((r) => t(r.titleKey));
+    endCard.open({
+      title: t('captions.end'),
+      routeLine: t('end.route', { route: routeTitle }),
+      tasks,
+      onBack: () => exit('user'),
+      async onAgain() {
+        const yes = await panels.confirm({
+          title: t('end.againTitle'),
+          body: t('end.againBody'),
+          confirmLabel: t('end.againConfirm'),
+        });
+        if (!yes || disposed) return;
+        endCard.close();
+        newRun();
+      },
+    });
+    ui.announce(`${t('captions.end')} ${t(`routes.${s.route}.caption`)}`);
+  };
+  ctx.onState((s) => {
+    if (s.finaleCommitted && playing && !disposed) {
+      if (!endCard.isOpen()) showEndCard();
+    } else if (!s.finaleCommitted && endCard.isOpen()) endCard.close();
+  });
+
   /* ---------- exit and dispose ---------- */
   function dispose() {
     if (disposed) return;
@@ -828,6 +945,85 @@ function buildGame(
     dispose();
     opts.onExit(reason);
   }
+
+  /* ---------- read-only render statistics (budgets are measured, not promised) ---------- */
+  const statsHost = root as HTMLElement & { __cthStats?: () => unknown };
+  statsHost.__cthStats = () => {
+    const info = runtime.renderer.info;
+    const box = new THREE.Box3().setFromObject(bike.root);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    // Where each cam_* target lands on screen when the camera sits at the anchor.
+    const probe = new THREE.PerspectiveCamera(
+      camera.fov,
+      camera.aspect,
+      0.05,
+      40,
+    );
+    const focus: Record<string, unknown> = {};
+    bike.root.traverse((o) => {
+      const tg = o.userData.target as number[] | undefined;
+      if (!o.name.startsWith('cam_') || !tg) return;
+      o.getWorldPosition(probe.position);
+      o.getWorldQuaternion(probe.quaternion);
+      probe.updateMatrixWorld(true);
+      const p = new THREE.Vector3(tg[0], tg[1], tg[2]).project(probe);
+      focus[o.name] = {
+        x: +p.x.toFixed(3),
+        y: +p.y.toFixed(3),
+        behind: p.z > 1,
+      };
+    });
+    const count = { bike: 0, room: 0, hulls: 0, casters: 0 };
+    const names: Record<string, number[]> = {};
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.visible) return;
+      let vis = true;
+      for (let n: THREE.Object3D | null = o; n; n = n.parent)
+        if (!n.visible) vis = false;
+      if (!vis) return;
+      (names[
+        m.userData.isOutline
+          ? 'hull:' + (m.parent?.name || m.parent?.parent?.name)
+          : (bike.root.getObjectById(m.id) ? 'B:' : 'R:') +
+            (m.name || m.parent?.name || 'anon')
+      ] ??= []).push(1);
+      if (m.userData.isOutline) count.hulls++;
+      else if (bike.root.getObjectById(m.id)) count.bike++;
+      else count.room++;
+      if (m.castShadow) count.casters++;
+    });
+    return {
+      meshes: count,
+      names: Object.entries(names).map(([k, v]) => `${k}x${v.length}`),
+      calls: info.render.calls,
+      triangles: info.render.triangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      tier: runtime.tier(),
+      bike: root.dataset.bike,
+      bikeMin: box.min.toArray().map((x) => +x.toFixed(3)),
+      bikeMax: box.max.toArray().map((x) => +x.toFixed(3)),
+      bikeCenter: center.toArray().map((x) => +x.toFixed(3)),
+      bikeSize: size.toArray().map((x) => +x.toFixed(3)),
+      focus,
+      wheelFrontZ: +bike
+        .node('wheel_front')
+        .getWorldPosition(new THREE.Vector3())
+        .z.toFixed(3),
+      wheelRearZ: +bike
+        .node('wheel_rear')
+        .getWorldPosition(new THREE.Vector3())
+        .z.toFixed(3),
+      accessories: (
+        (bike.root.userData.accessories ?? []) as { node: THREE.Object3D }[]
+      ).map((a) => ({ name: a.node.name, visible: a.node.visible })),
+    };
+  };
+  disposer.add(() => {
+    delete statsHost.__cthStats;
+  });
 
   /* ---------- go ---------- */
   applySettings();

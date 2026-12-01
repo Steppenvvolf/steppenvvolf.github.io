@@ -17,6 +17,8 @@ export interface FocusStep {
   label: string;
   primary?: boolean;
   disabled?: boolean;
+  /** Busy: looks disabled and says so (aria-disabled) but keeps keyboard focus, so a re-render never steals it. */
+  soft?: boolean;
   /** Toggle state, rendered as aria-pressed. */
   pressed?: boolean;
   onSelect(): void;
@@ -228,6 +230,7 @@ export function createUi(o: UiOptions): Ui {
           attrs: { 'data-step': s.id },
         });
         if (s.disabled) b.disabled = true;
+        if (s.soft) b.setAttribute('aria-disabled', 'true');
         if (s.pressed !== undefined)
           b.setAttribute('aria-pressed', String(s.pressed));
         return b;

@@ -182,8 +182,8 @@ export function createPanels({ ui, t }: PanelDeps) {
   }): ModalHandle {
     const { el, body, heading } = card(t('ui.notebook'), true);
     el.dataset.panel = 'notebook';
-    const row = (r: ChecklistRow, child = false): HTMLElement =>
-      h(
+    const row = (r: ChecklistRow, child = false): HTMLElement => {
+      const li = h(
         'li',
         {
           attrs: {
@@ -207,6 +207,17 @@ export function createPanels({ ui, t }: PanelDeps) {
               : ''),
         }),
       );
+      // A task in progress lists its steps with their checkmarks.
+      if (!child && r.status === 'active' && r.children?.length)
+        li.append(
+          h(
+            'ul',
+            { class: 'cth-sub' },
+            ...r.children.map((c) => row(c, true)),
+          ),
+        );
+      return li;
+    };
     const close = button(t('ui.close'), () => handle.close(), {
       attrs: { 'data-close': '' },
     });

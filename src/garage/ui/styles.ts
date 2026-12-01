@@ -3,6 +3,8 @@
  * (removed on dispose). Colours and fonts read the host tokens when they exist
  * and fall back to the same values, so the runtime also works standalone.
  */
+import { OIL_CSS } from '../features/oil-css.ts';
+
 export const GARAGE_CSS = /* css */ `
 .cth {
   --c-ink: var(--ink, #131211);
@@ -352,8 +354,152 @@ export const GARAGE_CSS = /* css */ `
 .cth fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 0.6em; min-width: 0; }
 .cth legend { padding: 0; margin-bottom: 0.3em; font-weight: 700; color: var(--c-gold); text-transform: uppercase; letter-spacing: 0.06em; }
 
+/* ---------- end card ---------- */
+.cth-end {
+  position: absolute; inset: 0;
+  width: auto; max-width: none; max-height: none;
+  margin: 0; padding: 0;
+  display: block;
+  overflow: hidden;
+  background: #0b0a09;
+  border: 0; border-radius: 0;
+}
+.cth-end-art {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: 62% 50%;
+  pointer-events: none;
+}
+.cth-end-shade {
+  position: absolute; inset: 0;
+  background: linear-gradient(to top, rgb(11 10 9 / 0.85) 0%, rgb(11 10 9 / 0.55) 30%, rgb(11 10 9 / 0) 58%);
+  pointer-events: none;
+}
+.cth-end-title {
+  position: absolute;
+  left: calc(4vw + var(--safe-l)); top: calc(5vh + var(--safe-t));
+  max-width: 58%;
+  margin: 0;
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 7.2vw, 6.4rem);
+  line-height: 0.98;
+  letter-spacing: 0.01em;
+  color: #17110d;
+  text-shadow: 3px 3px 0 var(--c-red), 5px 5px 0 rgb(23 17 13 / 0.35);
+  -webkit-text-stroke: 1px #17110d;
+  paint-order: stroke fill;
+  text-wrap: balance;
+}
+.cth-end-word { display: inline-block; white-space: nowrap; }
+.cth-end-letter { display: inline-block; will-change: transform; }
+.cth-end-info {
+  position: absolute;
+  left: calc(4vw + var(--safe-l)); bottom: calc(4vh + var(--safe-b));
+  width: min(560px, 54%);
+  display: grid; gap: 0.6em;
+}
+.cth-end-route {
+  font-family: var(--f-display);
+  font-size: 1.25em;
+  letter-spacing: 0.04em;
+  color: var(--c-gold);
+}
+.cth-end-tasks { display: flex; flex-wrap: wrap; gap: 0.3em 0.4em; }
+.cth-end-tasks li {
+  padding: 0.1em 0.55em;
+  font-size: 0.8em;
+  color: var(--c-cream);
+  background: rgb(19 18 17 / 0.72);
+  border: 1px solid rgb(240 231 213 / 0.4);
+  border-radius: 3px;
+}
+.cth-end-tasks li::before { content: '\\2713\\00a0'; color: var(--c-gold); }
+.cth-end-actions { justify-content: flex-start; }
+@media (max-width: 700px) {
+  .cth-end-title { max-width: 86%; }
+  .cth-end-info { width: calc(100% - 8vw); }
+}
+@media (max-height: 460px) {
+  .cth-end-title { font-size: clamp(1.6rem, 6vw, 3rem); top: calc(4vh + var(--safe-t)); }
+  .cth-end-info { gap: 0.35em; bottom: calc(3vh + var(--safe-b)); }
+  .cth-end-route { font-size: 1em; }
+  .cth-end-tasks li { font-size: 0.68em; padding: 0 0.4em; }
+}
+
 /* ---------- loading and failure ---------- */
+.cth-progress { width: 100%; height: 12px; accent-color: var(--c-red); }
+.cth-muted { color: var(--c-muted); font-size: 0.875em; text-align: center; }
 .cth-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: #0b0a09; }
+
+/* ---------- wash mode ---------- */
+.cth-wash { position: absolute; inset: 0; pointer-events: none; overflow: hidden; --wash-pb: 0px; --wash-pr: 0px; }
+.cth-wash-hand {
+  position: absolute;
+  right: calc(var(--wash-pr) - 36px);
+  bottom: calc(var(--wash-pb) - 44px);
+  width: clamp(210px, 32vw, 400px);
+  transform-origin: 85% 100%;
+  will-change: transform;
+}
+.cth-wash-hand img { display: block; width: 100%; height: auto; pointer-events: none; filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.55)); }
+.cth-wash-ring {
+  position: absolute; left: 0; top: 0;
+  width: 46px; height: 46px; margin: -23px 0 0 -23px;
+  border: 3px solid var(--c-cream);
+  border-radius: 50%;
+  color: var(--c-cream);
+  box-shadow: 0 0 0 2px rgb(11 10 9 / 0.6);
+  transition: border-color 120ms, background-color 120ms, color 120ms;
+  pointer-events: none;
+}
+.cth-wash-ring::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: currentColor; }
+.cth-wash-ring[data-state='spray'] { border-color: #cfe8f5; color: #cfe8f5; background: rgb(190 225 245 / 0.22); }
+.cth-wash-ring[data-state='blocked'] { border-color: #f2a33a; color: #f2a33a; background: rgb(242 163 58 / 0.25); }
+.cth-wash-spray {
+  position: absolute;
+  left: calc(14px + var(--safe-l));
+  bottom: calc(var(--wash-pb) + 14px + var(--safe-b));
+  width: 112px; height: 112px;
+  border-radius: 50%;
+  display: none;
+  place-items: center;
+  font-family: var(--f-display);
+  font-size: 1.25em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.cth--touch .cth-wash-spray { display: grid; }
+.cth-wash-spray.is-held { background: var(--c-red-deep); border-color: var(--c-gold); transform: scale(0.96); }
+.cth-wash-pop {
+  position: absolute; left: 0; right: 0; top: 24%;
+  text-align: center;
+  font-family: var(--f-display);
+  font-size: clamp(2.6rem, 9vw, 5.5rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-cream);
+  text-shadow: 3px 3px 0 var(--c-red), -2px -2px 0 var(--c-ink);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.cth-wash-check { color: var(--c-gold); margin-left: 0.2em; }
+.cth-wash-zones { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 4px 14px; }
+.cth-wash-zones li { display: flex; align-items: center; gap: 0.5em; }
+.cth-wash-clean { flex: 1 1 auto; text-align: left; padding: 0.3em 0.7em; }
+.cth-wash-pct { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--c-body); }
+.cth-wash-tick { width: 1.1em; color: transparent; font-weight: 700; }
+.cth-wash-zones li[data-state='active'] .cth-wash-pct { color: var(--c-cream); }
+.cth-wash-zones li[data-state='done'] .cth-wash-pct, .cth-wash-zones li[data-state='done'] .cth-wash-tick { color: var(--c-gold); }
+@media (max-height: 450px) and (orientation: landscape) {
+  .cth-wash-zones { grid-template-columns: 1fr; gap: 2px; }
+  .cth-wash-clean { padding: 0.15em 0.5em; font-size: 0.9em; }
+  .cth-wash-spray { width: 96px; height: 96px; }
+  .cth-wash-hand { width: clamp(150px, 24vw, 240px); }
+}
 
 /* ---------- reduced motion ---------- */
 .cth--rm *, .cth--rm *::before, .cth--rm *::after { transition: none !important; animation: none !important; }
@@ -386,4 +532,5 @@ export const GARAGE_CSS = /* css */ `
   .cth-title { display: none; }
   .cth-top { justify-content: flex-end; }
 }
+${OIL_CSS}
 `;

@@ -14,11 +14,29 @@ export interface AudioLevels {
 
 export type Sfx = 'tick' | 'confirm' | 'page';
 
+/** Workshop one shots: ratchet clicks, metal clunk, oil sounds, cap click. */
+export type FxName =
+  'ratchet' | 'clunk' | 'glug' | 'trickle' | 'cap' | 'slide' | 'pop';
+
+/** A held, filtered noise voice (spray hiss). Safe to keep calling after stop(). */
+export interface SprayVoice {
+  /** 0..1 loudness of the jet, smoothed. */
+  setLevel(level: number): void;
+  /** Surface under the jet: changes the colour of the hiss. */
+  setSurface(surface: 'air' | 'dirt' | 'metal'): void;
+  /** Release (short) and free the nodes. */
+  stop(): void;
+}
+
 export interface GarageAudio {
   /** Call from a real user gesture. Safe to call many times. */
   unlock(): void;
   setLevels(levels: AudioLevels): void;
   play(sfx: Sfx): void;
+  /** Procedural workshop sound. `pitch` multiplies every frequency, `gain` scales the level. */
+  playFx(fx: FxName, opts?: { pitch?: number; gain?: number }): void;
+  /** Start a spray hiss with an attack envelope. Returns null when audio is not running. */
+  startSpray(): SprayVoice | null;
   /** Placeholder music bed for the stereo: a quiet original two note drone. */
   setMusic(on: boolean): void;
   musicOn(): boolean;
@@ -91,6 +109,18 @@ export function createAudio(initial: AudioLevels): GarageAudio {
     bed = null;
   };
 
+  let noiseBuf: AudioBuffer | null = null;
+  const noise = (): AudioBuffer | null => {
+    if (!ctx) return null;
+    if (noiseBuf) return noiseBuf;
+    const len = Math.floor(ctx.sampleRate * 1.5);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    noiseBuf = buf;
+    return buf;
+  };
+
   const tone = (
     freq: number,
     dur: number,
@@ -116,6 +146,64 @@ export function createAudio(initial: AudioLevels): GarageAudio {
       g.disconnect();
     };
   };
+
+  /** Short voices for the workshop sounds. Timings are in seconds from now. */
+  const voice = (
+    kind: 'tone' | 'noise',
+    at: number,
+    dur: number,
+    gain: number,
+    freq: number,
+    opt: {
+      type?: OscillatorType;
+      slideTo?: number;
+      q?: number;
+      filter?: BiquadFilterType;
+    } = {},
+  ) => {
+    if (!ctx || !sfx || ctx.state !== 'running') return;
+    const c = ctx;
+    const t0 = c.currentTime + at;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    let src: OscillatorNode | AudioBufferSourceNode;
+    let tail: AudioNode = g;
+    const nodes: AudioNode[] = [g];
+    if (kind === 'tone') {
+      const o = c.createOscillator();
+      o.type = opt.type ?? 'sine';
+      o.frequency.setValueAtTime(freq, t0);
+      if (opt.slideTo)
+        o.frequency.exponentialRampToValueAtTime(opt.slideTo, t0 + dur);
+      o.connect(g);
+      src = o;
+    } else {
+      const buf = noise();
+      if (!buf) return;
+      const n = c.createBufferSource();
+      n.buffer = buf;
+      const f = c.createBiquadFilter();
+      f.type = opt.filter ?? 'bandpass';
+      f.frequency.value = freq;
+      f.Q.value = opt.q ?? 1;
+      n.connect(f).connect(g);
+      nodes.push(f);
+      src = n;
+    }
+    tail.connect(sfx);
+    if (kind === 'noise')
+      (src as AudioBufferSourceNode).start(t0, Math.random());
+    else (src as OscillatorNode).start(t0);
+    src.stop(t0 + dur + 0.03);
+    src.onended = () => {
+      src.disconnect();
+      for (const n of nodes) n.disconnect();
+    };
+    tail = g;
+  };
+  const RATCHET_BANDS = [2600, 3100, 2300, 3500];
 
   return {
     unlock() {
@@ -146,6 +234,64 @@ export function createAudio(initial: AudioLevels): GarageAudio {
       }
       if (!held && ctx.state === 'suspended') void ctx.resume().catch(() => {});
     },
+    startSpray() {
+      if (!ctx || !sfx || ctx.state !== 'running') return null;
+      const buf = noise();
+      if (!buf) return null;
+      const c = ctx;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const band = c.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 2600;
+      band.Q.value = 0.7;
+      const low = c.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 7000;
+      const g = c.createGain();
+      g.gain.value = 0;
+      src.connect(band).connect(low).connect(g).connect(sfx);
+      src.start();
+      g.gain.setTargetAtTime(0.25, c.currentTime, 0.04);
+      let level = 1;
+      let done = false;
+      const colour = {
+        air: [2300, 0.6, 1],
+        dirt: [1500, 0.9, 1.25],
+        metal: [3600, 1.3, 0.85],
+      } as const;
+      return {
+        setLevel(v) {
+          level = Math.max(0, Math.min(1, v));
+          if (!done) g.gain.setTargetAtTime(0.25 * level, c.currentTime, 0.05);
+        },
+        setSurface(surface) {
+          if (done) return;
+          const [f, q, k] = colour[surface];
+          band.frequency.setTargetAtTime(f, c.currentTime, 0.05);
+          band.Q.setTargetAtTime(q, c.currentTime, 0.05);
+          g.gain.setTargetAtTime(0.25 * level * k, c.currentTime, 0.05);
+        },
+        stop() {
+          if (done) return;
+          done = true;
+          try {
+            g.gain.cancelScheduledValues(c.currentTime);
+            g.gain.setTargetAtTime(0, c.currentTime, 0.025);
+            src.stop(c.currentTime + 0.14);
+          } catch {
+            /* context already closed */
+          }
+          src.onended = () => {
+            src.disconnect();
+            band.disconnect();
+            low.disconnect();
+            g.disconnect();
+          };
+        },
+      };
+    },
     setLevels(next) {
       levels = { ...next };
       apply();
@@ -156,6 +302,61 @@ export function createAudio(initial: AudioLevels): GarageAudio {
         tone(520, 0.09, 'triangle', 0.2);
         tone(1040, 0.14, 'sine', 0.12);
       } else tone(300, 0.12, 'triangle', 0.12, 180);
+    },
+    playFx(name, opts) {
+      const k = opts?.pitch ?? 1;
+      const v = opts?.gain ?? 1;
+      if (name === 'ratchet') {
+        // Four click flavours, each a little off pitch every time (+-3 percent).
+        const jitter = 1 + (Math.random() * 2 - 1) * 0.03;
+        const band = RATCHET_BANDS[
+          Math.floor(Math.random() * RATCHET_BANDS.length)
+        ] as number;
+        const f = band * jitter * k;
+        voice('noise', 0, 0.022, 0.5 * v, f, { q: 6 });
+        voice('tone', 0, 0.012, 0.07 * v, 1500 * jitter * k, {
+          type: 'square',
+        });
+        voice('tone', 0.012, 0.03, 0.09 * v, 420 * jitter * k, {
+          type: 'triangle',
+          slideTo: 300 * k,
+        });
+      } else if (name === 'clunk') {
+        voice('tone', 0, 0.22, 0.4 * v, 160 * k, {
+          type: 'triangle',
+          slideTo: 58 * k,
+        });
+        voice('noise', 0, 0.1, 0.35 * v, 750 * k, { q: 1.2 });
+        voice('tone', 0.01, 0.34, 0.07 * v, 1180 * k, {
+          type: 'sine',
+          slideTo: 1120 * k,
+        });
+      } else if (name === 'glug') {
+        voice('tone', 0, 0.16, 0.26 * v, 210 * k, { slideTo: 115 * k });
+        voice('tone', 0.02, 0.11, 0.09 * v, 420 * k, { slideTo: 240 * k });
+      } else if (name === 'trickle') {
+        const f = (2400 + Math.random() * 1600) * k;
+        voice('noise', 0, 0.035, 0.1 * v, f, { q: 2, filter: 'highpass' });
+        voice('tone', 0, 0.03, 0.035 * v, f * 0.7, { slideTo: f * 1.1 });
+      } else if (name === 'cap') {
+        voice('tone', 0, 0.02, 0.12 * v, 1900 * k, { type: 'square' });
+        voice('tone', 0.045, 0.03, 0.1 * v, 1250 * k, { type: 'square' });
+        voice('noise', 0.045, 0.04, 0.18 * v, 1800 * k, { q: 3 });
+        voice('tone', 0.05, 0.12, 0.12 * v, 240 * k, {
+          type: 'triangle',
+          slideTo: 150 * k,
+        });
+      } else if (name === 'slide') {
+        voice('noise', 0, 0.14, 0.2 * v, 520 * k, {
+          q: 0.6,
+          filter: 'lowpass',
+        });
+      } else {
+        voice('tone', 0, 0.07, 0.12 * v, 660 * k, {
+          type: 'triangle',
+          slideTo: 990 * k,
+        });
+      }
     },
     setMusic(on) {
       wantMusic = on;

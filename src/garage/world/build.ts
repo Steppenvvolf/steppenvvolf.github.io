@@ -34,6 +34,8 @@ export class StaticBatch {
     const g = geo.index ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
     g.applyMatrix4(this.m);
+    const tile = mat.userData.tileM as number | undefined;
+    if (tile) projectUvs(g, tile);
     let list = this.groups.get(mat);
     if (!list) this.groups.set(mat, (list = []));
     list.push(g);
@@ -191,4 +193,32 @@ export function atlasColumn(
   }
   uv.needsUpdate = true;
   return geo;
+}
+
+/** Box projection in world metres, so a texture keeps its real scale on every merged block. */
+export function projectUvs(geo: THREE.BufferGeometry, tileM: number): void {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  if (!nor) return;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const ax = Math.abs(nor.getX(i));
+    const ay = Math.abs(nor.getY(i));
+    const az = Math.abs(nor.getZ(i));
+    let u: number;
+    let v: number;
+    if (ax >= ay && ax >= az) {
+      u = pos.getZ(i);
+      v = pos.getY(i);
+    } else if (ay >= az) {
+      u = pos.getX(i);
+      v = pos.getZ(i);
+    } else {
+      u = pos.getX(i);
+      v = pos.getY(i);
+    }
+    uv[i * 2] = u / tileM;
+    uv[i * 2 + 1] = v / tileM;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }

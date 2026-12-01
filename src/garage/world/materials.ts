@@ -1,7 +1,9 @@
 /*
- * Toon look shared by the whole greybox: MeshToonMaterial with a 3 step
- * gradient and inverted hull outlines with a constant pixel thickness. Same
- * recipe as the site hero bike.
+ * Material kit shared by the room, the bike and feature props. Art bible look:
+ * PBR surfaces (MeshStandardMaterial, textured where the room has real
+ * textures) plus a selective ink layer: inverted hull outlines with a constant
+ * pixel thickness, used on the bike and hero props only. The method is still
+ * called toon() so feature code written against the greybox keeps working.
  */
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -30,14 +32,39 @@ export interface ToonOptions {
   emissive?: number;
   emissiveIntensity?: number;
   side?: THREE.Side;
+  roughness?: number;
+  metalness?: number;
 }
 
+/** Room texture sets (see textures.ts). Maps are shared, never disposed per material. */
+export interface TextureSet {
+  diff: THREE.Texture;
+  nor: THREE.Texture;
+  arm: THREE.Texture;
+  /** Real world size of one tile, metres. Used to project UVs on merged boxes. */
+  tileM: number;
+}
+export type TextureId = 'brick' | 'concrete' | 'wood' | 'metal';
+
 export interface MaterialKit {
-  toon(color: number, opts?: ToonOptions): THREE.MeshToonMaterial;
+  /** PBR material with the given base colour (kept under its old name). */
+  toon(
+    color: number,
+    opts?: ToonOptions,
+  ): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+  /** Textured PBR material. Falls back to a plain colour when the texture set did not load. */
+  textured(
+    id: TextureId,
+    tint: number,
+    opts?: { roughness?: number; side?: THREE.Side; fallback?: number },
+  ): THREE.MeshLambertMaterial;
+  setTextures(sets: Partial<Record<TextureId, TextureSet>>): void;
   /** Unlit colour, for glow strips and screens. */
   flat(color: number): THREE.MeshBasicMaterial;
   /** Add a dark ink outline hull as a child of the mesh. */
-  addInk(mesh: THREE.Mesh): void;
+  /** Ink outline. `bike` outlines (the silhouette) stay on every tier, `prop` ones are dropped on the low tier (draw calls). */
+  addInk(mesh: THREE.Mesh, group?: 'bike' | 'prop'): void;
+  setInkReduced(on: boolean): void;
   /** Add a hidden highlight hull (cream/mustard). Returns it so callers can toggle it. */
   addHighlight(mesh: THREE.Mesh): THREE.Mesh;
   setResolution(w: number, h: number): void;
@@ -46,20 +73,12 @@ export interface MaterialKit {
 }
 
 export function createMaterialKit(disposer: Disposer): MaterialKit {
-  const gradient = disposer.track(
-    new THREE.DataTexture(
-      new Uint8Array([70, 150, 255]),
-      3,
-      1,
-      THREE.RedFormat,
-    ),
-  );
-  gradient.minFilter = THREE.NearestFilter;
-  gradient.magFilter = THREE.NearestFilter;
-  gradient.generateMipmaps = false;
-  gradient.needsUpdate = true;
-
-  const toonCache = new Map<string, THREE.MeshToonMaterial>();
+  const toonCache = new Map<
+    string,
+    THREE.MeshStandardMaterial | THREE.MeshLambertMaterial
+  >();
+  const texCache = new Map<string, THREE.MeshLambertMaterial>();
+  let texSets: Partial<Record<TextureId, TextureSet>> = {};
   const flatCache = new Map<number, THREE.MeshBasicMaterial>();
   const res = new THREE.Vector2(1, 1);
 
@@ -78,7 +97,7 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
         toneMapped: false,
       }),
     );
-  const inkMat = makeOutline(PAL.ink, 2.2);
+  const inkMat = makeOutline(PAL.ink, 2);
   const hiMat = makeOutline(PAL.highlight, 4);
   const hiBase = new THREE.Color(PAL.highlight);
   const hiAlt = new THREE.Color(PAL.cream);
@@ -89,7 +108,15 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
     let h = hullCache.get(geo);
     if (!h) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', geo.getAttribute('position'));
+      // Plain float positions: a decoded GLB may carry quantised, normalised ints.
+      const pos = geo.getAttribute('position');
+      const f = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        f[i * 3] = pos.getX(i);
+        f[i * 3 + 1] = pos.getY(i);
+        f[i * 3 + 2] = pos.getZ(i);
+      }
+      g.setAttribute('position', new THREE.BufferAttribute(f, 3));
       if (geo.index) g.setIndex(geo.index);
       h = disposer.track(mergeVertices(g, 1e-4));
       h.computeVertexNormals();
@@ -98,6 +125,8 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
     return h;
   };
   const inkHulls: THREE.Mesh[] = [];
+  const propHulls = new Set<THREE.Mesh>();
+  let reduced = false;
   let inkOn = true;
 
   const hull = (mesh: THREE.Mesh, mat: THREE.Material) => {
@@ -113,19 +142,58 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
 
   return {
     toon(color, opts = {}) {
-      const key = `${color}:${opts.emissive ?? 0}:${opts.emissiveIntensity ?? 0}:${opts.side ?? 0}`;
+      const key = `${color}:${opts.emissive ?? 0}:${opts.emissiveIntensity ?? 0}:${opts.side ?? 0}:${opts.roughness ?? -1}:${opts.metalness ?? -1}`;
       let m = toonCache.get(key);
       if (!m) {
+        const isChrome = color === PAL.chromeCool || color === PAL.chrome;
+        const isSteel = color === PAL.gunmetal;
+        const shiny =
+          isChrome ||
+          isSteel ||
+          opts.roughness !== undefined ||
+          opts.metalness !== undefined;
+        // Matte surfaces use the cheaper Lambert shader: the room is rough and diffuse, and the
+        // fragment cost of full PBR on every wall pixel is what a software renderer chokes on.
         m = disposer.track(
-          new THREE.MeshToonMaterial({
-            color,
-            gradientMap: gradient,
-            emissive: opts.emissive ?? 0x000000,
-            emissiveIntensity: opts.emissiveIntensity ?? 0,
-            side: opts.side ?? THREE.FrontSide,
-          }),
+          shiny
+            ? new THREE.MeshStandardMaterial({
+                color,
+                roughness: opts.roughness ?? (isChrome ? 0.2 : 0.5),
+                metalness: opts.metalness ?? (isChrome ? 1 : isSteel ? 0.6 : 0),
+                emissive: opts.emissive ?? 0x000000,
+                emissiveIntensity: opts.emissiveIntensity ?? 0,
+                side: opts.side ?? THREE.FrontSide,
+              })
+            : new THREE.MeshLambertMaterial({
+                color,
+                emissive: opts.emissive ?? 0x000000,
+                emissiveIntensity: opts.emissiveIntensity ?? 0,
+                side: opts.side ?? THREE.FrontSide,
+              }),
         );
         toonCache.set(key, m);
+      }
+      return m;
+    },
+    setTextures(sets) {
+      texSets = sets;
+    },
+    textured(id, tint, opts = {}) {
+      const key = `${id}:${tint}:${opts.roughness ?? -1}:${opts.side ?? 0}`;
+      let m = texCache.get(key);
+      if (!m) {
+        const set = texSets[id];
+        m = disposer.track(
+          new THREE.MeshLambertMaterial({
+            color: set ? tint : (opts.fallback ?? tint),
+            side: opts.side ?? THREE.FrontSide,
+            map: set?.diff ?? null,
+            normalMap: set?.nor ?? null,
+            aoMap: set?.arm ?? null,
+          }),
+        );
+        if (set) m.userData.tileM = set.tileM;
+        texCache.set(key, m);
       }
       return m;
     },
@@ -137,10 +205,15 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
       }
       return m;
     },
-    addInk(mesh) {
+    addInk(mesh, group = 'prop') {
       const o = hull(mesh, inkMat);
-      o.visible = inkOn;
+      if (group === 'prop') propHulls.add(o);
+      o.visible = inkOn && !(reduced && group === 'prop');
       inkHulls.push(o);
+    },
+    setInkReduced(on) {
+      reduced = on;
+      for (const o of inkHulls) o.visible = inkOn && !(on && propHulls.has(o));
     },
     addHighlight(mesh) {
       const o = hull(mesh, hiMat);
@@ -150,10 +223,14 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
     },
     setResolution(w, h) {
       res.set(Math.max(1, w), Math.max(1, h));
+      // Ink weight follows the render height so it reads the same on a phone and a desktop.
+      inkMat.uniforms.uThick.value =
+        1.2 + 0.9 * Math.min(2, Math.max(0.5, h / 1000));
     },
     setInkVisible(on) {
       inkOn = on;
-      for (const o of inkHulls) o.visible = on;
+      for (const o of inkHulls)
+        o.visible = on && !(reduced && propHulls.has(o));
     },
     setHighlightPulse(v) {
       (hiMat.uniforms.uColor.value as THREE.Color).copy(hiBase).lerp(hiAlt, v);

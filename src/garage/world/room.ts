@@ -5,9 +5,10 @@
  * pieces stay separate so features can find them by name.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Disposer } from '../core/disposal.ts';
 import type { MaterialKit } from './materials.ts';
-import { StaticBatch, createPartFactory } from './build.ts';
+import { StaticBatch, createPartFactory, projectUvs } from './build.ts';
 import type { V3 } from './build.ts';
 import { PAL } from './palette.ts';
 import { POIS, ROOM, SHUTTER } from './layout.ts';
@@ -27,7 +28,9 @@ export interface RoomHandle {
   find(name: string): THREE.Object3D | null;
   setStereoPlaying(on: boolean): void;
   lights: {
-    key: THREE.DirectionalLight;
+    /** The one shadow caster (high tier): the pendant over the bike. */
+    key: THREE.SpotLight;
+    /** High tier: real shadow from the key. Low tier: a soft contact blob under the bike. */
     setShadows(on: boolean): void;
   };
 }
@@ -41,20 +44,27 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
   const batch = new StaticBatch();
   const { part, empty, camAnchor } = createPartFactory(kit, disposer);
 
-  const concrete = kit.toon(PAL.concrete);
-  const concreteDark = kit.toon(PAL.concreteDark);
-  const brick = kit.toon(PAL.rustBrick);
-  const brickDark = kit.toon(PAL.brickDark);
+  // Real CC0 textures, tinted toward the art bible swatches. Plain colours when a set did not load.
+  const concrete = kit.textured('concrete', 0xb4aea8, {
+    fallback: PAL.concrete,
+  });
+  const concreteDark = kit.textured('concrete', 0x76716c, {
+    fallback: PAL.concreteDark,
+  });
+  const brick = kit.textured('brick', 0xb08c7c, { fallback: PAL.rustBrick });
+  const brickDark = kit.textured('brick', 0x6d4d42, {
+    fallback: PAL.brickDark,
+  });
   const coal = kit.toon(PAL.coal);
-  const steel = kit.toon(PAL.gunmetal);
-  const wood = kit.toon(PAL.agedWood);
+  const steel = kit.textured('metal', 0x7f858a, { fallback: PAL.gunmetal });
+  const wood = kit.textured('wood', 0xa09284, { fallback: PAL.agedWood });
   const cream = kit.toon(PAL.cream);
   const red = kit.toon(PAL.oxideRed);
   const amber = kit.toon(PAL.amber);
   const leather = kit.toon(PAL.leather);
   const olive = kit.toon(PAL.olive);
   const chrome = kit.toon(PAL.chromeCool);
-  const tile = kit.toon(PAL.tile);
+  const tile = kit.toon(0x66727a);
   const glow = kit.flat(0xf3c56b);
   const coolGlow = kit.flat(0x9fb6c9);
   const screen = kit.toon(PAL.screen, {
@@ -112,15 +122,16 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
   shutter.name = 'shutter';
   shutter.position.set(0, 0, -D / 2);
   root.add(shutter);
-  part(
-    shutter,
-    new THREE.BoxGeometry(SHUTTER.width, SHUTTER.height - 0.04, 0.06),
-    steel,
-    {
-      name: 'shutter_panel',
-      pos: [0, SHUTTER.height / 2 + 0.02, -0.02],
-    },
+  const panelGeo = new THREE.BoxGeometry(
+    SHUTTER.width,
+    SHUTTER.height - 0.04,
+    0.06,
   );
+  if (steel.userData.tileM) projectUvs(panelGeo, steel.userData.tileM);
+  part(shutter, panelGeo, steel, {
+    name: 'shutter_panel',
+    pos: [0, SHUTTER.height / 2 + 0.02, -0.02],
+  });
   for (let i = 0; i < 11; i++) {
     batch.box(
       coal,
@@ -175,6 +186,7 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
     [0, 2.85, 0],
     [3.8, 2.75, 1.65],
   ];
+  const spots: THREE.SpotLight[] = [];
   for (const [x, y, z] of pendants) {
     batch.cyl(
       coal,
@@ -190,13 +202,13 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
       kit.toon(PAL.gunmetal, { side: THREE.DoubleSide }),
       [x, y + 0.08, z],
     );
-    part(root, new THREE.SphereGeometry(0.07, 12, 8), glow, {
-      pos: [x, y, z],
-      shadow: false,
-    });
-    const light = new THREE.PointLight(0xffc98a, 9, 8.5, 2);
-    light.position.set(x, y - 0.12, z);
-    root.add(light);
+    batch.add(new THREE.SphereGeometry(0.07, 12, 8), glow, [x, y, z]);
+    // Soft warm pool: a wide spot with a long penumbra, aimed at the work surface below.
+    const spot = new THREE.SpotLight(0xffc68e, 80, 0, 0.72, 0.95, 2);
+    spot.position.set(x, y - 0.12, z);
+    spot.target.position.set(x, 0.4, z);
+    root.add(spot, spot.target);
+    spots.push(spot);
   }
 
   /* ---------- mechanical bench (west wall) ---------- */
@@ -332,6 +344,33 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
 
   /* ---------- points of interest: separate, named, highlightable ---------- */
   const pois = new Map<string, PoiNode>();
+  /** Draw call budget: unnamed, outline free meshes of one material become one mesh. */
+  const mergeDetail = (g: THREE.Group) => {
+    const by = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const c of g.children) {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh || m.name || m.children.length > 0) continue;
+      const list = by.get(m.material as THREE.Material);
+      if (list) list.push(m);
+      else by.set(m.material as THREE.Material, [m]);
+    }
+    for (const [mat, list] of by) {
+      if (list.length < 2) continue;
+      const geos = list.map((m) => {
+        m.updateMatrix();
+        return m.geometry.clone().applyMatrix4(m.matrix);
+      });
+      const merged = mergeGeometries(geos, false);
+      for (const x of geos) x.dispose();
+      if (!merged) continue;
+      disposer.track(merged);
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      for (const m of list) m.removeFromParent();
+    }
+  };
   const poi = (id: string, build: (g: THREE.Group) => void) => {
     const def = POIS.find((p) => p.id === id);
     if (!def) throw new Error(`No layout entry for point of interest ${id}`);
@@ -340,6 +379,7 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
     g.position.set(def.at[0], def.at[1], def.at[2]);
     root.add(g);
     build(g);
+    mergeDetail(g);
     const meshes: THREE.Mesh[] = [];
     g.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -383,7 +423,6 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
   poi('design_desk', (g) => {
     part(g, new THREE.BoxGeometry(0.02, 0.3, 0.3), amber, {
       rot: [0.06, 0, 0],
-      ink: true,
     });
     part(g, new THREE.BoxGeometry(0.022, 0.03, 0.03), red, {
       pos: [0.004, 0.12, 0],
@@ -422,7 +461,7 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
   const idleMat = kit.toon(PAL.coal);
 
   poi('family_drawing', (g) => {
-    part(g, new THREE.BoxGeometry(0.52, 0.42, 0.02), cream, { ink: true });
+    part(g, new THREE.BoxGeometry(0.52, 0.42, 0.02), cream);
     // Crayon proxy shapes: two tall figures, one small, a heart. No real likeness.
     part(g, new THREE.BoxGeometry(0.05, 0.2, 0.012), red, {
       pos: [0.14, -0.04, -0.012],
@@ -455,7 +494,6 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
     ] as const) {
       part(g, new THREE.CylinderGeometry(0.045, 0.045, h, 12), amber, {
         pos: [0.05, h / 2 - 0.08, z],
-        ink: true,
       });
       part(g, new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8), coal, {
         pos: [0.05, h - 0.05, z],
@@ -463,7 +501,6 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
     }
     part(g, new THREE.CylinderGeometry(0.05, 0.045, 0.1, 12), cream, {
       pos: [-0.05, -0.03, 0.2],
-      ink: true,
     });
     part(g, new THREE.BoxGeometry(0.02, 0.12, 0.12), red, {
       pos: [0.1, -0.02, 0.33],
@@ -503,26 +540,64 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
   });
 
   /* ---------- lights ---------- */
-  root.add(new THREE.HemisphereLight(0xa9bccd, 0x4a3a30, 1.8));
-  const key = new THREE.DirectionalLight(0xffe7c4, 1.4);
-  key.position.set(1.6, 6, 2.4);
-  key.target.position.set(0, 0, 0);
+  // Cool fill from the high window (a sky tinted hemisphere keeps the shader cost down: no extra
+  // per pixel light) and the warm glow under the shutter is the emissive strip plus its spill plane.
+  root.add(new THREE.HemisphereLight(0xa4b6c8, 0x4a3a30, 5));
+
+  // The bike pendant is the one shadow caster on the high tier.
+  const key = spots[1];
+  // Over the bike the glossy paint would turn bronze under the full pool: a little less.
+  key.intensity = 62;
   key.shadow.mapSize.set(1024, 1024);
-  key.shadow.camera.left = -4.5;
-  key.shadow.camera.right = 4.5;
-  key.shadow.camera.top = 4.5;
-  key.shadow.camera.bottom = -4.5;
   key.shadow.camera.near = 0.5;
-  key.shadow.camera.far = 14;
-  key.shadow.bias = -0.0015;
+  key.shadow.camera.far = 6;
+  key.shadow.bias = -0.0008;
   key.shadow.normalBias = 0.03;
-  root.add(key, key.target);
+  key.shadow.radius = 4;
   disposer.add(() => key.shadow.map?.dispose());
 
+  // Low tier: a soft blob instead of a shadow map.
+  const blobCanvas = document.createElement('canvas');
+  blobCanvas.width = blobCanvas.height = 128;
+  const bctx = blobCanvas.getContext('2d');
+  if (bctx) {
+    const g = bctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, 'rgba(0,0,0,0.62)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.3)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    bctx.fillStyle = g;
+    bctx.fillRect(0, 0, 128, 128);
+  }
+  const blobTex = disposer.track(new THREE.CanvasTexture(blobCanvas));
+  blobTex.colorSpace = THREE.SRGBColorSpace;
+  const blob = part(
+    root,
+    new THREE.PlaneGeometry(1.2, 2.7),
+    disposer.track(
+      new THREE.MeshBasicMaterial({
+        map: blobTex,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    ),
+    {
+      name: 'contact_shadow',
+      pos: [0, 0.014, 0.02],
+      rot: [-HALF_PI, 0, 0],
+      shadow: false,
+    },
+  );
+  blob.raycast = () => {};
+  blob.receiveShadow = false;
+  blob.visible = false;
+
   const statics = batch.build(root, disposer, 'static');
-  // The ceiling and walls must not shadow the whole room from the key light.
-  for (const m of statics)
-    m.castShadow = m.material !== coal && m.material !== brick;
+  // The room itself casts no shadow map: the key is only for the bike (draw call budget).
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) m.castShadow = false;
+  });
 
   return {
     root,
@@ -536,6 +611,7 @@ export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
       key,
       setShadows(on) {
         key.castShadow = on;
+        blob.visible = !on;
       },
     },
   };

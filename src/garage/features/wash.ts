@@ -1,0 +1,1164 @@
+/*
+ * Wash: take the spray gun from the wall hook, aim around the bike and hold to
+ * spray the dirt off six zones. The dirt is an overlay mesh per zone whose
+ * mask is painted live; the saved truth is a 32x32 bitset per zone that is
+ * sent in small batches. Reloading rebuilds the mask from that bitset.
+ */
+import * as THREE from 'three';
+import type { Feature } from './api.ts';
+import type { GestureSink } from '../input/router.ts';
+import type { SprayVoice } from '../audio/audio.ts';
+import type { RunState } from '../state/types.ts';
+import type { WashZoneId } from '../world/anchors.ts';
+import { PAL } from '../world/palette.ts';
+import {
+  bitCount,
+  decodeBits,
+  emptyBytes,
+  encodeBase64,
+  fullBytes,
+  popcount,
+} from '../state/bitset.ts';
+import { lockReason } from '../state/selectors.ts';
+import {
+  brushCells,
+  brushRadiusUv,
+  classifySurface,
+  createBatcher,
+  createSampler,
+  createThrottle,
+  foldUnreachable,
+  orMask,
+  uncoveredCells,
+  rasterizeCells,
+  reachableCells,
+  setCells,
+  worldPerUv,
+} from './wash-math.ts';
+import type { Surface, SurfaceTags } from './wash-math.ts';
+import {
+  createDirtZone,
+  createJet,
+  createParticlePool,
+  createPuddle,
+} from './wash-vfx.ts';
+import type { DirtZone } from './wash-vfx.ts';
+import { createWashLayer, createZoneList } from './wash-ui.ts';
+import type { WashLayer, ZoneList } from './wash-ui.ts';
+
+const OBJECTIVE = 'wash';
+const SESSION_ID = 'wash';
+const SIDES = ['front', 'right', 'rear', 'left'] as const;
+type Side = (typeof SIDES)[number];
+/** Radius of the spray patch on the surface, metres. */
+const BRUSH_M = 0.085;
+const MAX_RANGE = 6;
+const BATCH_SEC = 0.25;
+const NUDGE_PER_SEC = 0.5;
+
+interface Killable {
+  kill(): unknown;
+}
+
+interface ZoneRt {
+  id: string;
+  mesh: THREE.Mesh;
+  dirt: DirtZone;
+  /** Logic grid: every cell the player has cleaned, local and monotonic. */
+  grid: Uint8Array;
+  reach: Uint8Array;
+  /** 1 = no triangle touches the cell: clean from the start, sent with the first batch. */
+  base: Uint8Array;
+  coveredCount: number;
+  baseCount: number;
+  reachCount: number;
+  shownClean: boolean;
+  reveal: { v: number };
+  tween: Killable | null;
+}
+
+interface Probe {
+  surface: Surface;
+  hit: boolean;
+  object: THREE.Object3D | null;
+  uvU: number;
+  uvV: number;
+  hasUv: boolean;
+}
+
+export const washFeature: Feature = (ctx) => {
+  const { t, room, bike, picker, panel, scene, camera, config } = ctx;
+  const hook = room.find('wash_hose_hook');
+  if (!hook) return;
+  const rootEl = panel.custom.closest<HTMLElement>('.cth');
+  if (!rootEl) return;
+  const root: HTMLElement = rootEl;
+  const cfgW = config.wash;
+  const res = cfgW.gridResolution;
+  const totalCells = bitCount(res);
+  const zones = [...cfgW.zones];
+  const rts = new Map<string, ZoneRt>();
+  const disposer = ctx.disposer;
+
+  /* ---------- dirt overlays, one per zone ---------- */
+  zones.forEach((z, i) => {
+    const mesh = bike.washZone(z as WashZoneId);
+    if (!mesh) return;
+    rts.set(z, {
+      id: z,
+      mesh,
+      dirt: createDirtZone(z, mesh, 11 + i * 17, disposer),
+      grid: emptyBytes(res),
+      reach: new Uint8Array(totalCells).fill(1),
+      base: new Uint8Array(totalCells),
+      coveredCount: totalCells,
+      baseCount: 0,
+      reachCount: totalCells,
+      shownClean: false,
+      reveal: { v: 0 },
+      tween: null,
+    });
+  });
+  if (rts.size === 0) return;
+
+  /* ---------- spray VFX objects (allocated once) ---------- */
+  const jet = createJet(scene, disposer);
+  const puddle = createPuddle(scene, disposer);
+  const mist = createParticlePool(scene, disposer, 220, {
+    additive: false,
+    color: 0xe4f1f9,
+    star: false,
+  });
+  const sparkles = createParticlePool(scene, disposer, 28, {
+    additive: true,
+    color: 0xfff1b8,
+    star: true,
+  });
+  const canvasEl = root.querySelector<HTMLCanvasElement>('canvas.cth-canvas');
+
+  /* ---------- the gun on the hook ---------- */
+  const gun = new THREE.Group();
+  gun.name = 'wash_gun';
+  const hookMeshes: THREE.Mesh[] = [];
+  hook.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !m.userData.isOutline) hookMeshes.push(m);
+  });
+  const amber = ctx.kit.toon(PAL.amber);
+  const coal = ctx.kit.toon(PAL.coal);
+  const gunPart = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    pos: [number, number, number],
+    rotZ = 0,
+  ) => {
+    disposer.track(geo);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(...pos);
+    m.rotation.z = rotZ;
+    m.castShadow = true;
+    ctx.kit.addInk(m);
+    gun.add(m);
+    return m;
+  };
+  const gunMeshes = [
+    gunPart(new THREE.BoxGeometry(0.17, 0.07, 0.05), amber, [-0.04, -0.07, 0]),
+    gunPart(
+      new THREE.CylinderGeometry(0.011, 0.011, 0.25, 8),
+      coal,
+      [-0.2, -0.055, 0],
+      Math.PI / 2,
+    ),
+    gunPart(new THREE.BoxGeometry(0.04, 0.13, 0.045), coal, [0.0, -0.15, 0], 0.2),
+  ];
+  gun.position.set(-0.03, 0, 0);
+  hook.add(gun);
+  const pickMeshes = [...hookMeshes, ...gunMeshes];
+  const hulls = pickMeshes.map((m) => ctx.kit.addHighlight(m));
+  const hookCenter = hook.getWorldPosition(new THREE.Vector3());
+  hookCenter.y -= 0.1;
+
+  /* ---------- state ---------- */
+  let active = false;
+  let cosmetic = false;
+  let ending = false;
+  let side = 1;
+  let simTime = 0;
+  let lastWall = 0;
+  let sessionAbort: AbortController | null = null;
+  let layer: WashLayer | null = null;
+  let zoneList: ZoneList | null = null;
+  let voice: SprayVoice | null = null;
+  let voiceSurface: 'air' | 'dirt' | 'metal' | '' = '';
+  let voiceRetry = 0;
+  let ptrSpray = false;
+  let keySpray = false;
+  let btnSpray = false;
+  let btnPointer = -1;
+  let touchAim = false;
+  let lastPointerType = 'mouse';
+  const arrows = new Set<string>();
+  let wasSpraying = false;
+  let sweepFrom: { x: number; y: number } | null = null;
+  let jetK = 0;
+  let dripLeft = 0;
+  let dripAcc = 0;
+  let emitAcc = 0;
+  let puddleAmt = 0;
+  let wetK = 1;
+  let lastRun: string | null = null;
+  let wasComplete = false;
+  let progressClock = 0;
+  let pendingAnnounce: string | null = null;
+  const tweens: Killable[] = [];
+
+  const aim = { x: 0, y: 0 };
+  const batcher = createBatcher(BATCH_SEC);
+  const sampler = createSampler(cfgW.sampleHz);
+  const clothThrottle = createThrottle(3.5);
+  const announceThrottle = createThrottle(1.2);
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const hitPoint = new THREE.Vector3();
+  const hitNormal = new THREE.Vector3();
+  const jetEnd = new THREE.Vector3();
+  const jetTip = new THREE.Vector3();
+  const tmpA = new THREE.Vector3();
+  const tmpB = new THREE.Vector3();
+  const tmpC = new THREE.Vector3();
+  const box = new THREE.Box3();
+  let targets: THREE.Object3D[] = [];
+  const chain: SurfaceTags[] = [];
+  const probe: Probe = {
+    surface: { kind: 'none' },
+    hit: false,
+    object: null,
+    uvU: 0,
+    uvV: 0,
+    hasUv: false,
+  };
+  let lastHit: THREE.Intersection | null = null;
+
+  const reduced = () => ctx.reducedMotion();
+  const particlesOn = () => !reduced();
+  const rand = (a: number, b: number) => a + Math.random() * (b - a);
+  const sideName = (s: number) => t(`wash.sides.${SIDES[s] as Side}`);
+  const zoneName = (z: string) => t(`wash.zones.${z}`);
+  const complete = (s: RunState) => s.completed.includes(OBJECTIVE);
+
+  const say = (text: string) => {
+    if (announceThrottle.ready(simTime)) ctx.ui.announce(text);
+    else pendingAnnounce = text;
+  };
+
+  /* ---------- reading and writing state ---------- */
+  const stateBytes = (s: RunState, zone: string): Uint8Array =>
+    decodeBits(s.wash[zone] as string, res) ?? emptyBytes(res);
+
+  const isFull = (bytes: Uint8Array) => popcount(bytes) >= totalCells;
+
+  const zonePercent = (rt: ZoneRt) => {
+    if (rt.shownClean) return { pct: 100, done: true };
+    // Only cells a triangle can show count: the free ones start clean and do not inflate the bar.
+    let clean = 0;
+    for (let c = 0; c < totalCells; c++)
+      if (!rt.base[c] && ((rt.grid[c >> 3] as number) >> (c & 7)) & 1) clean++;
+    const goal = Math.min(
+      1,
+      Math.max(0.05, (cfgW.threshold * totalCells - rt.baseCount) / Math.max(1, rt.coveredCount)),
+    );
+    const frac = clean / Math.max(1, rt.coveredCount);
+    return { pct: Math.min(99, Math.floor((frac / goal) * 100)), done: false };
+  };
+
+  const overallAmount = () => {
+    let sum = 0;
+    for (const rt of rts.values()) sum += zonePercent(rt).pct / 100;
+    return sum / rts.size;
+  };
+
+  function flushZones(list: readonly string[]) {
+    for (const z of list) {
+      const rt = rts.get(z);
+      if (!rt || rt.shownClean) continue;
+      ctx.dispatch({ type: 'WASH_SAMPLE', zone: z, bits: encodeBase64(orMask(rt.grid, rt.base)),
+      });
+    }
+  }
+  const flushAll = () => flushZones(batcher.flush());
+
+  function applyWet(s: RunState) {
+    wetK = s.dry.complete
+      ? 0
+      : s.dry.activated
+        ? 1 - s.dry.elapsed / Math.max(1, config.dry.activeSeconds)
+        : 1;
+    for (const rt of rts.values()) rt.dirt.setWet(wetK);
+  }
+
+  /* ---------- reveal of a whole zone (tap path, normalizing, load) ---------- */
+  function finishReveal(rt: ZoneRt) {
+    rt.tween = null;
+    rt.reveal.v = 0;
+    rt.dirt.setReveal(0);
+    rt.grid = fullBytes(res);
+    rt.dirt.rebuild(rt.grid, res);
+    rt.dirt.commit();
+  }
+
+  function revealZone(rt: ZoneRt, animate: boolean) {
+    rt.shownClean = true;
+    rt.tween?.kill();
+    if (!animate || reduced()) {
+      finishReveal(rt);
+      return;
+    }
+    rt.grid = fullBytes(res);
+    rt.reveal.v = 0;
+    rt.tween = ctx.gsap.to(rt.reveal, {
+      v: 1,
+      duration: 0.8,
+      ease: 'power2.inOut',
+      onUpdate: () => rt.dirt.setReveal(rt.reveal.v),
+      onComplete: () => finishReveal(rt),
+    });
+    tweens.push(rt.tween);
+    // A short burst of mist and hiss over the zone so the wipe reads as water.
+    if (active && particlesOn()) {
+      box.setFromObject(rt.mesh);
+      box.getCenter(tmpA);
+      box.getSize(tmpB);
+      const n = ctx.tier() === 'low' ? 10 : 26;
+      for (let i = 0; i < n; i++) {
+        tmpC.set(
+          tmpA.x + rand(-0.5, 0.5) * tmpB.x,
+          tmpA.y + rand(-0.3, 0.5) * tmpB.y,
+          tmpA.z + rand(-0.5, 0.5) * tmpB.z,
+        );
+        mist.emit('mist', tmpC, rand(-0.3, 0.3), rand(0.2, 0.8), rand(-0.3, 0.3), rand(0.5, 0.9), rand(0.1, 0.17));
+      }
+    }
+    if (active) {
+      const v = ctx.audio.startSpray();
+      if (v) {
+        v.setSurface('dirt');
+        tweens.push(ctx.gsap.delayedCall(0.6, () => v.stop()));
+      }
+    }
+  }
+
+  /* ---------- syncing from the store ---------- */
+  function zoneDone(rt: ZoneRt) {
+    const name = zoneName(rt.id);
+    say(t('wash.zoneClean', { name }));
+    if (active && !ending) {
+      ctx.audio.play('confirm');
+      ctx.ui.caption(t('wash.zoneClean', { name }), 1600);
+    }
+  }
+
+  function onState(s: RunState) {
+    const runChanged = s.runId !== lastRun;
+    lastRun = s.runId;
+    if (runChanged) {
+      batcher.reset();
+      for (const rt of rts.values()) {
+        rt.tween?.kill();
+        rt.tween = null;
+        const b = stateBytes(s, rt.id);
+        rt.grid = b.slice();
+        rt.shownClean = isFull(b);
+        rt.reveal.v = 0;
+        rt.dirt.setReveal(0);
+        rt.dirt.rebuild(b, res);
+        rt.dirt.commit();
+      }
+      wasComplete = complete(s);
+      puddleAmt = overallAmount();
+    } else {
+      for (const rt of rts.values()) {
+        const b = stateBytes(s, rt.id);
+        if (isFull(b) && !rt.shownClean) {
+          revealZone(rt, active);
+          zoneDone(rt);
+        }
+      }
+    }
+    applyWet(s);
+    if (complete(s) && !wasComplete) {
+      wasComplete = true;
+      if (active) completionBeat();
+      else say(t('wash.allClean'));
+    }
+    if (!complete(s)) wasComplete = false;
+  }
+
+  /* ---------- aim, probe, spray ---------- */
+  const canvasRect = () =>
+    canvasEl ? canvasEl.getBoundingClientRect() : root.getBoundingClientRect();
+
+  function setAimClient(x: number, y: number) {
+    aim.x = x;
+    aim.y = y;
+    clampAim();
+  }
+  function clampAim() {
+    if (!layer) return;
+    const r = layer.visibleRect();
+    aim.x = Math.min(r.right, Math.max(r.left, aim.x));
+    aim.y = Math.min(r.bottom, Math.max(r.top, aim.y));
+  }
+  function centreAim() {
+    if (!layer) return;
+    const r = layer.visibleRect();
+    aim.x = (r.left + r.right) / 2;
+    aim.y = r.top + (r.bottom - r.top) * 0.46;
+  }
+
+  function surfaceOf(o: THREE.Object3D | null): Surface {
+    chain.length = 0;
+    let cur: THREE.Object3D | null = o;
+    while (cur) {
+      chain.push(cur.userData as SurfaceTags);
+      cur = cur.parent;
+    }
+    return classifySurface(chain, zones);
+  }
+
+  function faceMetric(h: THREE.Intersection) {
+    const mesh = h.object as THREE.Mesh;
+    const f = h.face;
+    const geo = mesh.geometry;
+    const pos = geo.getAttribute('position');
+    const uv = geo.getAttribute('uv');
+    if (!f || !pos || !uv) return null;
+    mesh.updateWorldMatrix(true, false);
+    const mw = mesh.matrixWorld;
+    const v = (i: number): [number, number, number] => {
+      tmpA.fromBufferAttribute(pos, i).applyMatrix4(mw);
+      return [tmpA.x, tmpA.y, tmpA.z];
+    };
+    return worldPerUv(
+      v(f.a),
+      v(f.b),
+      v(f.c),
+      [uv.getX(f.a), uv.getY(f.a)],
+      [uv.getX(f.b), uv.getY(f.b)],
+      [uv.getX(f.c), uv.getY(f.c)],
+    );
+  }
+
+  /** One ray from the aim through the scene. The first solid hit decides everything. */
+  function doProbe() {
+    camera.updateMatrixWorld();
+    const r = canvasRect();
+    if (r.width === 0 || r.height === 0) return;
+    ndc.set(
+      ((aim.x - r.left) / r.width) * 2 - 1,
+      -(((aim.y - r.top) / r.height) * 2 - 1),
+    );
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.far = MAX_RANGE;
+    const hits = raycaster.intersectObjects(targets, false);
+    let first: THREE.Intersection | null = null;
+    for (const h of hits) {
+      if (h.object.userData.isOverlay || h.object.userData.isOutline) continue;
+      first = h;
+      break;
+    }
+    lastHit = first;
+    if (!first) {
+      probe.hit = false;
+      probe.surface = { kind: 'none' };
+      probe.object = null;
+      probe.hasUv = false;
+      raycaster.ray.at(3.4, jetEnd);
+      return;
+    }
+    probe.hit = true;
+    probe.object = first.object;
+    probe.surface = surfaceOf(first.object);
+    hitPoint.copy(first.point);
+    if (first.face) {
+      hitNormal.copy(first.face.normal).transformDirection(first.object.matrixWorld);
+      if (hitNormal.dot(raycaster.ray.direction) > 0) hitNormal.negate();
+    } else hitNormal.set(0, 1, 0);
+    probe.hasUv = !!first.uv;
+    if (first.uv) {
+      probe.uvU = first.uv.x;
+      probe.uvV = first.uv.y;
+    }
+    jetEnd.copy(hitPoint);
+  }
+
+  /** Clean what the probe found. Returns true when a zone was touched. */
+  function applyProbe() {
+    const s = probe.surface;
+    if (s.kind === 'protected') {
+      if (clothThrottle.ready(simTime)) {
+        ctx.ui.caption(t('wash.useCloth'), 1800);
+        ctx.ui.announce(t('wash.useCloth'));
+      }
+      return;
+    }
+    if (s.kind !== 'zone' || !probe.hasUv || !lastHit) return;
+    const rt = rts.get(s.zone);
+    if (!rt) return;
+    // Water keeps looking wet even after the zone is clean, but nothing changes.
+    if (rt.shownClean || cosmetic) return;
+    const { ru, rv } = brushRadiusUv(BRUSH_M, faceMetric(lastHit), res);
+    rt.dirt.paint(probe.uvU, probe.uvV, ru, rv);
+    const cells = brushCells(res, probe.uvU, probe.uvV, ru, rv);
+    let added = setCells(rt.grid, cells);
+    const folded = foldUnreachable(rt.grid, rt.reach, res);
+    if (folded !== rt.grid) {
+      added += popcount(folded) - popcount(rt.grid);
+      rt.grid = folded;
+    }
+    if (added > 0) batcher.mark(rt.id);
+  }
+
+  function voiceSurfaceNow(): 'air' | 'dirt' | 'metal' {
+    if (!probe.hit) return 'air';
+    const s = probe.surface;
+    if (s.kind === 'zone') {
+      const rt = rts.get(s.zone);
+      return rt && !rt.shownClean ? 'dirt' : 'metal';
+    }
+    return 'metal';
+  }
+
+  function emitSpray(dt: number) {
+    if (!particlesOn() || !probe.hit) return;
+    const cap = ctx.tier() === 'low' ? 60 : mist.capacity;
+    if (mist.alive() >= cap) return;
+    emitAcc += dt * (ctx.tier() === 'low' ? 45 : 120);
+    while (emitAcc >= 1) {
+      emitAcc -= 1;
+      tmpC.copy(hitPoint).addScaledVector(hitNormal, 0.015);
+      tmpC.x += rand(-0.04, 0.04);
+      tmpC.y += rand(-0.04, 0.04);
+      tmpC.z += rand(-0.04, 0.04);
+      const k = rand(0.5, 1.3);
+      mist.emit(
+        'mist',
+        tmpC,
+        hitNormal.x * k + rand(-0.5, 0.5),
+        hitNormal.y * k + rand(-0.2, 0.7),
+        hitNormal.z * k + rand(-0.5, 0.5),
+        rand(0.45, 0.9),
+        rand(0.09, 0.16),
+      );
+      if (Math.random() < 0.4) {
+        const d = rand(1.2, 2.4);
+        mist.emit(
+          'drop',
+          tmpC,
+          hitNormal.x * d + rand(-0.9, 0.9),
+          hitNormal.y * d + rand(0.2, 1.4),
+          hitNormal.z * d + rand(-0.9, 0.9),
+          rand(0.5, 0.95),
+          rand(0.016, 0.026),
+        );
+      }
+    }
+    dripLeft = 1.4;
+  }
+
+  function emitDrips(dt: number) {
+    if (!particlesOn() || dripLeft <= 0) return;
+    dripLeft -= dt;
+    dripAcc += dt;
+    if (dripAcc < 0.16) return;
+    dripAcc = 0;
+    tmpC.copy(jetEnd);
+    tmpC.x += rand(-0.1, 0.1);
+    tmpC.y += rand(-0.12, 0.02);
+    mist.emit('drip', tmpC, 0, 0, 0, rand(0.45, 0.8), rand(0.018, 0.03));
+  }
+
+  /* ---------- spray start and stop ---------- */
+  const spraying = () => active && !ending && (ptrSpray || keySpray || btnSpray);
+
+  function stopAllSpray() {
+    ptrSpray = false;
+    keySpray = false;
+    btnSpray = false;
+    btnPointer = -1;
+    touchAim = false;
+    arrows.clear();
+  }
+
+  /* ---------- zone taps and assist ---------- */
+  function cleanZone(zone: string) {
+    const rt = rts.get(zone);
+    if (!rt || rt.shownClean || ending) return;
+    batcher.reset();
+    ctx.dispatch({ type: 'CLEAN_ZONE', zone });
+  }
+
+  function assistTap() {
+    doProbe();
+    const s = probe.surface;
+    if (s.kind === 'zone') cleanZone(s.zone);
+    else if (s.kind === 'protected') {
+      ctx.ui.caption(t('wash.useCloth'), 1800);
+      ctx.ui.announce(t('wash.useCloth'));
+    }
+  }
+
+  /* ---------- completion beat ---------- */
+  function completionBeat() {
+    ending = true;
+    stopAllSpray();
+    layer?.setSprayEnabled(false);
+    zoneList?.setActionsEnabled(false);
+    ctx.audio.play('confirm');
+    tweens.push(ctx.gsap.delayedCall(0.16, () => ctx.audio.play('tick')));
+    tweens.push(ctx.gsap.delayedCall(0.3, () => ctx.audio.play('confirm')));
+    const pop = layer?.pop(t('wash.pop'));
+    if (pop) {
+      if (reduced()) {
+        tweens.push(ctx.gsap.to(pop, { opacity: 0, duration: 0.3, delay: 1.2 }));
+      } else {
+        ctx.gsap.set(pop, { opacity: 0, scale: 0.3, rotation: -10 });
+        tweens.push(
+          ctx.gsap.to(pop, {
+            opacity: 1,
+            scale: 1.12,
+            rotation: -3,
+            duration: 0.26,
+            ease: 'back.out(2.4)',
+          }),
+          ctx.gsap.to(pop, { scale: 1, duration: 0.18, delay: 0.26, ease: 'sine.out' }),
+          ctx.gsap.to(pop, { opacity: 0, y: -26, duration: 0.35, delay: 1.2, ease: 'sine.in' }),
+        );
+      }
+    }
+    if (particlesOn() && ctx.tier() === 'high') {
+      const trim = rts.get('exterior_trim')?.mesh ?? [...rts.values()][0]?.mesh;
+      const spots: THREE.Object3D[] = [];
+      if (trim) spots.push(trim);
+      for (const name of ['front_wheel', 'rear_wheel']) {
+        const o = bike.find(name);
+        if (o) spots.push(o);
+      }
+      for (let burst = 0; burst < 3; burst++) {
+        tweens.push(
+          ctx.gsap.delayedCall(0.15 + burst * 0.22, () => {
+            for (const o of spots) {
+              box.setFromObject(o);
+              if (box.isEmpty()) continue;
+              box.getCenter(tmpA);
+              box.getSize(tmpB);
+              for (let i = 0; i < 4; i++) {
+                tmpC.set(
+                  tmpA.x + rand(-0.5, 0.5) * tmpB.x,
+                  tmpA.y + rand(-0.2, 0.5) * tmpB.y,
+                  tmpA.z + rand(-0.5, 0.5) * tmpB.z,
+                );
+                sparkles.emit('spark', tmpC, rand(-0.15, 0.15), rand(0.1, 0.45), rand(-0.15, 0.15), rand(0.7, 1.1), rand(0.07, 0.13));
+              }
+            }
+          }),
+        );
+      }
+    }
+    ctx.ui.announce(t('wash.allClean'));
+    tweens.push(
+      ctx.gsap.delayedCall(reduced() ? 0.9 : 1.8, () => {
+        if (ctx.focus.current() === SESSION_ID) ctx.focus.leave();
+      }),
+    );
+  }
+
+  /* ---------- camera sides ---------- */
+  function setSide(next: number, silent = false) {
+    side = (next + SIDES.length) % SIDES.length;
+    const anchor = bike.find(`cam_wash_${SIDES[side] as Side}`);
+    if (anchor) ctx.focus.moveCamera(anchor);
+    updatePanelText();
+    if (!silent) ctx.ui.announce(t('wash.sideNow', { side: sideName(side) }));
+  }
+
+  function steps() {
+    return [
+      { id: 'prev', label: t('wash.prev'), onSelect: () => setSide(side - 1) },
+      { id: 'next', label: t('wash.next'), onSelect: () => setSide(side + 1) },
+      { id: 'done', label: t('wash.hangUp'), onSelect: leaveSession },
+    ];
+  }
+
+  function updatePanelText() {
+    panel.update({
+      instruction: t(cosmetic ? 'wash.instructionAgain' : 'wash.instruction', {
+        side: sideName(side),
+      }),
+    });
+  }
+
+  function leaveSession() {
+    flushAll();
+    ctx.focus.leave();
+  }
+
+  /* ---------- begin ---------- */
+  function computeReach() {
+    const eyes: [number, number, number][] = [];
+    for (const s of SIDES) {
+      const a = bike.find(`cam_wash_${s}`);
+      if (a) {
+        a.getWorldPosition(tmpA);
+        eyes.push([tmpA.x, tmpA.y, tmpA.z]);
+      }
+    }
+    for (const rt of rts.values()) {
+      const geo = rt.mesh.geometry;
+      const pos = geo.getAttribute('position');
+      const uv = geo.getAttribute('uv');
+      if (!pos || !uv || eyes.length === 0) continue;
+      rt.mesh.updateWorldMatrix(true, false);
+      const world = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        tmpA.fromBufferAttribute(pos, i).applyMatrix4(rt.mesh.matrixWorld);
+        world[i * 3] = tmpA.x;
+        world[i * 3 + 1] = tmpA.y;
+        world[i * 3 + 2] = tmpA.z;
+      }
+      // Read through the accessors: GLB attributes may be interleaved or quantized.
+      const uvs = new Float32Array(uv.count * 2);
+      for (let i = 0; i < uv.count; i++) {
+        uvs[i * 2] = uv.getX(i);
+        uvs[i * 2 + 1] = uv.getY(i);
+      }
+      let idx: Uint32Array | null = null;
+      if (geo.index) {
+        idx = new Uint32Array(geo.index.count);
+        for (let i = 0; i < idx.length; i++) idx[i] = geo.index.getX(i);
+      }
+      const raster = rasterizeCells(res, uvs, world, idx);
+      rt.reach = reachableCells(raster, eyes);
+      rt.base = uncoveredCells(raster);
+      rt.baseCount = rt.base.reduce((a, b) => a + b, 0);
+      rt.coveredCount = totalCells - rt.baseCount;
+      rt.reachCount = rt.reach.reduce((a, b) => a + b, 0);
+    }
+  }
+
+  function modalOpen() {
+    const m = root.querySelector('.cth-modals');
+    return !!m && m.childElementCount > 0;
+  }
+
+  function begin() {
+    const s = ctx.store.getState();
+    const why = lockReason(s, config, OBJECTIVE);
+    if (why) {
+      const msg = t(why);
+      ctx.ui.toast(msg);
+      ctx.ui.announce(msg);
+      return;
+    }
+    if (s.dry.activated) {
+      ctx.ui.toast(t('wash.alreadyDry'));
+      return;
+    }
+    const startCam = bike.find(`cam_wash_${SIDES[1]}`);
+    if (!startCam) return;
+    cosmetic = complete(s);
+    ending = false;
+    side = 1;
+    sessionAbort = new AbortController();
+    const signal = sessionAbort.signal;
+    ctx.focus.begin({
+      id: SESSION_ID,
+      cam: startCam,
+      panel: {
+        title: t('wash.title'),
+        instruction: t(cosmetic ? 'wash.instructionAgain' : 'wash.instruction', {
+          side: sideName(side),
+        }),
+        steps: steps(),
+        help: t('wash.help'),
+        onBack: leaveSession,
+      },
+      gestures: sink,
+      onLeave,
+    });
+    if (ctx.focus.current() !== SESSION_ID) {
+      sessionAbort.abort();
+      sessionAbort = null;
+      return;
+    }
+    active = true;
+    lastWall = performance.now();
+    computeReach();
+    targets = [...bike.solids, ...room.statics];
+    gun.visible = false;
+    layer = createWashLayer({
+      root: root,
+      panelEl: root.querySelector<HTMLElement>('.cth-focus'),
+      signal,
+      sprayLabel: t('wash.spray'),
+      onSprayDown(id) {
+        if (ending) return;
+        if (ctx.settings().assisted) {
+          assistTap();
+          return;
+        }
+        btnPointer = id;
+        btnSpray = true;
+      },
+      onSprayUp(id) {
+        if (id === btnPointer) {
+          btnSpray = false;
+          btnPointer = -1;
+        }
+      },
+    });
+    zoneList = createZoneList({
+      host: panel.custom,
+      zones: [...rts.keys()],
+      name: zoneName,
+      cleanLabel: (name) => t('wash.clean', { name }),
+      signal,
+      onClean: cleanZone,
+    });
+    for (const rt of rts.values()) {
+      const li = zoneList.el.querySelector<HTMLElement>(`li[data-zone="${rt.id}"]`);
+      if (!li) continue;
+      li.dataset.covered = String(rt.coveredCount);
+      li.dataset.reach = String(rt.reachCount);
+      li.dataset.free = String(rt.baseCount);
+    }
+    centreAim();
+    layer.setRing(aim.x, aim.y);
+    refreshZoneList();
+    bindInput(signal);
+    ctx.ui.announce(t('wash.started', { side: sideName(side) }));
+  }
+
+  function bindInput(signal: AbortSignal) {
+    // Which device pressed last: the router passes only coordinates to the sink.
+    root.addEventListener(
+      'pointerdown',
+      (e) => {
+        lastPointerType = e.pointerType;
+      },
+      { signal, capture: true },
+    );
+    const cv = canvasEl;
+    if (cv) {
+      cv.addEventListener(
+        'pointermove',
+        (e) => {
+          if (e.pointerType === 'mouse' && !ending) setAimClient(e.clientX, e.clientY);
+        },
+        { signal },
+      );
+    }
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!active || ending || modalOpen()) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (ctx.settings().assisted) assistTap();
+          else keySpray = true;
+        } else if (e.code === 'Comma' || e.code === 'BracketLeft') setSide(side - 1);
+        else if (e.code === 'Period' || e.code === 'BracketRight') setSide(side + 1);
+        else if (
+          e.code === 'ArrowUp' ||
+          e.code === 'ArrowDown' ||
+          e.code === 'ArrowLeft' ||
+          e.code === 'ArrowRight'
+        ) {
+          e.preventDefault();
+          arrows.add(e.code);
+        }
+      },
+      { signal },
+    );
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          keySpray = false;
+        } else arrows.delete(e.code);
+      },
+      { signal },
+    );
+    const drop = () => {
+      keySpray = false;
+      btnSpray = false;
+      ptrSpray = false;
+      arrows.clear();
+    };
+    window.addEventListener('blur', drop, { signal });
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'hidden') drop();
+      },
+      { signal },
+    );
+  }
+
+  /* ---------- pointer gestures from the canvas ---------- */
+  const sink: GestureSink = {
+    down(x, y) {
+      if (!active || ending) return;
+      if (lastPointerType === 'touch') {
+        touchAim = true;
+        return;
+      }
+      setAimClient(x, y);
+      if (ctx.settings().assisted) assistTap();
+      else ptrSpray = true;
+    },
+    move(x, y, dx, dy) {
+      if (!active || ending) return;
+      if (lastPointerType === 'touch') {
+        if (touchAim) {
+          aim.x += dx;
+          aim.y += dy;
+          clampAim();
+        }
+      } else setAimClient(x, y);
+    },
+    up() {
+      ptrSpray = false;
+      touchAim = false;
+    },
+    cancel() {
+      ptrSpray = false;
+      touchAim = false;
+    },
+  };
+
+  /* ---------- leave ---------- */
+  function onLeave() {
+    if (!active) return;
+    active = false;
+    stopAllSpray();
+    wasSpraying = false;
+    if (batcher.pending() > 0) flushAll();
+    for (const tw of tweens) tw.kill();
+    tweens.length = 0;
+    voice?.stop();
+    voice = null;
+    voiceSurface = '';
+    jetK = 0;
+    jet.update(jetTip, jetEnd, 0, 0);
+    mist.clear();
+    sparkles.clear();
+    sessionAbort?.abort();
+    sessionAbort = null;
+    zoneList?.destroy();
+    zoneList = null;
+    layer?.destroy();
+    layer = null;
+    ending = false;
+    // Hang the gun back up with a small settle.
+    gun.visible = true;
+    ctx.gsap.killTweensOf(gun.rotation);
+    if (reduced()) gun.rotation.z = 0;
+    else {
+      gun.rotation.z = 0.5;
+      ctx.gsap.to(gun.rotation, { z: 0, duration: 0.7, ease: 'elastic.out(1, 0.35)' });
+    }
+    ctx.audio.play('tick');
+  }
+
+  function refreshZoneList() {
+    if (!zoneList) return;
+    for (const [z, row] of zoneList.rows) {
+      const rt = rts.get(z);
+      if (!rt) continue;
+      const { pct, done } = zonePercent(rt);
+      row.setProgress(pct, done);
+    }
+  }
+
+  /* ---------- frame ---------- */
+  function frame(dt: number) {
+    simTime += dt;
+    if (pendingAnnounce && announceThrottle.ready(simTime)) {
+      ctx.ui.announce(pendingAnnounce);
+      pendingAnnounce = null;
+    }
+    const lay = layer;
+    const wall = performance.now();
+    if (active && wall - lastWall > 1500) {
+      // The loop stood still (pause, hidden tab): nothing may stay held.
+      stopAllSpray();
+    }
+    lastWall = wall;
+
+    // Water on the floor follows how much has been washed, and dries away later.
+    const target = overallAmount();
+    puddleAmt += (target - puddleAmt) * Math.min(1, dt * 1.6);
+    puddle.setAmount(puddleAmt * Math.max(0, wetK));
+    puddle.update(simTime);
+
+    if (!active || !lay) {
+      mist.update(dt);
+      sparkles.update(dt);
+      return;
+    }
+
+    // Keyboard nudge.
+    if (arrows.size > 0 && !ending) {
+      const r = lay.visibleRect();
+      const speed = NUDGE_PER_SEC * Math.min(r.right - r.left, r.bottom - r.top);
+      let dx = 0;
+      let dy = 0;
+      if (arrows.has('ArrowLeft')) dx -= 1;
+      if (arrows.has('ArrowRight')) dx += 1;
+      if (arrows.has('ArrowUp')) dy -= 1;
+      if (arrows.has('ArrowDown')) dy += 1;
+      aim.x += dx * speed * dt;
+      aim.y += dy * speed * dt;
+      clampAim();
+    }
+
+    const on = spraying();
+    if (on !== wasSpraying) {
+      wasSpraying = on;
+      if (!on) {
+        flushAll();
+        voice?.stop();
+        voice = null;
+        voiceSurface = '';
+      }
+      emitAcc = 0;
+    }
+
+    // Fixed rate ray. Also runs while not spraying so the ring can warn about delicate parts.
+    if (sampler.step(dt)) {
+      if (on && sweepFrom) {
+        // A fast swipe on a slow frame must not leave gaps: walk the path in a few steps.
+        const dx = aim.x - sweepFrom.x;
+        const dy = aim.y - sweepFrom.y;
+        const n = Math.min(5, Math.floor(Math.hypot(dx, dy) / 36));
+        const ax = aim.x;
+        const ay = aim.y;
+        for (let k = 1; k <= n; k++) {
+          aim.x = sweepFrom.x + (dx * k) / (n + 1);
+          aim.y = sweepFrom.y + (dy * k) / (n + 1);
+          doProbe();
+          applyProbe();
+        }
+        aim.x = ax;
+        aim.y = ay;
+      }
+      doProbe();
+      if (on) {
+        applyProbe();
+        sweepFrom = { x: aim.x, y: aim.y };
+        for (const rt of rts.values()) rt.dirt.commit();
+      } else sweepFrom = null;
+    }
+    lay.setRing(aim.x, aim.y);
+    lay.setRingState(
+      probe.surface.kind === 'protected' ? 'blocked' : on ? 'spray' : 'idle',
+    );
+
+    if (on) {
+      const z = batcher.tick(dt);
+      if (z.length) flushZones(z);
+      voiceRetry -= dt;
+      if (!voice && voiceRetry <= 0) {
+        voice = ctx.audio.startSpray();
+        voiceRetry = 0.5;
+      }
+      if (voice) {
+        const sf = voiceSurfaceNow();
+        if (sf !== voiceSurface) {
+          voiceSurface = sf;
+          voice.setSurface(sf);
+        }
+        voice.setLevel(probe.surface.kind === 'protected' ? 0.6 : 1);
+      }
+      emitSpray(dt);
+    }
+    emitDrips(dt);
+
+    // Hand: gentle sway, recoil while spraying. Still under reduced motion.
+    if (reduced()) lay.setHand(0, 0, 0, 1);
+    else {
+      const sx = Math.sin(simTime * 1.3) * 3;
+      const sy = Math.sin(simTime * 1.9) * 2.4;
+      const rot = Math.sin(simTime * 1.1) * 0.5;
+      if (on) {
+        lay.setHand(
+          sx + rand(-1.8, 1.8),
+          sy + rand(-1.4, 1.4) + 1.5,
+          rot + rand(-0.35, 0.35),
+          1.012,
+        );
+      } else lay.setHand(sx, sy, rot, 1);
+    }
+
+    // Jet from the lance tip to the hit point.
+    jetK += ((on ? 1 : 0) - jetK) * Math.min(1, dt / (on ? 0.06 : 0.12));
+    if (jetK > 0.02) {
+      const tip = lay.tip();
+      const r = canvasRect();
+      tmpA
+        .set(
+          ((tip.x - r.left) / r.width) * 2 - 1,
+          -(((tip.y - r.top) / r.height) * 2 - 1),
+          0.5,
+        )
+        .unproject(camera);
+      jetTip.copy(tmpA).sub(camera.position).normalize().multiplyScalar(0.55).add(camera.position);
+      jet.update(jetTip, jetEnd, jetK, reduced() ? 0 : -simTime * 2.6);
+    } else jet.update(jetTip, jetEnd, 0, 0);
+
+    // Particles: update with the right pixel scale.
+    if (canvasEl) {
+      const px = canvasEl.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+      mist.setScale(px);
+      sparkles.setScale(px);
+    }
+    mist.update(dt);
+    sparkles.update(dt);
+
+    progressClock += dt;
+    if (progressClock > 0.12) {
+      progressClock = 0;
+      refreshZoneList();
+    }
+  }
+
+  /* ---------- the hook ---------- */
+  picker.add({
+    id: 'wash_hose',
+    meshes: pickMeshes,
+    center: hookCenter,
+    label: () => t(complete(ctx.store.getState()) ? 'wash.again' : 'wash.take'),
+    setHighlight(on) {
+      for (const h of hulls) h.visible = on;
+    },
+    onInteract: begin,
+  });
+
+  disposer.add(() => {
+    sessionAbort?.abort();
+    for (const tw of tweens) tw.kill();
+    for (const rt of rts.values()) rt.tween?.kill();
+    voice?.stop();
+    layer?.destroy();
+    zoneList?.destroy();
+    active = false;
+    gun.removeFromParent();
+    for (const rt of rts.values()) rt.dirt.overlay.removeFromParent();
+    for (const m of [jet.mesh, puddle.mesh, mist.points, sparkles.points]) m.removeFromParent();
+  });
+
+  ctx.onFrame((dt) => frame(dt));
+  ctx.onState((s) => onState(s));
+};
