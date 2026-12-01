@@ -59,3 +59,6 @@ playwright-report/
 
 # Parallel E2E build outputs (SITE_OUT_DIR=dist-<name>)
 dist-*/
+
+# MCP tool caches
+.serena/
