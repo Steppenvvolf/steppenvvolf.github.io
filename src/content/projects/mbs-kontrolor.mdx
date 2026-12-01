@@ -1,0 +1,533 @@
+---
+slug: mbs-kontrolor
+title: 'MBS Kontrolor: fire-safety inspections from paper to phone'
+oneLine: A web app for the office and a phone app for inspectors that replace paper inspection records. I rebuilt the finish step four times in seven weeks, from QA rounds and field visits.
+template: ux-case
+departments:
+  - product
+order:
+  product: 2
+roleShort: Product design lead
+labels: [Case Study, Product Design, UX Design]
+studio: Client project
+years: "2025 - 2026"
+proof: live
+origin: client
+spec:
+  role: Led product design. User and legal research, flows, wireframes and interfaces, and directed the front-end development.
+  team: Two consultants (fire equipment, inspection logic), a backend/frontend developer, a project coordinator and me.
+  dates: 2025 - 2026. Discovery in 2025, main build from Mar 2026.
+  platform: Web app for the office. Installable web app on the inspector's Android phone.
+  tools: Figma, then Penpot, for wireframes and user flows, notebook sketches, an HTML and CSS prototype with Claude Code, Google Docs and Sheets
+  status: "Live since Jun 2026. Client's count, Nov 2026: 7 inspectors daily, 18 at peak, 94 inspections finished."
+  mine: User and legal research, user flows, wireframes, UI and design tokens, requirements, QA, and the prototype the final app was built from.
+  notMine: The back end, the document generation and the front-end code, written by the backend/frontend developer under my direction. The fire-safety knowledge, which came from the client and two consultants.
+evidence:
+  - shipped
+  - redrawn
+  - wireframe
+  - prototype
+  - demo-data
+cover: ../../assets/projects/mbs-kontrolor/cover.png
+coverAlt: "REDRAWN. Wireframe of the second version of the finish step, three phone screens: summary, inspector signature, signature of the responsible person."
+leakTerms:
+  - kontrolor
+  - mbs
+  - fire-safety
+minor: false
+---
+
+import phoneInspection from '../../assets/projects/mbs-kontrolor/shipped-phone-inspection.png';
+import phoneResultCards from '../../assets/projects/mbs-kontrolor/shipped-phone-result-cards.png';
+import phoneFinishStep1 from '../../assets/projects/mbs-kontrolor/shipped-phone-finish-step1.png';
+import officeSteps from '../../assets/projects/mbs-kontrolor/shipped-office-status-steps.png';
+import officeList from '../../assets/projects/mbs-kontrolor/shipped-office-inspections-list.png';
+import officeFiltered from '../../assets/projects/mbs-kontrolor/shipped-office-filtered-list.png';
+import officeAnalytics from '../../assets/projects/mbs-kontrolor/shipped-office-analytics-top.png';
+import phoneFinishStrip from '../../assets/projects/mbs-kontrolor/shipped-phone-finish-flow-strip.png';
+import sketchProcess from '../../assets/projects/mbs-kontrolor/sketch-paper-process.jpg';
+import sketchStatuses from '../../assets/projects/mbs-kontrolor/sketch-four-statuses.jpg';
+import flowLifecycle from '../../assets/projects/mbs-kontrolor/flow-inspection-lifecycle.png';
+import officeWire from '../../assets/projects/mbs-kontrolor/redrawn-office-dashboard-wireframe.png';
+import fieldWire from '../../assets/projects/mbs-kontrolor/redrawn-field-home-wireframe.png';
+import v1 from '../../assets/projects/mbs-kontrolor/redrawn-finish-flow-v1.png';
+import v2 from '../../assets/projects/mbs-kontrolor/redrawn-finish-flow-v2.png';
+import v3 from '../../assets/projects/mbs-kontrolor/redrawn-finish-flow-v3.png';
+import v4 from '../../assets/projects/mbs-kontrolor/redrawn-finish-flow-v4.png';
+import dateBefore from '../../assets/projects/mbs-kontrolor/redrawn-date-before.png';
+import dateAfter from '../../assets/projects/mbs-kontrolor/redrawn-date-after.png';
+import selectBefore from '../../assets/projects/mbs-kontrolor/redrawn-result-select-before.png';
+import selectAfter from '../../assets/projects/mbs-kontrolor/redrawn-result-select-after.png';
+import prefillBefore from '../../assets/projects/mbs-kontrolor/redrawn-prefill-before.png';
+import prefillAfter from '../../assets/projects/mbs-kontrolor/redrawn-prefill-after.png';
+import statusA from '../../assets/projects/mbs-kontrolor/redrawn-status-option-a-log.png';
+import statusB from '../../assets/projects/mbs-kontrolor/redrawn-status-option-b-label.png';
+import statusC from '../../assets/projects/mbs-kontrolor/redrawn-status-option-c-steps.png';
+import protoFirst from '../../assets/projects/mbs-kontrolor/prototype-finish-first.png';
+import protoFinal from '../../assets/projects/mbs-kontrolor/prototype-finish-final.png';
+
+<style>{`
+.proto-embed{display:none}
+.proto-embed iframe{width:100%;height:760px;border:2px solid currentColor}
+@media (min-width: 900px){.proto-embed{display:block}.proto-phone-only{display:none}}
+`}</style>
+
+<Brief>
+
+| Part | In short |
+| --- | --- |
+| **Problem** | Fire-safety inspections ran on paper. Records were typed twice, the legal format was easy to get wrong, and the people doing the work are 55 to 65, in gloves, in basements. |
+| **What I designed** | One system: an office web app that plans and approves inspections, and an inspector's phone app with a guided finish step, two signatures and required remarks. The finish step went through four versions in seven weeks. |
+| **What I tested** | Two weeks at the client's office and in the field, four written QA rounds with the client, and two builds side by side with inspectors for the date entry and the button size. |
+| **What I would test next** | Three to five inspectors aged 55 or older, one of them new to the app, finishing an inspection that has a failed device, with the time to finish one device check measured. |
+
+The client asked for one system. The office plans an inspection and the inspector does it on site with a phone. Both sides sign, and the legal documents come out without anyone typing the same data twice.
+
+
+The constraints were these. The record is a legal document and has to match the format the state fire inspector expects. The users have worked on paper all their lives. They work in basements and garages, often in gloves, on ordinary Android phones.
+
+
+I led product design. I started with research in 2025 and the main build began in March 2026. It went live in June 2026.
+
+
+</Brief>
+
+<Users>
+
+Most of the field inspectors are 55 to 65. The office staff use the web app at a desk.
+
+
+I label every piece of research on this page by where it came from.
+
+**Observed by me.** I spent about two weeks in the client's office and out with inspectors in the field. I watched them work in gloves, with weak signal and in dark rooms. I did not measure any of it, so I call it observed.
+
+
+**Told by the client.** Feedback came from the client's owner and workers, and from two consultants on the team. A client meeting on 25 March 2026 fixed the inspection lifecycle. Four written QA rounds followed, the biggest on 7 May 2026 with 22 items, all handled in 10 phases.
+
+
+**From the regulation.** I read the regulation that defines what an inspection record must contain and who signs it. About 90 percent of what I know about this industry comes from the client. I also looked at two other inspection apps from the region.
+
+
+<Evidence
+  src={sketchProcess}
+  alt="Paper sketch of the inspection process as the client's team described it, from the first two weeks."
+  label="STUDY"
+/>
+
+<Evidence
+  src={sketchStatuses}
+  alt="Paper sketch of the four inspection statuses with pause and cancel branches. The product's first working name is written on it."
+  label="STUDY"
+/>
+
+These are my original sketches from the first weeks. Photographed paper, not redrawn.
+
+
+</Users>
+
+<Flow>
+
+On paper, one inspection passed through several hands before the record was issued. I reduced that to four main statuses: scheduled, in progress, waiting for approval, finished. An inspection can also be cancelled or suspended. The roles are super admin, control admin, referent, inspector, service technician and client company.
+
+
+<Evidence
+  src={flowLifecycle}
+  alt="User flow of one inspection in four rows. Office schedules and assigns. Inspector checks devices on the phone. Inspector and the responsible person sign. Office approves and documents are generated, or the inspection goes back to the inspector. Labels are in Serbian."
+  label="REDRAWN WIREFRAME"
+/>
+
+The flow of one inspection, labels in Serbian, the language of the product. Redrawn for this portfolio. The original working files belong to the client.
+
+
+</Flow>
+
+<Wireframes>
+
+Redrawn for this portfolio. The original working files belong to the client.
+
+
+<Evidence
+  src={officeWire}
+  alt="Wireframe of the office web app home screen. A side menu with inspections, buildings and devices, entities, analytics and administration, and four count cards. Labels are in Serbian."
+  label="REDRAWN WIREFRAME"
+/>
+
+<Evidence
+  src={fieldWire}
+  alt="Wireframe of the inspector's phone home screen. A continue-inspection card, four status tiles (scheduled, in progress, waiting for approval, finished) and a list of recent inspections. Labels are in Serbian."
+  label="REDRAWN WIREFRAME"
+/>
+
+<Evidence
+  src={phoneInspection}
+  narrow
+  alt="Phone screen of one inspection. The building, the inspection details and the start of the device list, 0 of 40 checked."
+  label="DEMO DATA"
+/>
+
+<Evidence
+  src={phoneResultCards}
+  narrow
+  alt="Phone screen for one fire extinguisher. The possible results are full-width cards: in order, in order with remarks, not in order, needs service, needs re-inspection."
+  label="DEMO DATA"
+/>
+
+The two phone screens above are the shipped inspector app, in a demo environment with generated data.
+
+
+<Evidence
+  src={officeList}
+  alt="The office web app, inspections page. Five count cards: total, scheduled, in progress, awaiting approval and finished. Below them a search, a date range filter, status filter buttons and the list of inspections. Labels are in Serbian."
+  label="DEMO DATA"
+/>
+
+</Wireframes>
+
+<Iterations>
+
+This is the centre of the page. Each change has a date and a trigger. Dates are from the project history. Labels in the wireframes are in Serbian.
+
+
+### The finish flow, four versions in seven weeks
+
+The last minute of an inspection decides whether the record is legally complete. Remarks have to be written. The inspector signs, and so does the person responsible for the building. My first version got this wrong. The shipped one is the fourth. Each version was adjusted after work with inspectors in the field.
+
+
+<Iteration
+  version="V1: one pop-up"
+  date="19 March 2026"
+  trigger="First working version of the finish step."
+  change="One pop-up over the device list with the counts, a signature box that opens a second pop-up, and a Finish button."
+>
+
+<Evidence
+  src={v1}
+  alt="Wireframe of version 1. A pop-up over the device list with four counts, a line for unchecked devices, a dashed signature box and a Finish button. Labels are in Serbian."
+  label="REDRAWN WIREFRAME"
+/>
+
+What was wrong. The record needs two signatures and this version had room for one. The remarks field was folded into another field and could be skipped, so required remarks went missing. Inspectors also did not find the signature box, which opens a second pop-up. A gloved hand also has trouble hitting a field that small.
+
+
+</Iteration>
+
+<Iteration
+  version="V2: steps"
+  date="26 March 2026"
+  trigger="V1 left room for one signature, and inspectors missed it."
+  change="Three screens with a step counter: summary, inspector signature, signature of the responsible person. The button stays off until the step is done. One decision per screen."
+>
+
+<Evidence
+  src={v2}
+  alt="Wireframe of version 2. Three phone screens: summary, inspector's signature, responsible person's signature. A step bar at the top, and the button is disabled on the signature steps. Labels are in Serbian."
+  label="REDRAWN WIREFRAME"
+/>
+
+Still wrong. Remarks. Records reached the office without them, and an administrator had to add them by hand. Generated documents needed fields the inspector could not enter.
+
+
+</Iteration>
+
+<Iteration
+  version="V3: remarks move into the finish"
+  date="18 April 2026"
+  trigger="Generated documents needed remarks the inspector had no place to type."
+  change="A new optional step for the measuring equipment used, and a remarks step. When the documents need a remark, the step cannot be skipped. A quick-fill button writes the remark that most inspections get, 'all in order'."
+>
+
+<Evidence
+  src={v3}
+  alt="Wireframe of version 3. Three phone screens: equipment used, summary, remarks with a quick-fill button. Next is disabled until the remark is filled in. Labels are in Serbian."
+  label="REDRAWN WIREFRAME"
+/>
+
+I added quick-fill because inspectors type the same remark again and again, and the content of it matters less than that it exists. That is my field note, not a measurement.
+
+
+</Iteration>
+
+<Iteration
+  version="V4: the shortcut that could write a false sentence"
+  date="7 May 2026"
+  trigger="In the 7 May QA round we found that quick-fill offered 'all in order' even when a device had failed."
+  change="Quick-fill shows only when every device passed. If any device failed, a warning takes its place and the remark has to be typed by hand."
+>
+
+<Evidence
+  src={v4}
+  alt="Wireframe of version 4. Two variants of the remarks step. When all devices passed, the quick-fill button is there. When a device failed, a warning replaces it. Labels are in Serbian."
+  label="REDRAWN WIREFRAME"
+/>
+
+One tap can no longer put a false sentence into a legal record. A person can still type one. I do not claim more than that.
+
+
+The guided finish is slower than the pop-up. My board note estimates it adds up to three minutes. I did not measure it, because no measurement was planned before launch. I accepted the slower finish, because a quick finish with an incomplete legal record is not a finish.
+
+
+The shipped flow has one more step than these wireframes show, and one remarks field for each document type.
+
+
+<Evidence
+  src={phoneFinishStep1}
+  narrow
+  alt="First step of finishing an inspection in the shipped phone app: a sheet asking which measuring instruments were used, with Continue and Save buttons."
+  label="DEMO DATA"
+/>
+
+<Evidence
+  src={phoneFinishStrip}
+  alt="The shipped finish flow on the phone in seven screens: 1 measuring equipment used, 2 summary of device results, 3 field information with start and end time and kilometres, 4 remarks with the 'all in order' quick-fill applied, 5 inspector signature, 6 signature of the client's responsible person, 7 confirmation that the inspection was sent for approval. Labels are in Serbian."
+  label="DEMO DATA"
+/>
+
+[Open the seven screens full size](/work/mbs-kontrolor/files/diagrams/finish-flow-strip.png)
+
+</Iteration>
+
+### Field input for older inspectors and gloves
+
+Most inspectors are 55 to 65. They use ordinary phones, often in gloves. Three inputs slowed them down.
+
+
+<Iteration
+  version="Date entry"
+  date="24 April 2026"
+  trigger="The phone's own date picker was slow and inconsistent on Android WebViews, and older inspectors struggled with it."
+  change="Three numeric boxes in day, month, year order, auto-advance between them, a Today button that enters the most common answer, and an error at once for a date in the future."
+>
+
+<BeforeAfter
+  before={dateBefore}
+  after={dateAfter}
+  beforeAlt="REDRAWN. One date field that opens the phone's calendar picker."
+  afterAlt="REDRAWN. Three boxes for day, month and year, a numeric keypad, a Today button and an error for a date in the future."
+  label="REDRAWN wireframes. Left: before. Right: after."
+/>
+
+I gave inspectors two builds side by side. They differed in two things: the date entry and the size of the buttons. Inspectors aged 55 to 65 found the three boxes and the bigger buttons easier to use, and both changes shipped. It was a small group, so I treat it as a signal, not a measurement.
+
+
+</Iteration>
+
+<Iteration
+  version="Choosing a result"
+  date="23 April 2026"
+  trigger="Selected options were invisible on dark cards, because the brand navy was hard-coded in both themes. Separately, I watched an inspector in a basement garage fail to enter a result in gloves, then with wet fingers."
+  change="Results became full-width cards. 'Selected' got its own colour token, with amber as the primary in dark mode. Touch sizes became three tokens for the whole app: 44, 48 and 56 CSS px. I also added haptic feedback, so an inspector can feel that a tap registered when the screen is hard to see."
+>
+
+<BeforeAfter
+  before={selectBefore}
+  after={selectAfter}
+  beforeAlt="REDRAWN. Dark mode, five small result options. The selected one looks the same as the others."
+  afterAlt="REDRAWN. Dark mode, five full-width result cards. The selected one has an amber outline and fill."
+  label="REDRAWN wireframes. Left: before. Right: after."
+/>
+
+The inspector's gloves worked on the screen but were too big for the options. He took them off, and his wet fingers did not register at all. The bigger buttons went into the same side-by-side comparison as the date entry, and inspectors found them easier.
+
+
+44 CSS px is the iOS floor. Android's own figure is 48 dp. Bigger targets help with gloves. They do nothing for wet fingers.
+
+
+</Iteration>
+
+<Iteration
+  version="Values from the last inspection"
+  date="7 May 2026"
+  trigger="The owner's view that a device is static and an inspection is an event, and a QA item. Inspectors retyped values that had not changed."
+  change="The device form opens with the values from the last inspection. The inspector edits only what changed."
+>
+
+<BeforeAfter
+  before={prefillBefore}
+  after={prefillAfter}
+  beforeAlt="REDRAWN. An empty form with charge mass, pressure and location."
+  afterAlt="REDRAWN. The same form with the values from the last inspection filled in."
+  label="REDRAWN wireframes. Left: before. Right: after."
+/>
+
+I now think part of this is a mistake. The last section of this page says why. The evidence for retyping is my observation, not a record.
+
+
+</Iteration>
+
+### Office numbers you can trust
+
+The office can start many inspections in a day across several teams. A count mismatch on the dashboard showed me the numbers did not explain themselves. It traced back to a 30-day default and a status bug.
+
+
+<Iteration
+  version="Dashboard and lists"
+  date="19 Apr - 7 May 2026"
+  trigger="The count mismatch, traced to a 30-day default and a status bug."
+  change="The count cards on the inspections page and in analytics link to the filtered list behind their number. The analytics top row mirrors the overview and states its date range, for example 'Prikaz: poslednjih 30 dana'. Devices filter with category pills."
+>
+
+For one building with many devices the picker also changed. The dropdown became a filterable table and then a three-level select-all picker with a live count of selected devices. That followed the owner's manual QA document, on 26 March and 21 April 2026.
+
+
+</Iteration>
+
+<Iteration
+  version="Where does an inspection stand?"
+  date="2026"
+  trigger="I needed one way to show the state of one inspection in the office app."
+  change="I compared three options and chose the steps."
+>
+
+<Evidence
+  src={statusA}
+  alt="Option A. A history list with times."
+  label="REDRAWN WIREFRAME"
+/>
+
+<Evidence
+  src={statusB}
+  alt="Option B. One status label with detail boxes."
+  label="REDRAWN WIREFRAME"
+/>
+
+<Evidence
+  src={statusC}
+  alt="Option C, chosen. Four steps in a row, two done, one current, one to come."
+  label="REDRAWN WIREFRAME"
+/>
+
+A, an activity log, is good for checking what happened. B, one status label, hides the steps before and after. C, four steps in a row with a line saying who the inspection waits on, shows finished, current and coming phases at once. A consultant on the team confirmed that the office needs the current state at a glance more than the detail.
+
+
+<Evidence
+  src={officeSteps}
+  alt="The office app with an inspection shown as four steps. Scheduled and In progress are done, Waiting for approval is current. A line below says it is waiting for the office's signature."
+  label="DEMO DATA"
+/>
+
+<Evidence
+  src={officeFiltered}
+  alt="The office inspections list after a click on the 'In progress' count card. The In progress filter is on, the date range 1 to 30 November 2026 is shown, and the list holds the one matching inspection."
+  label="DEMO DATA"
+/>
+
+<Evidence
+  src={officeAnalytics}
+  alt="Top of the office analytics page. Range buttons from 30 days to all time, the same five count cards as the inspections page, and a line under them: 'Showing: last 30 days. The inspections overview shows all time.'"
+  label="DEMO DATA"
+/>
+
+</Iteration>
+
+### Smaller changes
+
+On 10 March 2026 I dropped the first dark theme after older users reported that a very dark theme, or one that was not grayscale, was hard to use. On phones I added a bottom tab bar with five tabs and a raised scan button, and moved the equipment page to the profile, so that buttons stopped hiding behind the bottom navigation.
+
+</Iterations>
+
+<Findings>
+
+I tested in the field and through QA. Inspectors used two builds side by side that differed in the date entry and the button size. I have no task times or error rates.
+
+
+The rest came from field use and QA. The client's inspectors used the builds, and I went through four written QA rounds with the client. The 22-item report of 7 May found the quick-fill problem. The field visits found the glove problem. Each finding changed the design, and the iterations above show how.
+
+
+<Finding who="QA round, 7 May 2026" task="the finish step with a failed device.">
+Quick-fill offered 'all in order' when a device had failed. Fixed in V4.
+</Finding>
+
+<Finding who="One inspector in a basement garage" task="entering a result in gloves, then with wet fingers.">
+He could not enter it either way. Results became full-width cards and touch sizes became tokens. Wet fingers are still unsolved.
+</Finding>
+
+<Finding who="The office, on the dashboard" task="reading a count and comparing it with the list.">
+The numbers did not match. The cause was a 30-day default and a status bug. Count cards now link to the filtered list, and analytics states its date range.
+</Finding>
+
+The test I would run next: three to five inspectors aged 55 or older, one of them new to the app, finishing an inspection that has a failed device. I would measure the time to finish one device check.
+
+
+</Findings>
+
+<Prototype href="/work/mbs-kontrolor/files/prototype/index.html">
+
+An interactive prototype of the finish step. It has the first version and the final version. I rebuilt the finish flow as an animated HTML prototype, from my wireframe for the first version and from the shipped app for the final one. The final version is simplified, because the real flow has one more step. Try finishing an inspection in each version, with and without a failed device.
+
+
+<Evidence
+  src={protoFirst}
+  alt="Prototype, first version. One pop-up with the counts, a small signature field and a Finish button."
+  label="PROTOTYPE"
+/>
+
+<Evidence
+  src={protoFinal}
+  alt="Prototype, final version, step three of five, remarks. A warning says some devices are not in order and the remark must be typed by hand. The Next button is off."
+  label="PROTOTYPE"
+/>
+
+<div className="proto-embed">
+  <iframe
+    src="/work/mbs-kontrolor/files/prototype/index.html"
+    title="Interactive prototype of the finish step, first and final version"
+    loading="lazy"
+  ></iframe>
+</div>
+
+<p className="proto-phone-only">
+  The prototype is built for a wider screen. <a href="/work/mbs-kontrolor/files/prototype/index.html">Open it on its own page</a>.
+</p>
+
+<p className="proto-embed">
+  <a href="/work/mbs-kontrolor/files/prototype/index.html">Open the prototype on its own page</a>
+</p>
+
+</Prototype>
+
+## Trade-offs
+
+| Decision | What I gave up | Why | What it cost |
+| --- | --- | --- | --- |
+| "All in order" quick-fill only when every device passed | The shortcut on every inspection | The 7 May QA round found it could put "all in order" on a failed device and write a false sentence into a legal record | On a failed device the inspector types the remark by hand, often in a basement |
+| A guided finish with steps that cannot be skipped | The fast one pop-up finish of the first version | The record is a legal document with two signatures and required remarks, and the first version missed both | A slower finish, by my estimate up to three minutes, never measured |
+| The device form opens with the values from the last inspection | A blank form where every value is entered fresh | A device rarely changes between inspections and inspectors retyped the same values | A measured value can be confirmed without being measured. I now think part of this was a mistake |
+| No offline cache in the phone app | Opening the app without signal | Random logouts and stale pages hurt trust more than offline helped | The app needs a connection to open. Results entered without signal are kept and sent later |
+
+<Outcome>
+
+Live since June 2026, in daily use. Client's count, Nov 2026: 7 inspectors use it every working day, 18 at peak, and 94 inspections have been finished through it.
+
+One inspection is one building through its whole lifecycle, from scheduling to the signed record. It can take several days. One inspector can do it alone, more often two to four work on it together, and on large buildings with many systems up to 18.
+
+
+These are the client's numbers and I did not measure them myself. They say the product is used every day. They say nothing about whether the work is fast or comfortable.
+
+
+Adoption took two to three weeks on average after teaching sessions, shorter for some inspectors and longer for others. Before that, about three months went on showing that the new flow helps, because the industry was fully manual and users resisted change. That is my account and not a measured figure.
+
+
+</Outcome>
+
+<StillWrong>
+
+1. **No signal.** Results entered without signal are kept on the phone and sent later, but the app needs a connection to open. It is not an offline app yet.
+
+
+2. **Pre-filled measurements.** Charge mass and pressure are pre-filled like everything else, so a number can be confirmed without being measured. I would show the last value as a reference and make the inspector type the new one.
+
+
+3. **Unchecked devices.** The summary shows how many devices were not checked and lets the inspector go on. Sometimes that is right, for example a locked room. The step should ask for a reason and put it in the record.
+
+
+4. **Wet hands.** Unsolved. No button size helps when the screen cannot read the finger. The cheapest thing to try is a stylus on a lanyard.
+
+
+5. **Typing in a basement.** When a device fails, the remark is free text on a phone keyboard. A short list of common faults would be faster, and each item would name a fault.
+
+
+6. **Accessibility is not audited.** The code has labels, focus rings and a reduced-motion query. I ran no WCAG audit and no screen-reader test, and I did not measure contrast.
+
+
+</StillWrong>
+

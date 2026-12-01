@@ -1,0 +1,312 @@
+---
+slug: top-eleven-assistant
+title: "Top Eleven: Assistant Manager"
+oneLine: Top Eleven rewards managers who show up several times a day. Assistant Manager lets a busy manager hand the daily routine to their assistant, keep the part they enjoy, and come back once a day to a short briefing.
+template: ux-case
+departments:
+  - product
+order:
+  product: 1
+roleShort: UX designer
+labels: [Case Study, UX Design, Unsolicited Concept]
+studio: Self-initiated
+years: "2026"
+proof: concept
+origin: self-initiated
+spec:
+  role: UX designer on my own initiative. Research, flows, wireframes, prototype, monetization model
+  team: Solo
+  dates: 15 - 30 Nov 2026
+  platform: Top Eleven, landscape on phones, played on Windows through Google Play Games
+  tools: Google Play Games on Windows and a vivo X200 Ultra phone for play sessions and captures, Google Docs for writing, notebook sketches and Figma for the wireframes and user flow concept, Claude Code and Codex for the prototype
+  status: Unsolicited concept, not made with or for Nordeus. Not tested with other players yet
+  mine: The play sessions and captures, the research, the problem framing, the feature concept, flows, wireframes, the prototype, interaction and copy decisions, the monetization rules
+  notMine: Top Eleven itself, its screens, rules and art. I have no access to Nordeus data
+evidence:
+  - study
+  - wireframe
+  - prototype
+cover: ../../assets/projects/top-eleven-assistant/proto-briefing.jpg
+coverAlt: My prototype of the Assistant Report, in the style of the game, with the pass on and a new Daily briefing at the top. Needs you lists a contract that ends today, a transfer offer and an event that ends tonight. Coming up shows a match against a stronger team. Collected for you waits for one tap.
+minor: false
+---
+
+import builder1 from '../../assets/projects/top-eleven-assistant/builder-1.jpg';
+import report3 from '../../assets/projects/top-eleven-assistant/report-3.jpg';
+import reportToday from '../../assets/projects/top-eleven-assistant/assistant-report-today.jpg';
+import routineAsIs from '../../assets/projects/top-eleven-assistant/routine-as-is.png';
+import routineToBe from '../../assets/projects/top-eleven-assistant/routine-to-be.png';
+import wireframesRoutine from '../../assets/projects/top-eleven-assistant/wireframes-routine.png';
+import beforeWire from '../../assets/projects/top-eleven-assistant/before-wireframe-a.jpg';
+import afterRepeat from '../../assets/projects/top-eleven-assistant/after-repeat-daily.jpg';
+import protoBriefingSkip from '../../assets/projects/top-eleven-assistant/proto-briefing-skip.jpg';
+import protoPush from '../../assets/projects/top-eleven-assistant/proto-push.jpg';
+import protoPass from '../../assets/projects/top-eleven-assistant/proto-pass.jpg';
+
+<Brief>
+**Not made with or for Nordeus.**
+
+| Part | In short |
+| --- | --- |
+| **Problem** | Top Eleven's daily routine rewards managers who show up several times a day. Players who have stayed for years and now have less free time fall behind. |
+| **What I designed** | Assistant Manager: a routine board where each task is Assistant, Remind me or Myself, a Daily briefing when the manager opens the game, and an optional pass. A playable prototype with original art and fictional numbers. |
+| **What I tested** | My own training sessions in the game, and my wireframes and prototype against screen recordings of my own club. Nobody else has played it yet. |
+| **What I would test next** | A walkthrough with five long-time players, then a fake-door test of the routine board. |
+
+- **The problem.** Top Eleven is 16 years old, and its daily routine is what wins: daily rewards and gifts, contracts and offers, sponsor tasks, training, rests before kickoff, events and the post-match review. Players who have stayed for ten years or more describe it as time consuming. When they cannot keep up, their club falls behind. I think that is one reason veterans leave, and only Nordeus's data can say how big a reason.
+- **The business side.** Free: a daily briefing, reminders for everything, and one task handed to the assistant. A 7 or 30 day pass hands over the whole routine and removes the ads, with their rewards delivered once a day. The assistant never does more than I could have done myself if I had opened the game on time, with my own resources.
+
+Nordeus did not ask for this and has not seen it. I have no access to their data. The review counts below are my own tally of public reviews and posts.
+</Brief>
+
+<Users>
+I have played Top Eleven three times: around 2018, again while I worked at PlayStudios and used it as a free-to-play reference, and now. Each time, the matches kept me interested. The daily routine wore me out.
+
+<Evidence
+  src={routineAsIs}
+  alt="Timeline of a steady free-to-play manager's day: a morning visit for free resources from ads, rewards and training, a short midday visit, getting the squad 100% ready before the 20:30 kickoff, and the match. Three to four visits and about 30 minutes, with red markers: the routine decides when you play, the same chores every day, a missed window costs rewards or condition, and the fun parts get squeezed."
+  label="STUDY"
+/>
+
+[Open the diagram full size](/work/top-eleven-assistant/files/diagrams/routine-as-is.png)
+
+The diagram shows a steady free-to-play manager's day as I estimate it from my own play and published routines: three to four visits and about 30 minutes, and five or more visits and one to two hours for a hardcore manager. Training and checking the team after it alone take me 10 to 20 minutes a day. I would like someone to do the routine for me, or at least make it smaller, so I can focus on the matches or on training.
+
+**Who this is for:** a manager who loves the game but cannot be there three or four times a day. Often a long-time player, often someone coming back after a break. I am the first user, so my experience counts once.
+
+**Who it must not hurt:** players who enjoy running every part of the club, and every player who plays without paying. The feature has to stay optional, and it must not make the game feel more pay to win.
+</Users>
+
+## What I found
+
+**1. The routine is how you win.** Players say it in their reviews: "Really important to train daily, do events, watch ads and attend matches." "I can still win if I visit daily to train the squad." The game is built that way. Daily rewards grow over a 7-day cycle, and the [help page](https://nordeus.helpshift.com/hc/en/3-top-eleven-be-a-soccer-manager/faq/755-how-to-get-daily-rewards/) says: "if you skip one day the cycle will start over." Special Sponsor rewards "have to be claimed before the event ends". Player guides teach the same thing. Mamun Prefer Gaming calls it [the biggest secret in Top Eleven](https://www.youtube.com/watch?v=XB3OpeWJkbo): "be consistent every day." Mastermind FC's [daily routine for free players](https://www.youtube.com/watch?v=CQIRZiaaMcw) has four steps: claim the free daily resources, which mostly means watching ads, train without losing condition, keep the squad 100% ready, and analyze the opponent and set tactics.
+
+**2. The players grew up with the game.** In 420 recent Google Play reviews, 46 people say they have played for ten years or more: "Still playing after 14 years", "15 years running now". One calls the game "time consuming bit repetative". Time is not the loudest complaint, though. Pay to win is, in 34% of all reviews and 56% of the low ones. So any paid help has to be designed so it does not look like pay to win.
+
+**3. Chores and strategy are different things.** The same guides also teach real skill: [light drills for the starters and hard ones for the bench](https://www.youtube.com/watch?v=ZPKRtWP1DJQ), and [saving packs for the semi-finals and finals](https://www.youtube.com/watch?v=0Pce3vZkjAk) instead of spending them early. That is where good managers win, and it is the part hardcore players enjoy. So the assistant should take the chores and leave the strategy, and give players the time for it.
+
+**4. One part of the routine in depth: training.** To learn what a handed-over task needs, I logged three real training sessions in my own club.
+
+<Evidence
+  src={builder1}
+  alt="Top Eleven Select Drills screen. Use Your Head and Warm-up sit in two slots. The tray shows 7 players, four empty Teamplay bars, minus 2.25 percent condition and Confirm."
+  label="STUDY"
+/>
+
+| Session | Setup | Condition spent | Teamplay earned |
+| --- | --- | --- | --- |
+| 1 | 7 players, 2 drills | 2.25% | 0 |
+| 2 | 8 players, same 2 drills | 2.25% | 0 |
+| 3 | 8 players, 4 drills | 5.25% | Defense 2, Possession 2 |
+
+The tray warned me with empty Teamplay bars, but did not say why. The reason only came in the report, after the condition was spent, one rule at a time: "We need 8 players to get Condition Teamplay from Drills", then that the drills were too similar, then "We need 3 players with attack roles to get Attack Teamplay from Drills". Two sessions cost 4.5% condition and earned nothing.
+
+<Evidence
+  src={report3}
+  alt="Top Eleven training report after session 3. Defense and Possession show 2 of 10, Attack and Condition show 0. A sentence at the bottom says 3 players with attack roles are needed."
+  label="STUDY"
+/>
+
+So a task worth handing over is one the manager has already figured out, and the assistant has to check the same rules before it spends anything.
+
+**5. What already exists.** Quick Training picks drills, but you still have to be there. Nothing lets a manager hand over the routine. A [2021 player guide](https://www.levelwinner.com/top-eleven-2021-beginners-guide-15-tips-tricks-strategies-to-properly-manage-your-squad/) says it plainly: "this isn't like Football Manager, where you can delegate all the training to your assistant manager." [Football Manager Mobile](https://www.footballmanager.com/fm26/features/football-manager-26-mobile-new-features-showcase) lets you delegate while "retaining your team selection and tactics when you go on holiday", but it is single-player, so it never has to be fair between players. Top Eleven does.
+
+<Evidence
+  src={reportToday}
+  alt="Top Eleven Assistant Report today. Daily Gifts requests for Treatment, Morale Booster, Rest and Skill Boost, a Season in Review banner, and Squad notices about two retired players and a player who got a new star, each with a green action button."
+  label="STUDY"
+/>
+
+The Assistant Report already speaks for my staff every day. It reports, but it takes no instructions. That makes it the right home. I chose the assistant over a Mentor because a Mentor is a character I collect for boosts, and the assistant is the one who already reports to me.
+
+## The insight
+
+**The routine is the backbone of Top Eleven, but it was built for someone with free time. Many of the players who stayed for a decade have less of it now.**
+
+How might we let a manager choose which part of the club they run themselves, and hand over the rest without losing what they would have earned? Four principles held every decision:
+
+1. **I decide first.** Nothing is handed over until I have chosen it and seen the rules. I can take any task back at any time.
+2. **It explains itself.** Everything the assistant does or skips comes with one sentence that says why, and the next decision that is mine.
+3. **Chores, never strategy.** The assistant collects, claims and repeats. Formation, tactics, when to spend packs and who to sign stay with the player. The one lineup change it can make is swapping a tired starter for a rested bench player, and only if I hand that task over.
+4. **Never more than I could do myself.** The assistant only does what I would have done if I had opened the game on time, with my own items. It never spends Tokens or club money, never watches ads, never buys or sells players.
+
+<Flow>
+I set my routine once. Every day the assistant runs its part within my rules. I still open the game once a day, and the briefing tells me what needs me and hands me what was collected.
+
+<Evidence
+  src={routineToBe}
+  alt="Diagram of the proposed flow. Once: pick a focus and adjust the routine board where each task is Assistant, Remind me or Myself. Every day: the assistant runs its tasks within my rules. When I open the game: the Daily briefing shows Needs you, Coming up, and what was collected for me. A lane at the bottom lists what is always mine: transfers, contracts, events and strategy. Three to four visits a day become one."
+  label="WIREFRAME"
+/>
+
+[Open the diagram full size](/work/top-eleven-assistant/files/diagrams/routine-to-be.png)
+</Flow>
+
+<Wireframes>
+Fourteen tasks with three settings each is a lot to ask from anyone. I sketched two ways to set the routine: **A, a task matrix,** where every task has its own switch, and **B, focus presets,** where I pick "I run the matches", "I run training" or "Busy week" and the board fills itself. Most players will not set fourteen switches, so I picked presets first, with the matrix underneath for anyone who wants to fine-tune. The wireframe shows B as two steps. In the prototype both are one screen: the focus cards on top and the board under them, so the board changes as I pick.
+
+<Evidence
+  src={wireframesRoutine}
+  alt="Two wireframe approaches for the routine board on landscape phone screens. A, task matrix: every task with a three-state control. B, focus presets: three big cards, then the board pre-filled. B is tagged as picked."
+  label="WIREFRAME"
+/>
+
+[Open the wireframes full size](/work/top-eleven-assistant/files/diagrams/wireframes-routine.png)
+</Wireframes>
+
+<Iterations>
+<Iteration
+  version="Start simple: training"
+  date="Round 1"
+  trigger="Training was the task I did most every day. It is repetitive, and harder than collecting resources, because getting the best result has real logic behind it"
+  change="An assistant that repeats my training under my own rules: a time, a condition limit and a match window. Extra task slots would be the thing players buy."
+/>
+<Iteration
+  version="Make it feel like the game"
+  date="Round 2"
+  trigger="I put my wireframes next to screen recordings of my own club. Nobody thinks about training while reading the report. They think about it right after a session that went well"
+  change="Repeat daily in the Training Report, next to the game's own Select players button, right after a session that went well. The check reuses the match Preparation checklist."
+>
+**Before, from Round 1.** Training only. Everything starts from a Duties button in the Assistant Report, then a Duties list with one free slot and two locked ones, then a setup screen with a preview.
+
+<Evidence
+  src={beforeWire}
+  alt="Before: landscape wireframe where everything starts from a Duties button in the Assistant Report, then a Duties list, then a setup screen with a preview."
+  label="WIREFRAME"
+/>
+
+**After.** The same setup now opens from Repeat daily in the Training Report. The rules and the preview stayed.
+
+<Evidence
+  src={afterRepeat}
+  alt="After: the footer of the Training Report in the prototype, with the game's own Select players button and my new Repeat daily button next to it."
+  label="PROTOTYPE"
+/>
+</Iteration>
+<Iteration
+  version="Everything that could be automated"
+  date="Round 3"
+  trigger="I sat down and listed everything in my day that could be automated and found 13 tasks. Then I checked the list against YouTube guides on the best daily routine and added one I had missed: rests before kickoff"
+  change="From one training task with slots to a routine board of 14 tasks, with focus presets so nobody has to set 14 switches. The board lives in the Assistant Report because it plans my whole day. Repeat daily stays as the shortcut for training. The two wireframes above show this board. The free slot became one task for the assistant, and the locked slots became the pass."
+/>
+<Iteration
+  version="Chores, not strategy"
+  date="Round 4"
+  trigger="The same guides showed how much strategy sits behind this game, and how it spreads: one player works out a trick and shares it with everyone. The chores, meanwhile, stay the same every day"
+  change="The assistant takes only the chores. Strategy stays manual, because it is the most interesting part of the game. I also added ad-free to the pass, which makes the feature stronger and more attractive to new players, not only to veterans."
+/>
+</Iterations>
+
+<Prototype>
+The prototype is HTML, built from my flows, wireframes and rules. The art is original and the numbers are fictional. Open My routine from the Assistant Report, pick a focus, then use the demo bar to come back in 2 days. Turn the pass on to hand over everything, or switch the squad to Tired to see a skip.
+
+<a href="/work/top-eleven-assistant/files/prototype/assistant-manager.html"><img src="/work/top-eleven-assistant/files/media/play-poster.jpg" alt="Play the prototype: the routine board with focus presets. Opens the interactive prototype full screen." width="1600" height="900" loading="lazy" style="width:100%;height:auto;" /></a>
+
+<p style="margin-bottom:2rem"><a href="/work/top-eleven-assistant/files/prototype/assistant-manager.html"><strong>Play the prototype full screen</strong></a></p>
+
+**How to use it.** Below the game screen there is a demo bar. It is not part of the game, it only lets you play with time and state. **Fresh squad** and **Tired squad** set the squad's condition, **Come back in 2 days** skips time and shows what the assistant did, **Pass: off / on** switches between the free version and the pass, **Pause task** pauses the training task, **Reset** starts over, and **Guide** opens the full legend inside the prototype. A quick path: My routine, pick a focus, Save routine, Come back in 2 days, Receive all. Then switch to Tired squad, come back again and press Train now.
+
+<details>
+<summary><strong>Legend: every button that works in the prototype</strong></summary>
+
+| Screen | Button | What it does |
+| --- | --- | --- |
+| Home | ASSISTANT REPORT (right menu) | Opens the Assistant Report with the Daily briefing |
+| Home | Training (left menu icon) | Opens the Training hub |
+| Daily briefing | MY ROUTINE | Opens the routine board |
+| Daily briefing | RECEIVE ALL | Takes what the assistant collected into my resources |
+| Daily briefing | SHOW ALL / HIDE | Opens or closes the list of what the assistant did |
+| Daily briefing | TRAIN NOW | Trains myself. After a skip it asks first: USE A REST FIRST, TRAIN ANYWAY or CANCEL |
+| Daily briefing | EDIT RULES | Opens the training rules |
+| Daily briefing | Push banner | Opens the briefing. It appears when a contract ends today |
+| My routine | Focus cards | I RUN THE MATCHES, I RUN TRAINING, BUSY WEEK or CUSTOM fill the board |
+| My routine | ASSISTANT / REMIND ME / MYSELF | Who handles a task. Greyed options say why |
+| My routine | ASSISTANT with a padlock | Free allows one Assistant task. Another one opens the pass |
+| My routine | RULES > | Opens the training rules |
+| My routine | SAVE ROUTINE / CANCEL | Keeps the board or closes without saving |
+| Training hub | START TRAINING SESSION | Runs a quick session and shows the Training Report |
+| Training hub | SET UP, PAUSE / RESUME, EDIT | Creates, pauses or edits the training task |
+| Training hub | MY ROUTINE (chip) | Opens the routine board |
+| Training Report | REPEAT DAILY | Opens the training rules with this session filled in |
+| Training rules | Saved session cards | Which session the assistant repeats |
+| Training rules | 12:00 / 18:00 / 21:00 | Latest time to train if I have not trained myself |
+| Training rules | Minus and plus | Lowest squad condition I accept, 60 to 90% |
+| Training rules | Match toggle | Skip if a match starts within 2 hours |
+| Training rules | SET TASK / CANCEL / REMOVE TASK | Approves, closes, or removes the task with Undo |
+| Pass sheet | 7 DAYS / 30 DAYS | Pass length, fictional prices |
+| Pass sheet | GET PASS (DEMO) / NOT NOW | Turns the pass on, nothing is bought, or closes the sheet |
+
+Every other game button shows a short "not part of this prototype" note.
+
+</details>
+
+**1. My routine.** I pick what I want to run myself, and the board fills in. Every task can be Assistant, Remind me or Myself. Some choices are not offered, and the row says why: contracts and transfers spend club money, events are mine to play, and the assistant never watches ads. Without the pass, one task goes to the assistant. With the pass, the ads are gone and their rewards arrive once a day.
+
+<video src="/work/top-eleven-assistant/files/media/motion-routine.mp4" poster="/work/top-eleven-assistant/files/media/motion-routine-poster.jpg" autoplay muted loop playsinline width="100%" aria-label="Animation: choosing focus presets fills the routine board, the switches move and the summary at the bottom counts the tasks."></video>
+
+**2. One task in depth: training.** Each task has its own rule. For training it is a time, a condition limit and a match window, with a check of tomorrow's squad in the style of the match Preparation checklist. It warns that Attack would earn nothing, the rule that cost me condition in my own sessions, but does not block.
+
+<video src="/work/top-eleven-assistant/files/media/motion-verdict.mp4" poster="/work/top-eleven-assistant/files/media/motion-verdict-poster.jpg" autoplay muted loop playsinline width="100%" aria-label="Animation: the squad switches from fresh to tired and the verdict changes from Would run to Would skip."></video>
+
+**3. The Daily briefing.** When I open the game, the top of the Assistant Report answers three questions in order: what needs me, what is coming up, and what the assistant did. Needs you holds only decisions, like a contract that ends today. What the assistant collected waits for one tap, so the daily reward still counts on my visit. The cover of this page shows the briefing with the pass on. Without the pass, the chores I did not hand over wait in one line under Coming up:
+
+<Evidence
+  src={protoBriefingSkip}
+  alt="Prototype Daily briefing without the pass and with a tired squad. Needs you: training skipped because condition would have dropped below my limit, nothing spent, a contract that ends today, a transfer offer and an event. Coming up: a match against a stronger team and one line of chores ready when I am."
+  label="PROTOTYPE"
+/>
+
+<video src="/work/top-eleven-assistant/files/media/motion-return.mp4" poster="/work/top-eleven-assistant/files/media/motion-return-poster.jpg" autoplay muted loop playsinline width="100%" aria-label="Animation: time skips forward and the Daily briefing appears, then what was collected moves into the resource bar with one tap."></video>
+
+**Notifications only when it cannot wait.** A skipped training session waits for the briefing. A push goes out only when a decision expires, like a contract that ends today.
+
+<Evidence
+  src={protoPush}
+  alt="Prototype push notification: Assistant, D. Marlow's contract ends today. Renew or release before midnight."
+  label="PROTOTYPE"
+/>
+
+**Phone and PC.** The game is landscape on phones and runs on PC through Google Play Games, which is how I played it. Main actions sit bottom right, where the game already puts Confirm and where a thumb rests, and nothing depends on hover, so the same screens work with a mouse.
+</Prototype>
+
+## The business side: Assistant Manager Pass
+
+<Evidence
+  src={protoPass}
+  alt="Prototype Assistant Manager Pass sheet: 7 days or 30 days, the assistant on every task of the routine, a red box listing what the pass never does, and prices in Tokens marked fictional."
+  label="PROTOTYPE"
+/>
+
+| | Free | Pass, 7 or 30 days |
+| --- | --- | --- |
+| Daily briefing and reminders | Every task | Every task |
+| Tasks handed to the assistant | One of my choice | All that can be handed over |
+| Ads for free resources | Watch to claim | No ads, rewards delivered once a day |
+
+**What the pass never does:** spend Tokens or club money, buy or sell players, renew contracts, play events or change tactics. Removing the ads gives exactly what an attentive player gets by watching them, so it stays inside the rule. Nordeus already sells a [Monthly card](https://nordeus.helpshift.com/hc/en/3-top-eleven-be-a-soccer-manager/faq/720-what-is-the-monthly-card/) that pays out every day you log in for 30 days, so a time-based pass is a format players already know.
+
+**Where it sits.** Playing for free takes time, and paying for everything is expensive. The pass is the step in between, for players who want to enjoy the game but whose time is precious.
+
+**Why Nordeus would want it.** The players most at risk are the loyal ones whose lives got busier. A pass for a busy week keeps them in the game instead of losing them. It removes the extra visits, not the daily one: what the assistant collects waits until I open the game that day. Pass players stop watching ads, so the pass price has to cover the ad revenue they brought, and sessions per day drop too. The bet is that one visit a day from a veteran who stays is worth more than four from one who leaves, and that is what a test should prove.
+
+**The risk.** The pass closes the gap between a busy player and an attentive one. It never puts a paying player ahead of someone who opens the game on time, but it does put them ahead of a busy free player. I would watch that gap and move a task into the free tier if it grows.
+
+<Findings>
+**What I tested so far:** nobody but me. These changed while I reviewed my own prototype:
+
+- **The board asked too much.** Focus presets now fill fourteen tasks in one tap.
+- **The briefing buried the decisions.** Chores pushed a contract that ended today off the screen. Needs you now holds decisions only, and chores wait in one line.
+- **Train now went around my limit.** After a skip, it now offers one of my own Rests first. Training anyway is still possible, but it first says how far below my limit the squad will drop.
+</Findings>
+
+<Outcome>
+A concept ready for its first player test: a walkthrough with five long-time players (set up a routine for a busy week, then explain the briefing), then a fake-door test of the routine board to measure interest before any build. A live test would track veteran churn, reactivation, pass conversion and the reward gap between pass and free players.
+</Outcome>
+
+<StillWrong>
+- **Expiring rewards.** The assistant holds what it collects until I open the game that day. If I do not come back before a reward expires, I lose it, the same as a free player who did not come back. Whether that is too strict is the first thing I would test.
+- **Touch targets.** The board follows the density of the game on a desktop window. On a phone the switches are about 24 px high. A phone layout needs fewer rows per screen and taller switches.
+- **Scale.** Nordeus can see how many visits a day managers make and why veterans leave. If most leave for other reasons, this feature is smaller than I think.
+</StillWrong>
+
+Top Eleven is a game by Nordeus. The screenshots marked STUDY are from my own club and are shown here for critique.

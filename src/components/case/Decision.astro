@@ -1,0 +1,110 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+// One design decision as a comic panel: eyebrow, verb headline, meta line,
+// three labelled text blocks (slots problem, call, result) and a large image.
+// Desktop: text column about 40%, image column about 60%, side swapped by `flip`.
+// Phone: eyebrow, headline, meta, image(s), then the three blocks.
+// Slot `more` adds extra figures under the images (for example more Evidence).
+interface Props {
+  eyebrow: string;
+  title: string;
+  meta?: string;
+  // Optional: a panel can carry HTML in the `more` slot instead (e.g. a rules diagram).
+  image?: ImageMetadata;
+  alt?: string;
+  caption?: string;
+  // SHIPPED BUILD, REDRAWN, PROTOTYPE, DEMO DATA or STUDY (same as Evidence).
+  label: string;
+  flip?: boolean;
+  image2?: ImageMetadata;
+  alt2?: string;
+  caption2?: string;
+  label2?: string;
+  problemTitle?: string;
+  callTitle?: string;
+  resultTitle?: string;
+}
+const {
+  eyebrow,
+  title,
+  meta,
+  image,
+  alt = '',
+  caption,
+  label,
+  flip = false,
+  image2,
+  alt2 = '',
+  caption2,
+  label2,
+  problemTitle = 'The problem',
+  callTitle = 'My call',
+  resultTitle = 'What happened',
+} = Astro.props;
+const has = {
+  problem: Astro.slots.has('problem'),
+  call: Astro.slots.has('call'),
+  result: Astro.slots.has('result'),
+  more: Astro.slots.has('more'),
+};
+const sizes = '(min-width: 900px) 700px, 100vw';
+---
+
+<article class:list={['decision', { 'decision--flip': flip }]}>
+  <header class="decision-head">
+    <p class="decision-eyebrow">{eyebrow}</p>
+    <h2>{title}</h2>
+    {meta && <p class="decision-meta">{meta}</p>}
+  </header>
+  <div class="decision-media">
+    {
+      image && (
+        <figure class="decision-fig">
+          <a
+            class="zoom-link"
+            href={image.src}
+            target="_blank"
+            rel="noopener"
+            aria-label={`Open ${label.toLowerCase()} image full size (opens in a new tab)`}
+          >
+            <Image src={image} alt={`${label}. ${alt}`} widths={[480, 960, 1440]} sizes={sizes} />
+          </a>
+          <figcaption>
+            <strong class="decision-label">{label}</strong>{caption ? ` ${caption}` : ''}
+          </figcaption>
+        </figure>
+      )
+    }
+    {
+      image2 && (
+        <figure class="decision-fig">
+          <a
+            class="zoom-link"
+            href={image2.src}
+            target="_blank"
+            rel="noopener"
+            aria-label={`Open ${(label2 ?? label).toLowerCase()} image full size (opens in a new tab)`}
+          >
+            <Image
+              src={image2}
+              alt={`${label2 ?? label}. ${alt2}`}
+              widths={[480, 960, 1440]}
+              sizes={sizes}
+            />
+          </a>
+          <figcaption>
+            <strong class="decision-label">{label2 ?? label}</strong>
+            {caption2 ? ` ${caption2}` : ''}
+          </figcaption>
+        </figure>
+      )
+    }
+    {has.more && <div class="decision-more"><slot name="more" /></div>}
+  </div>
+  <div class="decision-text">
+    {has.problem && <div><h3>{problemTitle}</h3><slot name="problem" /></div>}
+    {has.call && <div><h3>{callTitle}</h3><slot name="call" /></div>}
+    {has.result && <div><h3>{resultTitle}</h3><slot name="result" /></div>}
+  </div>
+</article>

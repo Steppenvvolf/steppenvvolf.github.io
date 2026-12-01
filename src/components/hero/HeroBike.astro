@@ -1,0 +1,669 @@
+---
+/*
+ * HeroBike: animated motorcycle hero.
+ *
+ * mode="2d" (site default): the biker sticker image, animated "on twos"
+ *   (12 fps, comic signature). No three.js is ever loaded.
+ * mode="3d": lazy toon 3D bike (three.js chunk loaded after first paint and
+ *   only when the hero is near the viewport). Falls back to the 2D engine on
+ *   no WebGL, saveData, a failed load or a lost context.
+ * prefers-reduced-motion: reduce => the still image, no motion at all.
+ *
+ * Public API on the root element:
+ *   el.heroBike.setProgress(p)  p 0..1 (scroll): 0 parked, 0..0.3 rev and turn,
+ *                               0.3..1 launch off to the right. Scrubbable.
+ *   el.heroBike.rev()           rev the engine
+ *   el.heroBike.engine          'none' | 'sprite' | 'three'
+ */
+interface Props {
+  mode?: '3d' | '2d';
+  class?: string;
+  /** Fraction of the stage height where the wheels touch the ground (0..1). */
+  ground?: number;
+}
+const { mode = '3d', class: className, ground = 0.8 } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const poster = `${base}hero/hero-biker.webp`;
+const modelUrl = `${base}models/bike.glb`;
+---
+
+<div
+  class:list={['hero-bike', className]}
+  data-hero-bike
+  data-mode={mode}
+  data-state="idle"
+  data-engine="none"
+  data-model={modelUrl}
+  data-ground={ground}
+  style={`--hb-ground:${ground * 100}%`}
+>
+  <canvas class="hb-canvas" aria-hidden="true" data-cursor="hand"></canvas>
+  <div class="hb-sprite" data-cursor="hand">
+    <div class="hb-pose">
+      <div class="hb-flip">
+        <img
+          class="hb-poster"
+          src={poster}
+          srcset={`${base}hero/hero-biker-560.webp 560w, ${poster} 1100w`}
+          sizes="(min-width: 900px) min(42vw, 600px), 90vw"
+          width="1100"
+          height="1507"
+          alt="A bearded biker in a leather jacket on a flame-painted motorcycle, throwing the horns."
+          decoding="async"
+          fetchpriority="high"
+          draggable="false"
+        />
+      </div>
+    </div>
+  </div>
+  <div class="hb-fx hb-lines" aria-hidden="true"></div>
+  <div class="hb-fx hb-puffs" aria-hidden="true"></div>
+  <div class="hb-controls">
+    <button class="hb-btn hb-rev" type="button">Rev the engine</button>
+    <button class="hb-btn hb-pause" type="button">Pause motion</button>
+  </div>
+</div>
+
+<style is:global>
+  .hero-bike {
+    --hb-ink: #131211;
+    --hb-cream: #f0e7d5;
+    --hb-gold: #f2ca46;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 320px;
+    overflow: hidden;
+    container-type: size;
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .hero-bike .hb-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    opacity: 0;
+    transition: opacity 0.35s steps(4, end);
+  }
+  .hero-bike[data-engine='three'][data-state='live'] .hb-canvas {
+    opacity: 1;
+  }
+  .hero-bike[data-engine='three'][data-state='live'] .hb-sprite {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .hero-bike .hb-sprite {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    /* the wheel contact of the sticker sits at about 94.5% of its height */
+    padding-bottom: calc(
+      100cqh * (1 - var(--hb-ground-n, 0.8)) - 0.055 * min(78cqh, 92cqw * 1.37, 767px)
+    );
+    pointer-events: none;
+    transition: opacity 0.35s steps(4, end);
+  }
+  .hero-bike .hb-pose {
+    position: relative;
+    width: min(560px, 92cqw, calc(78cqh * 1100 / 1507));
+    aspect-ratio: 1100 / 1507;
+    will-change: transform;
+    pointer-events: none;
+    transform-origin: 63% 93%;
+  }
+  .hero-bike[data-engine='sprite'][data-state='live'] .hb-pose {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .hero-bike .hb-flip {
+    width: 100%;
+    height: 100%;
+  }
+  .hero-bike .hb-poster {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .hero-bike .hb-fx {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .hero-bike .hb-puff {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 50%;
+    background: var(--hb-cream);
+    border: 3px solid var(--hb-ink);
+    box-shadow: inset -5px -5px 0 rgba(19, 18, 17, 0.1);
+    will-change: transform, opacity;
+  }
+  .hero-bike .hb-line {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100px;
+    height: 6px;
+    background: var(--hb-cream);
+    clip-path: polygon(0 50%, 100% 0, 100% 100%);
+    transform-origin: 100% 50%;
+    opacity: 0;
+    will-change: transform, opacity;
+  }
+  .hero-bike .hb-line-gold {
+    background: var(--hb-gold);
+    height: 4px;
+  }
+  .hero-bike .hb-controls {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: none;
+    gap: 8px;
+    flex-wrap: wrap;
+    z-index: 2;
+  }
+  .hero-bike[data-state='live'] .hb-controls {
+    display: flex;
+  }
+  .hero-bike .hb-btn {
+    font-family: var(--font-display, Impact, sans-serif);
+    font-size: 0.8125rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    min-height: 32px;
+    padding: 4px 12px;
+    color: var(--hb-ink);
+    background: var(--hb-cream);
+    border: 2px solid var(--hb-ink);
+    border-radius: 2px;
+    box-shadow: 3px 3px 0 var(--hb-ink);
+    cursor: pointer;
+  }
+  /* The bike itself is the rev control for pointers; this button is for keyboards. */
+  .hero-bike .hb-rev:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hero-bike .hb-rev {
+    background: var(--hb-gold);
+  }
+  .hero-bike .hb-sprite,
+  .hero-bike .hb-canvas {
+    cursor: var(--cur-hand, pointer), pointer;
+  }
+  .hero-bike .hb-btn:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--hb-ink);
+  }
+  .hero-bike .hb-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--hb-ink);
+  }
+  .hero-bike .hb-btn:focus-visible {
+    outline: 3px solid var(--hb-gold);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-bike .hb-canvas,
+    .hero-bike .hb-sprite {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  /* ------------------------------------------------------------------ *
+   * Engine selection, the 2D "on twos" sprite engine and the public API.
+   * three.js is only reached through the dynamic import in start3d().
+   * ------------------------------------------------------------------ */
+  interface Ctl {
+    setProgress(p: number): void;
+    rev(): void;
+    setPaused(b: boolean): void;
+    dispose(): void;
+  }
+  type Engine = 'none' | 'sprite' | 'three';
+
+  const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const smooth = (a: number, b: number, x: number) => {
+    const t = clamp((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const TWOS = 1 / 12;
+
+  /* ----------------------------- 2D engine ---------------------------- */
+  function createSprite(root: HTMLElement): Ctl {
+    const pose = root.querySelector<HTMLElement>('.hb-pose')!;
+    const flipEl = root.querySelector<HTMLElement>('.hb-flip')!;
+    const linesLayer = root.querySelector<HTMLElement>('.hb-lines')!;
+    const puffLayer = root.querySelector<HTMLElement>('.hb-puffs')!;
+
+    const lineEls: HTMLElement[] = [];
+    const lineSeeds: { y: number; len: number; gap: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const el = document.createElement('i');
+      el.className = i % 4 === 0 ? 'hb-line hb-line-gold' : 'hb-line';
+      linesLayer.appendChild(el);
+      lineEls.push(el);
+      lineSeeds.push({ y: (i / 11) * 2 - 1, len: 0.45 + ((i * 37) % 11) / 18, gap: ((i * 53) % 7) / 7 });
+    }
+    interface Puff {
+      el: HTMLElement;
+      on: boolean;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      age: number;
+      life: number;
+      s0: number;
+      s1: number;
+    }
+    const puffs: Puff[] = [];
+    for (let i = 0; i < 14; i++) {
+      const el = document.createElement('i');
+      el.className = 'hb-puff';
+      el.style.display = 'none';
+      puffLayer.appendChild(el);
+      puffs.push({ el, on: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, s0: 10, s1: 40 });
+    }
+
+    let progTarget = 0;
+    let prog = 0;
+    let progVel = 0;
+    let paused = false;
+    let revT = 0;
+    let burst = 0;
+    let burstTimer = 0;
+    let emitAcc = 0;
+    let dirty = true;
+    let disposed = false;
+    let inView = true;
+    let flip = 1; // 1: facing left (as drawn), -1: mirrored, facing right
+    const ptr = { x: 0, tx: 0 };
+    const REV_TIME = 0.6;
+    let poseW = 1;
+    let poseH = 1;
+    let baseL = 0;
+    let baseT = 0;
+    let rootW = 1;
+
+    const measure = () => {
+      poseW = pose.offsetWidth;
+      poseH = pose.offsetHeight;
+      baseL = pose.offsetLeft;
+      baseT = pose.offsetTop;
+      rootW = root.clientWidth;
+      dirty = true;
+    };
+
+    function emit(dir: number, ox: number, oy: number) {
+      const p = puffs.find((q) => !q.on);
+      if (!p) return;
+      const k = poseW / 500;
+      p.on = true;
+      p.age = 0;
+      p.life = 0.55 + Math.random() * 0.35;
+      p.x = ox + (Math.random() - 0.5) * 10;
+      p.y = oy + (Math.random() - 0.5) * 10;
+      p.vx = dir * (130 + Math.random() * 110) * k;
+      p.vy = -(10 + Math.random() * 40) * k;
+      p.s0 = (18 + Math.random() * 10) * k;
+      p.s1 = (70 + Math.random() * 40) * k;
+      p.el.style.display = '';
+    }
+
+    function step(dt: number) {
+      const prev = prog;
+      prog += (progTarget - prog) * (1 - Math.exp(-dt * 9));
+      if (Math.abs(progTarget - prog) < 1e-3) prog = progTarget;
+      progVel = lerp(progVel, Math.abs(prog - prev) / dt, 0.3);
+      ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 7));
+      if (revT > 0) revT = Math.max(0, revT - dt);
+      const env = revT / REV_TIME;
+
+      const v = clamp((prog - 0.3) / 0.7);
+      flip = prog >= 0.3 ? -1 : 1;
+      const speed = smooth(0.12, 0.75, v);
+
+      const revP = smooth(0, 0.06, prog) * (0.35 + 0.65 * (1 - smooth(0.3, 1, prog)));
+      const rev = Math.max(env, revP);
+      const idle = paused ? 0 : 1;
+      const k = Math.max(0.6, poseW / 500);
+
+      // stepped shudder: new random offset every tick, never eased
+      const amp = (idle * 1.1 + rev * 4) * k;
+      const jx = Math.round((Math.random() * 2 - 1) * amp * 0.6);
+      const jy = Math.round((Math.random() * 2 - 1) * amp);
+      const jr = (Math.random() * 2 - 1) * (idle * 0.12 + rev * 0.8);
+
+      const wheelie = 14 * smooth(0, 0.14, v) * (1 - 0.55 * smooth(0.4, 1, v)) + 2.2 * env;
+      const lean = ptr.x * 4 * (1 - smooth(0.25, 0.45, prog));
+      const rot = wheelie * flip + lean + jr;
+
+      const travel = rootW - baseL + 60;
+      const dx = Math.pow(v, 2.2) * travel;
+
+      pose.style.transformOrigin = `${flip > 0 ? 63 : 37}% 93%`;
+      pose.style.transform = `translate3d(${dx + jx}px,${jy}px,0) rotate(${rot.toFixed(2)}deg)`;
+      flipEl.style.transform = `scaleX(${(flip * (1 + 0.12 * speed)).toFixed(3)})`;
+
+      // smoke from the exhaust (lower right as drawn, lower left once mirrored)
+      const dir = flip > 0 ? 1 : -1;
+      const ox = baseL + (flip > 0 ? 0.76 : 0.24) * poseW + dx + jx;
+      const oy = baseT + 0.84 * poseH + jy;
+      if (burst > 0) {
+        burstTimer -= dt;
+        if (burstTimer <= 0) {
+          emit(dir, ox, oy);
+          burst--;
+          burstTimer = 0.1;
+        }
+      }
+      const rate = prog > 0.02 && prog < 0.9 ? clamp(progVel * 24, 0, 7) : 0;
+      emitAcc += rate * dt;
+      while (emitAcc >= 1) {
+        emitAcc -= 1;
+        emit(dir, ox, oy);
+      }
+      for (const p of puffs) {
+        if (!p.on) continue;
+        p.age += dt;
+        const t = p.age / p.life;
+        if (t >= 1) {
+          p.on = false;
+          p.el.style.display = 'none';
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const s = lerp(p.s0, p.s1, Math.sqrt(t));
+        p.el.style.width = p.el.style.height = `${s.toFixed(0)}px`;
+        p.el.style.transform = `translate3d(${(p.x - s / 2).toFixed(0)}px,${(p.y - s / 2).toFixed(0)}px,0)`;
+        p.el.style.opacity = String(t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5);
+      }
+
+      // speed lines trail the tail of the right-facing bike
+      if (speed > 0.02) {
+        const right = baseL + dx + 0.14 * poseW;
+        const cy = baseT + 0.62 * poseH;
+        lineEls.forEach((el, i) => {
+          const s = lineSeeds[i];
+          const len = s.len * speed * rootW * 0.34;
+          const y = cy + s.y * poseH * 0.24 - 3;
+          el.style.opacity = '1';
+          el.style.transform = `translate3d(${(right - s.gap * 30 - 100).toFixed(0)}px,${y.toFixed(0)}px,0) scaleX(${(len / 100).toFixed(2)})`;
+        });
+        linesLayer.dataset.on = '1';
+      } else if (linesLayer.dataset.on === '1') {
+        linesLayer.dataset.on = '0';
+        lineEls.forEach((el) => (el.style.opacity = '0'));
+      }
+    }
+
+    const active = () =>
+      dirty ||
+      !paused ||
+      revT > 0 ||
+      burst > 0 ||
+      Math.abs(progTarget - prog) > 1e-3 ||
+      Math.abs(ptr.tx - ptr.x) > 1e-3 ||
+      puffs.some((p) => p.on);
+
+    let raf = 0;
+    let last = 0;
+    let acc = 0;
+    function frame(now: number) {
+      raf = 0;
+      if (disposed) return;
+      acc += Math.min(0.1, (now - last) / 1000 || 0);
+      last = now;
+      if (acc >= TWOS) {
+        acc %= TWOS;
+        if (active()) {
+          step(TWOS);
+          dirty = false;
+        }
+      }
+      go();
+    }
+    function go() {
+      if (!raf && !disposed && inView && !document.hidden) raf = requestAnimationFrame(frame);
+    }
+    function halt() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    }
+
+    const io = new IntersectionObserver(
+      (e) => {
+        inView = e[e.length - 1].isIntersecting;
+        if (inView) {
+          last = performance.now();
+          go();
+        } else halt();
+      },
+      { rootMargin: '80px' },
+    );
+    io.observe(root);
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    const onVis = () => {
+      if (document.hidden) halt();
+      else {
+        last = performance.now();
+        go();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    const onMove = (e: PointerEvent) => {
+      ptr.tx = clamp((e.clientX / window.innerWidth) * 2 - 1, -1, 1);
+      go();
+    };
+    const onLeave = () => (ptr.tx = 0);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    document.documentElement.addEventListener('pointerleave', onLeave);
+
+    const revNow = () => {
+      revT = REV_TIME;
+      burst = 4;
+      burstTimer = 0;
+      dirty = true;
+      go();
+    };
+    pose.addEventListener('click', revNow);
+
+    measure();
+    step(TWOS);
+    last = performance.now();
+    go();
+
+    return {
+      setProgress(p) {
+        progTarget = clamp(p);
+        go();
+      },
+      rev: revNow,
+      setPaused(b) {
+        paused = b;
+        dirty = true;
+        go();
+      },
+      dispose() {
+        disposed = true;
+        halt();
+        io.disconnect();
+        ro.disconnect();
+        document.removeEventListener('visibilitychange', onVis);
+        window.removeEventListener('pointermove', onMove);
+        document.documentElement.removeEventListener('pointerleave', onLeave);
+        pose.removeEventListener('click', revNow);
+        pose.style.transform = '';
+        pose.style.transformOrigin = '';
+        flipEl.style.transform = '';
+        lineEls.forEach((el) => el.remove());
+        puffs.forEach((p) => p.el.remove());
+      },
+    };
+  }
+
+  /* ------------------------- selection and API ------------------------ */
+  function webglOk(): boolean {
+    try {
+      const c = document.createElement('canvas');
+      const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function setup(root: HTMLElement) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const requested = root.dataset.mode === '2d' ? '2d' : '3d';
+    const canvas = root.querySelector<HTMLCanvasElement>('.hb-canvas')!;
+    const pauseBtn = root.querySelector<HTMLButtonElement>('.hb-pause')!;
+    const revBtn = root.querySelector<HTMLButtonElement>('.hb-rev')!;
+    const ground = parseFloat(root.dataset.ground || '0.8');
+    root.style.setProperty('--hb-ground-n', String(ground));
+
+    let progress = 0;
+    let paused = false;
+    let ctl: Ctl | null = null;
+    let engine: Engine = 'none';
+    let token = 0;
+
+    const mark = (state: string, eng: Engine, why?: string) => {
+      engine = eng;
+      root.dataset.state = state;
+      root.dataset.engine = eng;
+      if (why) root.dataset.fallback = why;
+      else delete root.dataset.fallback;
+    };
+    const stop = () => {
+      token++;
+      ctl?.dispose();
+      ctl = null;
+    };
+    const attach = (c: Ctl) => {
+      ctl = c;
+      c.setPaused(paused);
+      c.setProgress(progress);
+    };
+    const still = (why: string) => {
+      stop();
+      mark('still', 'none', why);
+    };
+    const startSprite = (why?: string) => {
+      stop();
+      attach(createSprite(root));
+      mark('live', 'sprite', why);
+    };
+
+    async function start3d() {
+      const my = ++token;
+      try {
+        const mod = await import('./bike-scene.ts');
+        const holder: { c?: Ctl } = {};
+        const c = await mod.createBikeScene(root, canvas, {
+          modelUrl: root.dataset.model || '/models/bike.glb',
+          ground,
+          onLost: () => {
+            if (holder.c === ctl) startSprite('context-lost');
+          },
+        });
+        holder.c = c;
+        if (my !== token || reduce.matches) {
+          c.dispose();
+          return;
+        }
+        attach(c);
+        mark('live', 'three');
+      } catch (err) {
+        console.warn('[hero-bike] 3D unavailable, using 2D', err);
+        if (my === token) startSprite('three-failed');
+      }
+    }
+
+    function schedule3d() {
+      mark('loading', 'none');
+      let started = false;
+      const go = () => {
+        if (started) return;
+        started = true;
+        if ('requestIdleCallback' in window) {
+          window.requestIdleCallback(() => void start3d(), { timeout: 1500 });
+        } else {
+          setTimeout(() => void start3d(), 200);
+        }
+      };
+      const observe = () => {
+        const io = new IntersectionObserver(
+          (e) => {
+            if (e.some((x) => x.isIntersecting)) {
+              io.disconnect();
+              go();
+            }
+          },
+          { rootMargin: '300px' },
+        );
+        io.observe(root);
+      };
+      if (document.readyState === 'complete') observe();
+      else window.addEventListener('load', observe, { once: true });
+    }
+
+    function init() {
+      if (reduce.matches) return still('reduced-motion');
+      if (requested === '2d') return startSprite();
+      const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+      if (conn?.saveData) return startSprite('save-data');
+      if (!webglOk()) return startSprite('no-webgl');
+      schedule3d();
+    }
+
+    reduce.addEventListener('change', () => {
+      if (reduce.matches) still('reduced-motion');
+      else init();
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'Resume motion' : 'Pause motion';
+      ctl?.setPaused(paused);
+    });
+    revBtn.addEventListener('click', () => ctl?.rev());
+
+    (root as HTMLElement & { heroBike?: unknown }).heroBike = {
+      setProgress(p: number) {
+        progress = clamp(Number(p) || 0);
+        ctl?.setProgress(progress);
+      },
+      rev() {
+        ctl?.rev();
+      },
+      get engine() {
+        return engine;
+      },
+    };
+    init();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-hero-bike]').forEach(setup);
+</script>

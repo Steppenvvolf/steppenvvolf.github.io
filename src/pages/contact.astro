@@ -1,0 +1,81 @@
+---
+import Layout from '../layouts/Layout.astro';
+import facts from '../data/facts.json';
+import { siteCopy } from '../lib/visibility';
+import { cvHref } from '../lib/cv';
+
+const copy = siteCopy('contact');
+---
+
+<Layout title={copy.title} description={copy.description}>
+  <section data-surface="red" class="contact halftone">
+    <div class="container">
+      <h1>Email me</h1>
+      {copy.blocks.map((b) => <p class="lead">{b.text}</p>)}
+      <p class="mail">
+        <a href={`mailto:${facts.contact.email}`}>{facts.contact.email}</a>
+        <button class="btn btn--quiet copy" type="button" data-copy={facts.contact.email}>Copy address</button>
+        <span class="copied" role="status" aria-live="polite"></span>
+      </p>
+      <ul class="elsewhere">
+        <li><a class="btn btn--quiet" href={facts.contact.linkedin}>LinkedIn</a></li>
+        <li><a class="btn btn--quiet" href={facts.contact.github}>GitHub</a></li>
+        {cvHref && <li><a class="btn btn--quiet" href={cvHref} download>Download CV</a></li>}
+      </ul>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .contact {
+    min-height: 70svh;
+    padding-block: var(--s-8);
+  }
+  h1 {
+    font-size: var(--fs-hero);
+    line-height: 0.85;
+    text-shadow: 6px 6px 0 var(--ink-text);
+  }
+  .lead {
+    font-size: var(--fs-21);
+    margin-top: var(--s-5);
+    color: var(--cream);
+  }
+  .mail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-4) var(--s-5);
+    margin-top: var(--s-6);
+  }
+  .mail a {
+    font-family: var(--font-display);
+    font-size: var(--fs-40);
+    color: var(--cream);
+    word-break: break-all;
+  }
+  .copied {
+    font-weight: 700;
+    color: var(--cream);
+  }
+  .elsewhere {
+    display: flex;
+    gap: var(--s-4);
+    list-style: none;
+    padding: 0;
+    margin: var(--s-6) 0 0;
+  }
+</style>
+
+<script>
+  const btn = document.querySelector<HTMLButtonElement>('[data-copy]');
+  const status = document.querySelector('.copied');
+  btn?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(btn.dataset.copy!);
+      if (status) status.textContent = 'Copied.';
+    } catch {
+      if (status) status.textContent = 'Copy failed. Select the address above.';
+    }
+  });
+</script>

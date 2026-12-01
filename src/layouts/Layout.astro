@@ -1,0 +1,134 @@
+---
+import '../styles/tokens.css';
+import '../styles/site.css';
+import '../styles/case.css';
+import facts from '../data/facts.json';
+import { enabledDepartments, type DepartmentId } from '../lib/visibility';
+import Cursor from '../components/fx/Cursor.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  path?: string;
+  // Surface of the first band under the header (for the header edge).
+  surface?: 'ink' | 'paper' | 'red';
+  // Lens that owns this page (project pages): keeps its nav item marked.
+  lens?: DepartmentId;
+}
+const { title, description, path = Astro.url.pathname, lens } = Astro.props;
+const site = Astro.site!;
+const canonical = new URL(path, site).href;
+const fullTitle =
+  title === facts.person.name ? title : `${title} | ${facts.person.name}`;
+const departments = enabledDepartments();
+const here = Astro.url.pathname;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: facts.person.name,
+  url: facts.person.url,
+  sameAs: [facts.contact.linkedin, facts.contact.github],
+};
+const mail = `mailto:${facts.contact.email}`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#131211" />
+    <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <script type="speculationrules" set:html={JSON.stringify({ prefetch: [{ where: { href_matches: '/*' }, eagerness: 'moderate' }] })} />
+    {/* Metal-horns cursor once the garage wall was punched through (BrickWall sets the flag). Inline so there is no flash of the old cursor. */}
+    <script is:inline>try{var h=localStorage.getItem('sv-horns');if(h==='1')document.documentElement.classList.add('horns');if(h)document.documentElement.classList.add('horns-earned')}catch(e){}</script>
+    <slot name="head" />
+  </head>
+  <body>
+    <slot name="overlay" />
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header" data-surface="ink">
+      <div class="container bar">
+        <a class="wordmark" href="/">{facts.person.name}</a>
+        <nav id="site-nav" aria-label="Main">
+          <ul class="nav-list">
+            {
+              departments.map((d) => (
+                <li>
+                  <a href={d.path} aria-current={here.startsWith(d.path) || lens === d.id ? 'page' : undefined}>
+                    {d.short}
+                  </a>
+                </li>
+              ))
+            }
+            <li>
+              <a href="/work/" aria-current={here === '/work/' ? 'page' : undefined}>All work</a>
+            </li>
+            <li>
+              <a href="/about/" aria-current={here.startsWith('/about') ? 'page' : undefined}>About</a>
+            </li>
+            <li class="nav-mobile-only"><a href="/contact/">Contact</a></li>
+            <li class="nav-mobile-only"><a href={mail}>Email me</a></li>
+          </ul>
+        </nav>
+        <a class="btn" href={mail}>Email me</a>
+        <button class="btn btn--quiet menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+          Menu
+        </button>
+      </div>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="site-footer" data-surface="ink">
+      <div class="container row">
+        <ul>
+          <li><a href={mail}>Email me</a></li>
+          <li><a href={facts.contact.linkedin}>LinkedIn</a></li>
+          <li><a href="/contact/">Contact</a></li>
+          <li><a href="/garage/">The garage</a></li>
+          <li class="horns-only"><button type="button" class="foot-btn" data-horns-toggle><span class="if-horns">Classic cursor</span><span class="if-classic">Metal horns cursor</span></button></li>
+        </ul>
+        <small>{facts.person.name}, {facts.person.location}</small>
+      </div>
+    </footer>
+    <Cursor />
+    <script>
+      const header = document.querySelector<HTMLElement>('.site-header');
+      const toggle = header?.querySelector<HTMLButtonElement>('.menu-toggle');
+      const setOpen = (open: boolean) => {
+        if (!header || !toggle) return;
+        header.toggleAttribute('data-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.textContent = open ? 'Close' : 'Menu';
+      };
+      toggle?.addEventListener('click', () => setOpen(!header!.hasAttribute('data-open')));
+      // Earned metal-horns cursor: any [data-horns-toggle] switches it off and back on, and the choice is remembered.
+      document.addEventListener('click', (e) => {
+        if (!(e.target as Element | null)?.closest?.('[data-horns-toggle]')) return;
+        const root = document.documentElement;
+        const on = root.classList.toggle('horns');
+        root.classList.add('horns-earned');
+        try {
+          localStorage.setItem('sv-horns', on ? '1' : '0');
+        } catch {}
+        document.dispatchEvent(new Event('sv:horns'));
+      });
+      addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && header?.hasAttribute('data-open')) {
+          setOpen(false);
+          toggle?.focus();
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "title": "Contact",
+  "description": "Email Stefan Malinović, UX designer for games and products in Belgrade.",
+  "blocks": [
+    {
+      "id": "lead",
+      "departments": [],
+      "text": "Email is the fastest way to reach me."
+    }
+  ]
+}

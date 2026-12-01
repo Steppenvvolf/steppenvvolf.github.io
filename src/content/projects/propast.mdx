@@ -1,0 +1,106 @@
+---
+slug: propast
+title: Propast
+oneLine: A first-person shooter in Unreal Engine 5 for a publisher's one-hour demo. A short contract.
+template: brief
+departments:
+  - game
+order:
+  game: 9
+roleShort: Senior level and game designer
+labels: [Game Design, Level Design]
+studio: Drill Deep Digital
+years: "2026"
+proof: in-development
+origin: studio
+spec:
+  role: Senior Level and Game Designer, contract through Triardor
+  team: Drill Deep Digital. I worked through Triardor.
+  dates: Jun 2026 - Nov 2026
+  platform: PC
+  engine: Unreal Engine 5
+  status: Contract ended in November 2026
+  mine: The FTUE, core loop onboarding and player guidance for the demo, and the contained spaces it plays in.
+  notMine: Everything else on the game.
+evidence:
+  - prototype
+cover: ../../assets/projects/propast/cover.webp
+coverAlt: Four Propast screenshots. A dim industrial corridor with a first-person weapon, a cramped room with machinery and a red warning light, a large hall with tables, and a cage-lined industrial space.
+leakTerms:
+  - Propast
+  - Drill Deep
+minor: true
+links:
+  - label: Propast on Steam
+    href: https://store.steampowered.com/app/4783010/PROPAST/
+---
+
+
+import battery from '../../assets/projects/propast/battery-power-source.webp';
+import aiGym from '../../assets/projects/propast/ai-gym.webp';
+import weaponProfile from '../../assets/projects/propast/weapon-profile.webp';
+
+I worked on the FTUE, the core loop onboarding and the player guidance for the one-hour demo. It starts with one mechanic in a safe corridor. The player learns it there, and only then reaches the first real choice. I called it an onboarding flow with walls.
+
+<Decision
+  eyebrow="Propast / Powered environments"
+  title="One battery. Competing uses."
+  meta="Game-system design and prototyping. Drill Deep Digital. UE5. Jun 2026 - Nov 2026."
+  image={battery}
+  alt="A silver mannequin beside a yellow battery cell and a larger generator on a tiled floor."
+  caption="Battery and generator or power source, with mannequin for scale."
+  label="PROTOTYPE"
+  problemTitle="The rule"
+  callTitle="My framework"
+  resultTitle="The player decision"
+>
+<div slot="problem">
+
+Power is a physical resource. The Battery can be moved with the Borelli device, placed in a PowerSource, removed or sacrificed as a weapon.
+
+</div>
+<div slot="call">
+
+I designed and prototyped the Battery and PowerSource framework. Intended connections included machinery, traversal, surveillance, cover, hazards and environmental combat.
+
+</div>
+<div slot="result">
+
+Keep the battery useful for a room system, transfer it elsewhere, or consume it for immediate impact. The same object connects exploration, puzzles and combat through a trade-off.
+
+</div>
+</Decision>
+
+<Decision
+  flip
+  eyebrow="Propast / Encounter design and demo scope"
+  title="Match the encounter to the demo scope."
+  meta="Game and level design, AI rules and mission structure. Unreal Engine 5."
+  image={aiGym}
+  alt="Grey test arena seen from above, with walls, cover blocks and a few test objects."
+  caption="AI gym: NPCs, cover and test objects."
+  label="PROTOTYPE"
+  image2={weaponProfile}
+  alt2="Unreal details panel listing weapon profiles, with a Rifle profile showing weapon type, dropped weapon class and weapon mesh asset."
+  caption2="Weapon-profile configuration in Unreal: rifle example."
+  label2="PROTOTYPE"
+  problemTitle="The brief"
+  callTitle="My design decisions"
+  resultTitle="Scope discipline"
+>
+<div slot="problem">
+
+A publisher requested a one-hour demo. Time, visual polish and the existing physics setup set the limits.
+
+</div>
+<div slot="call">
+
+We moved from open sandbox areas toward more contained spaces with scripted AI and spawns. I authored encounter and AI rules around useful positions, distinct weapon roles and readable group pressure, giving level design clearer control of pacing.
+
+</div>
+<div slot="result">
+
+I connected the design model around reaching, solving and leaving a space. Contained encounters made it easier to author pacing and iterate within the publisher's demo scope.
+
+</div>
+</Decision>

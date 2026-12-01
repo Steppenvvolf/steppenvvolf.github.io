@@ -1,0 +1,35 @@
+{
+  "name": "steppenvvolf-portfolio",
+  "type": "module",
+  "version": "0.0.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "node --experimental-strip-types --no-warnings scripts/validate.mjs src && astro build && node --experimental-strip-types --no-warnings scripts/validate.mjs dist",
+    "build:raw": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "check": "astro check",
+    "validate": "node --experimental-strip-types --no-warnings scripts/validate.mjs src && node --experimental-strip-types --no-warnings scripts/validate.mjs dist",
+    "test:toggles": "node --experimental-strip-types --no-warnings scripts/test-toggles.mjs",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
+    "validate:src": "node --experimental-strip-types --no-warnings scripts/validate.mjs src",
+    "validate:dist": "node --experimental-strip-types --no-warnings scripts/validate.mjs dist"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "^6.0.3",
+    "astro": "^6.4.7",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.10",
+    "@types/node": "24.19.2",
+    "prettier": "3.9.9",
+    "prettier-plugin-astro": "0.14.1",
+    "typescript": "5.9.3",
+    "yaml": "^2.9.1"
+  }
+}

@@ -1,0 +1,427 @@
+---
+import { Image } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import WorkPanel from '../components/WorkPanel.astro';
+import HeroBike from '../components/hero/HeroBike.astro';
+import facts from '../data/facts.json';
+import { cvHref } from '../lib/cv';
+import { home } from '../config/site.config';
+import { enabledDepartments, siteCopy, visibleProjects } from '../lib/visibility';
+
+const copy = siteCopy('home');
+const text = (id: string) => copy.blocks.find((b) => b.id === id)?.text;
+const departments = enabledDepartments();
+const all = await visibleProjects();
+const featured = home.featured
+  .map((s) => all.find((p) => p.data.slug === s))
+  .filter((p) => p && !p.data.minor) as typeof all;
+// Each door shows the covers of its first three projects.
+const doorCovers = await Promise.all(
+  departments.map(async (d) => (await visibleProjects(d.id)).slice(0, 3)),
+);
+const [first, last] = facts.person.name.split(' ');
+---
+
+<Layout title={copy.title} description={copy.description}>
+  <section class="hero" data-surface="ink" aria-labelledby="hero-title">
+    <div class="container hero-grid">
+      <div class="hero-text">
+        <h1 id="hero-title" class="hero-name">
+          <span>{first}</span>
+          <span>{last}</span>
+        </h1>
+        <button type="button" class="hero-sticker" data-sticker aria-label="Rock and roll sticker. Hit it four times to open the garage.">
+          <img src="/cursor/horns-80.png" alt="" width="80" height="80" draggable="false" />
+          <span class="hs-text" aria-hidden="true">Rock<br />&amp; roll</span>
+          <span class="hs-pop" aria-hidden="true"></span>
+        </button>
+        <p class="hero-line">{text('hero')}</p>
+        <ul class="hero-facts" aria-label="At a glance">
+          {home.facts.map((f) => <li>{f}</li>)}
+        </ul>
+        <ul class="hero-actions">
+          {departments.map((d, i) => (
+            <li><a class:list={['btn', i > 0 && 'btn--quiet']} href={d.path}>{d.short} work</a></li>
+          ))}
+        </ul>
+      </div>
+    </div>
+    <div class="hero-stage">
+      <HeroBike mode={home.hero.mode} />
+    </div>
+    <div class="hero-road" aria-hidden="true"></div>
+  </section>
+
+  <section id="selected-work" class="beat page-turn" data-surface="paper" style="--prev: var(--ink)" aria-labelledby="work-title">
+    <div class="container">
+      <h2 id="work-title" class="beat-title">Selected work</h2>
+      <ul class="work-list work-list--lead work-list--even">
+        {featured.map((p, i) => <WorkPanel project={p} variant="feature" lens={p.data.departments[0]} eager={i === 0} />)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="beat page-turn" data-surface="ink" style="--prev: var(--paper)" aria-labelledby="design-title">
+    <div class="container">
+      <h2 id="design-title" class="beat-title">Two ways in</h2>
+      <ul class="doors">
+        {
+          departments.map((d, i) => (
+            <li class="door panel slam">
+              <h3><a href={d.path}>{d.label}</a></h3>
+              <p>{d.intro}</p>
+              <ul class="door-shots" aria-hidden="true">
+                {doorCovers[i]!.map((p) => (
+                  <li>
+                    <Image src={p.data.cover} alt="" widths={[240, 480]} sizes="(min-width: 900px) 160px, 28vw" loading="lazy" />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="beat closing page-turn" data-surface="red" style="--prev: var(--ink)" aria-labelledby="closing-title">
+    <div class="container closing-grid">
+      <blockquote class="bubble">
+        <p>{text('bio')}</p>
+      </blockquote>
+      <div>
+        <h2 id="closing-title" class="closing-title">{text('closing')}</h2>
+        <ul class="closing-links">
+          <li><a class="btn" href={`mailto:${facts.contact.email}`}>Email me</a></li>
+          <li><a class="btn btn--quiet" href={facts.contact.linkedin}>LinkedIn</a></li>
+          {cvHref && <li><a class="btn btn--quiet" href={cvHref} download>Download CV</a></li>}
+          <li><a class="btn btn--quiet" href="/about/">About me</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  const sticker = document.querySelector<HTMLButtonElement>('[data-sticker]');
+  if (sticker) {
+    const WORDS = ['Yeah!', 'Louder!', 'One more!'];
+    const pop = sticker.querySelector<HTMLElement>('.hs-pop')!;
+    let hits = 0;
+    sticker.addEventListener('click', () => {
+      hits += 1;
+      if (hits >= 4) {
+        location.href = '/garage/';
+        return;
+      }
+      pop.textContent = WORDS[hits - 1]!;
+      sticker.classList.remove('hit');
+      void sticker.offsetWidth; // restart the animation on every hit
+      sticker.classList.add('hit');
+    });
+  }
+</script>
+
+<style>
+  /* ---------- hero ---------- */
+  .hero {
+    --road: clamp(96px, 16vh, 150px);
+    position: relative;
+    min-height: calc(100svh - 67px);
+    overflow: clip;
+    padding-top: var(--s-6);
+    display: grid;
+    grid-template-rows: 1fr auto;
+  }
+  .hero-grid {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+    width: 100%;
+    padding-bottom: calc(var(--road) + var(--s-6));
+  }
+  .hero-name {
+    font-size: var(--fs-hero);
+    line-height: 0.9;
+    display: grid;
+    color: var(--cream);
+    text-shadow: 6px 6px 0 var(--red);
+  }
+  /* Rock and roll sticker: the horns headbang on every hit, the fourth hit opens the garage. */
+  .hero-sticker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: var(--s-5) 0 0;
+    padding: 0.35rem 1rem 0.35rem 0.45rem;
+    background: var(--gold);
+    color: var(--ink-text);
+    border: 3px solid var(--ink-text);
+    border-radius: 18px 6px 18px 6px;
+    box-shadow: 5px 5px 0 var(--red);
+    font: 400 1.35rem/0.95 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-align: left;
+    transform: rotate(-4deg);
+    transition: transform 140ms steps(3, end);
+  }
+  .hero-sticker:hover {
+    transform: rotate(-1deg) scale(1.04);
+  }
+  .hero-sticker img {
+    width: 56px;
+    height: 56px;
+    transform-origin: 50% 90%;
+  }
+  .hero-sticker.hit img {
+    animation: hs-bang 420ms steps(6, end);
+  }
+  .hs-pop {
+    position: absolute;
+    left: 100%;
+    top: -0.9rem;
+    margin-left: -0.6rem;
+    padding: 0.1rem 0.45rem;
+    background: var(--cream);
+    border: 3px solid var(--ink-text);
+    font-size: 1.05rem;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .hero-sticker.hit .hs-pop:not(:empty) {
+    animation: hs-pop 700ms steps(5, end);
+  }
+  @keyframes hs-bang {
+    0% { transform: rotate(0deg); }
+    30% { transform: rotate(-28deg) scale(1.12); }
+    60% { transform: rotate(14deg) scale(1.05); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes hs-pop {
+    0% { opacity: 1; transform: scale(0.5) rotate(-8deg); }
+    25% { opacity: 1; transform: scale(1.1) rotate(4deg); }
+    80% { opacity: 1; transform: scale(1) rotate(4deg); }
+    100% { opacity: 0; transform: scale(1) rotate(4deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-sticker,
+    .hero-sticker:hover {
+      transform: rotate(-4deg);
+    }
+    .hero-sticker.hit img,
+    .hero-sticker.hit .hs-pop:not(:empty) {
+      animation: none;
+    }
+  }
+  .hero-line {
+    font-size: var(--fs-21);
+    color: var(--cream);
+    max-width: 34ch;
+    margin: var(--s-5) 0 var(--s-6);
+  }
+  /* Bike stands on the road; its front wheel breaks over the road edge. */
+  .hero-stage {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 460px);
+    height: min(115vw, 560px);
+    margin: calc(-1 * var(--road) - var(--s-6)) auto calc(var(--road) * 0.35);
+  }
+  .hero-text {
+    pointer-events: auto;
+  }
+  @media (min-width: 900px) {
+    .hero-text {
+      max-width: 62%;
+    }
+    .hero-stage {
+      position: absolute;
+      right: max(var(--gutter), calc((100vw - var(--max-width)) / 2));
+      bottom: calc(var(--road) * 0.2);
+      width: min(42vw, 600px);
+      height: min(86svh, 780px);
+      margin: 0;
+    }
+  }
+  .hero-road {
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--road);
+    background:
+      repeating-linear-gradient(90deg, var(--gold) 0 64px, transparent 64px 128px) 0 50% / 100% 6px no-repeat,
+      radial-gradient(rgb(240 231 213 / 0.14) 1.6px, transparent 1.8px) 0 0 / 9px 9px,
+      linear-gradient(var(--ink-3), var(--ink-3));
+    border-top: 3px solid var(--cream);
+  }
+
+  .hero-facts,
+  .hero-actions {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-5);
+  }
+  .hero-facts {
+    margin: calc(-1 * var(--s-3)) 0 var(--s-5);
+    color: var(--body);
+    font-size: var(--fs-15);
+    font-weight: 600;
+  }
+  .hero-facts li + li::before {
+    content: '/';
+    color: var(--red-text);
+    margin-right: var(--s-5);
+  }
+  .hero-actions {
+    margin: 0;
+    gap: var(--s-4);
+  }
+  @media (max-width: 599px) {
+    .hero-facts {
+      flex-direction: column;
+    }
+    .hero-facts li + li::before {
+      display: none;
+    }
+  }
+
+  /* ---------- two doors: comic panels ---------- */
+  .doors {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-5);
+  }
+  .door {
+    position: relative;
+    display: grid;
+    gap: var(--s-3);
+    align-content: start;
+    padding: var(--s-5);
+    transition:
+      transform var(--dur) var(--ease),
+      box-shadow var(--dur) var(--ease);
+  }
+  .door h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    text-transform: uppercase;
+    word-spacing: 0.04em;
+    font-size: var(--fs-64);
+    line-height: 0.95;
+  }
+  .door h3 a {
+    color: var(--cream);
+    text-decoration: none;
+  }
+  .door h3 a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+  }
+  .door p {
+    margin: 0;
+    color: var(--cream);
+    max-width: 36ch;
+  }
+  .door-shots {
+    list-style: none;
+    margin: var(--s-3) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--s-3);
+  }
+  .door-shots li {
+    border: 2px solid var(--cream);
+    aspect-ratio: 4 / 3;
+    overflow: clip;
+  }
+  .door-shots :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(0.6) contrast(1.1);
+    transition: filter var(--dur) var(--ease);
+  }
+  .door:hover,
+  .door:focus-within {
+    transform: translate(-3px, -3px);
+    box-shadow: calc(var(--lift) + 3px) calc(var(--lift) + 3px) 0 var(--shadow-c);
+  }
+  .door:hover .door-shots :global(img),
+  .door:focus-within .door-shots :global(img) {
+    filter: none;
+  }
+  @media (min-width: 900px) {
+    .doors {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .door {
+      padding: var(--s-6);
+    }
+  }
+
+  /* ---------- closing ---------- */
+  .closing-grid {
+    display: grid;
+    gap: var(--s-7);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .closing-grid {
+      grid-template-columns: 5fr 7fr;
+    }
+  }
+  /* Narrator caption box, not a speech bubble (nobody is speaking here). */
+  .bubble {
+    margin: 0;
+    background: var(--gold);
+    color: var(--ink-text);
+    border: 3px solid var(--ink-text);
+    padding: var(--s-5) var(--s-6);
+    font-size: var(--fs-21);
+    font-weight: 700;
+    box-shadow: var(--lift) var(--lift) 0 var(--ink-text);
+    transform: rotate(-2deg);
+    max-width: 26ch;
+  }
+  .bubble p {
+    margin: 0;
+    color: var(--ink-text);
+  }
+  .closing-title {
+    font-size: var(--fs-104);
+    color: var(--cream);
+    text-shadow: 5px 5px 0 var(--ink-text);
+  }
+  .closing-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-4);
+    list-style: none;
+    padding: 0;
+    margin: var(--s-6) 0 0;
+  }
+</style>
+
+<script>
+  // Scroll-linked launch: the bike leaves as the hero scrolls away. No pinning.
+  const hero = document.querySelector<HTMLElement>('.hero');
+  const bike = document.querySelector<HTMLElement & { heroBike?: { setProgress(p: number): void } }>('[data-hero-bike]');
+  if (hero && bike && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const p = Math.min(1, Math.max(0, scrollY / (hero.offsetHeight * 0.7)));
+      bike.heroBike?.setProgress(p);
+    };
+    addEventListener('scroll', () => (raf ||= requestAnimationFrame(update)), { passive: true });
+  }
+</script>

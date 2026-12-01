@@ -1,0 +1,67 @@
+---
+import '../../styles/tokens.css';
+import BrickWall from '../../components/fx/BrickWall.astro';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Brick wall lab</title>
+    <style>
+      html { background: #131211; }
+      body {
+        margin: 0;
+        background: var(--bg, #131211);
+        color: var(--body, #cfc5b4);
+        font-family: var(--font-body, system-ui, sans-serif);
+        line-height: 1.6;
+      }
+      main { max-width: 1000px; margin: 0 auto; padding: 4rem 1.25rem 6rem; }
+      h1 {
+        font-family: var(--font-display, Impact, sans-serif);
+        font-weight: 400;
+        font-size: clamp(3rem, 11vw, 8rem);
+        line-height: 0.95;
+        color: var(--cream, #f0e7d5);
+        text-transform: uppercase;
+        margin: 0 0 2rem;
+      }
+      p { max-width: 62ch; font-size: 1.1rem; }
+      a { color: var(--gold, #f2ca46); }
+      .pic {
+        margin: 2.5rem 0;
+        height: 320px;
+        background: repeating-linear-gradient(135deg, #b83525 0 28px, #f2ca46 28px 56px);
+        border: 3px solid var(--cream, #f0e7d5);
+        box-shadow: 8px 8px 0 #b83525;
+        display: grid;
+        place-items: center;
+        font-family: var(--font-display, Impact, sans-serif);
+        font-size: 3rem;
+        color: #131211;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="main-content">
+      <h1>The man behind the wall</h1>
+      <p>
+        Level designer, game maker, builder of dark comic worlds. If you can read this, the wall is
+        gone. Here is <a href="#work">a link</a> that must not be clickable while the bricks are up.
+      </p>
+      <div class="pic" role="img" aria-label="Placeholder artwork">ARTWORK</div>
+      <p>
+        Second paragraph of fake content so the holes in the wall show real text, real colour and
+        real edges. Rock and roll, ink and halftone, a fist through the brick.
+      </p>
+      <p id="work">
+        Third paragraph. Behind every hole there is a page: headings, copy and a loud block of
+        stripes.
+      </p>
+    </main>
+    <BrickWall />
+  </body>
+</html>

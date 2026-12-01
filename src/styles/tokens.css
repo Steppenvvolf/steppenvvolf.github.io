@@ -1,0 +1,237 @@
+@import './fonts.css';
+
+/*
+ * Design tokens. One source of truth. Three surfaces: ink (default), paper, red.
+ * A surface sets the role tokens (--fg, --fg-soft, --link, --focus, --frame-c,
+ * --action-bg, --action-fg). Components use only role tokens, so a panel
+ * works on any surface.
+ *
+ * Contrast (WCAG, computed 2026-11-28):
+ *   INK  #131211: cream 15.2, body 11.0, muted 6.7, accent-text 5.5, gold 11.9
+ *   PAPER #f0e7d5: ink 14.6, ink-soft #4a433b 8.6, red #b83525 4.8, focus ink
+ *   RED  #b83525: cream 4.8 (text 17px bold or larger only), ink 3.0 (graphics only)
+ *   gold #f2ca46 with ink text 11.4
+ */
+:root {
+  --ink: #131211;
+  --ink-2: #1d1b19;
+  --ink-3: #0b0a09;
+  --ink-text: #171717;
+  --cream: #f0e7d5;
+  --body: #cfc5b4;
+  --muted: #a39a8b;
+  --paper: #f0e7d5;
+  --paper-2: #e6d9bf;
+  --red: #b83525;
+  --red-text: #ee5a44;
+  --red-deep: #8f2619;
+  --gold: #f2ca46;
+
+  --font-display: 'Anton', 'Anton Fallback', Impact, sans-serif;
+  --font-body: 'Inter Variable', 'Inter Fallback', system-ui, sans-serif;
+  --font-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono Fallback', ui-monospace,
+    monospace;
+
+  /* One fluid scale. */
+  --fs-13: 0.8125rem;
+  --fs-15: 0.9375rem;
+  --fs-17: clamp(1rem, 0.96rem + 0.1vw, 1.0625rem);
+  --fs-21: clamp(1.125rem, 1.05rem + 0.3vw, 1.3125rem);
+  --fs-28: clamp(1.375rem, 1.2rem + 0.7vw, 1.75rem);
+  --fs-40: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  --fs-64: clamp(2.5rem, 1.7rem + 3.2vw, 4rem);
+  --fs-104: clamp(3.25rem, 1.6rem + 6.6vw, 6.5rem);
+  --fs-hero: clamp(4rem, 1rem + 14vw, 10.5rem);
+
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2.5rem;
+  --s-7: 4rem;
+  --s-8: 6.5rem;
+
+  --max-width: 1240px;
+  --reading: 680px;
+  --gutter: 1rem;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 180ms;
+  --lift: 6px;
+
+  /* Comic cursor: native, zero lag. JS (Cursor.astro) only animates on top. */
+  --cur-pointer: url('/cursor/pointer-40.png') 4 2;
+  --cur-hand: url('/cursor/hand-40.png') 12 1;
+}
+/* Earned in the garage: one metal-horns cursor for pointer and links. */
+html.horns {
+  --cur-pointer: url('/cursor/horns-40.png') 5 3;
+  --cur-hand: url('/cursor/horns-40.png') 5 3;
+}
+@media (min-width: 768px) {
+  :root {
+    --gutter: 1.5rem;
+  }
+}
+
+/* ---------- surfaces ---------- */
+:root,
+[data-surface='ink'] {
+  --surface: var(--ink);
+  --fg: var(--cream);
+  --fg-soft: var(--body);
+  --fg-mute: var(--muted);
+  --link: var(--red-text);
+  --focus: var(--gold);
+  --frame-c: var(--cream);
+  --shadow-c: var(--red);
+  --action-bg: var(--red);
+  --action-fg: var(--cream);
+  --action-frame: var(--cream);
+  --dot: rgb(240 231 213 / 0.07);
+}
+[data-surface='paper'] {
+  --surface: var(--paper);
+  --fg: var(--ink-text);
+  --fg-soft: #2e2924;
+  --fg-mute: #4a433b;
+  --link: var(--red);
+  --focus: var(--ink-text);
+  --frame-c: var(--ink-text);
+  --shadow-c: var(--ink-text);
+  --action-bg: var(--red);
+  --action-fg: var(--cream);
+  --action-frame: var(--ink-text);
+  --dot: rgb(19 18 17 / 0.09);
+}
+[data-surface='red'] {
+  --surface: var(--red);
+  --fg: var(--cream);
+  --fg-soft: var(--cream);
+  --fg-mute: var(--cream);
+  --link: var(--cream);
+  --focus: var(--cream);
+  --frame-c: var(--ink-text);
+  --shadow-c: var(--ink-text);
+  --action-bg: var(--cream);
+  --action-fg: var(--ink-text);
+  --action-frame: var(--ink-text);
+  --dot: rgb(19 18 17 / 0.16);
+}
+[data-surface] {
+  background-color: var(--surface);
+  color: var(--fg-soft);
+}
+
+/* ---------- base ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--ink);
+  color: var(--body);
+  font-family: var(--font-body);
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  cursor: var(--cur-pointer), auto;
+  scroll-padding-top: 5rem;
+}
+body {
+  margin: 0;
+  background: var(--ink);
+  font-size: var(--fs-17);
+  line-height: 1.6;
+  overflow-x: clip;
+}
+:where(h1, h2, h3, h4) {
+  color: var(--fg);
+  text-wrap: balance;
+  margin: 0;
+  line-height: 1.1;
+}
+:where(h1, h2, .display) {
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 0.95;
+  letter-spacing: 0;
+  word-spacing: 0.04em;
+}
+:where(h3) {
+  font-size: var(--fs-21);
+  font-weight: 700;
+}
+:where(p) {
+  margin: 0 0 var(--s-4);
+  text-wrap: pretty;
+}
+:where(a) {
+  color: var(--link);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+:where(a, button, summary, label, [role='button'], select) {
+  cursor: var(--cur-hand), pointer;
+}
+:where(input, textarea, [contenteditable]) {
+  cursor: text;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+img,
+video,
+canvas {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+::selection {
+  background: var(--gold);
+  color: var(--ink-text);
+}
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-link {
+  position: absolute;
+  left: var(--s-4);
+  top: -4rem;
+  background: var(--gold);
+  color: var(--ink-text);
+  padding: var(--s-2) var(--s-4);
+  font-weight: 700;
+  z-index: 100;
+}
+.skip-link:focus {
+  top: var(--s-4);
+}
+.container {
+  max-width: var(--max-width);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+.reading {
+  max-width: var(--reading);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

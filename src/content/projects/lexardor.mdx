@@ -1,0 +1,84 @@
+---
+slug: lexardor
+title: LexArdor
+oneLine: A desktop AI assistant for Serbian law that shows its sources. Eight lawyers in two offices use it. I did the research, flows and UI, and built it.
+template: brief
+departments:
+  - product
+order:
+  product: 5
+roleShort: Product designer
+labels: [Product Design, UX Design]
+studio: Self-initiated
+years: "2026"
+proof: in-use
+origin: self-initiated
+spec:
+  role: Research, flows, UI and the build
+  team: Me. A colleague develops the local AI model.
+  dates: 2026 - now
+  platform: Windows desktop
+  engine: Tauri desktop app with a Python (FastAPI) back end
+  tools: Claude Code, Codex, Hermes, tldraw, a PDF creator, Google Docs
+  status: In use by 8 lawyers in 2 offices. Not public. I fix issues as they come up.
+  mine: The research, the flows, the screens, the first-run setup, the privacy dialog and the citation states.
+  notMine: The local AI model, which a colleague develops. Legal content and the answers the model gives.
+evidence:
+  - shipped
+  - demo-data
+cover: ../../assets/projects/lexardor/cover.png
+coverAlt: A LexArdor answer in light mode with the articles it cites listed beside it.
+leakTerms:
+  - LexArdor
+minor: false
+---
+
+import privacy from '../../assets/projects/lexardor/privacy-blocked.png';
+import citations from '../../assets/projects/lexardor/citation-panel.png';
+import wizard from '../../assets/projects/lexardor/wizard-hardware.png';
+import flowFirst from '../../assets/projects/lexardor/user-flow.png';
+
+
+## What the lawyers changed
+
+I have a law degree, and I first wanted this tool for myself. Legal paperwork tires me. The answers come from a knowledge base of 92k legal articles. The first release ran only on AI models on the lawyer's own computer, because client details should not leave the office.
+
+The first feedback from the law office was about speed and precision. The local models were slow and often wrong. So I added an online model. When it is used, a local model first hides personal data in the question. If personal data cannot be hidden safely, sending is blocked and the dialog says what to do.
+
+<Evidence src={privacy} alt="A dialog that blocks sending to the online model and says what to do next." label="DEMO DATA" />
+
+I moved the install target from a Mac appliance idea to Windows.
+
+## Familiar by design
+
+I applied Jakob's Law: people spend most of their time in other tools, and they expect a new one to work the same way. I modelled the interface on Serbian administrative tools that lawyers already use, ePorezi, APR and ERP. A lawyer opens LexArdor and already knows where things are.
+
+## An answer you can check
+
+Every answer lists the articles it relies on, and each article opens beside the answer. A citation the app cannot find in its sources gets a warning icon and "nije potvrđeno" (not confirmed) and stays visible. Hiding it would look tidier and be worse, because the lawyer needs to know what to check by hand. Answers also show a confidence state and a freshness chip, such as "database updated 131 days ago".
+
+<Evidence src={citations} alt="A cited article open in a panel beside the answer." label="DEMO DATA" />
+
+<Evidence src={flowFirst} alt="The first user flow for the local model, with the branch for a citation that is not confirmed." label="STUDY" />
+
+## Setup for people who are not technical
+
+A five-step first-run wizard covers terms, hardware, AI model, knowledge base and done. The app checks the computer and recommends a model, so a lawyer does not need to know what their hardware can run. It shows a cost estimate per question.
+
+<Evidence src={wizard} alt="The first-run hardware check step, with a recommended model." label="DEMO DATA" />
+
+## The audit and the rework
+
+A heuristic audit of the live app found 51 issues. I reworked it: a memo-style answer card, a citation side panel, staged progress with a Stop button, and a settings console of 8 sections instead of an 18-section scroll. 539 clickable elements that could not be reached by keyboard went to 0. The colour tokens now meet WCAG AA. I did not re-score after the rework, and I did not test with a screen reader.
+
+## Who used it
+
+In use by 8 lawyers in 2 offices. Their feedback reached me in conversation, not in recorded sessions. A contact at one office emails me bugs every two weeks. I have not tested version 3 with a lawyer.
+
+## What I would fix
+
+Two labels disagree. An answer can show "Pouzdanost: visoka" (confidence: high) next to "database updated 131 days ago". Confidence has to drop when the sources are old, or the label has to go.
+
+"Confirmed" means the article exists and says what is quoted. It does not mean the law was applied correctly, and the screen does not say so yet.
+
+The welcome tour has a button without a label on step 2. It is not yet tested on a clean second PC for public release.

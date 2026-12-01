@@ -1,0 +1,54 @@
+# build output
+dist/
+# generated types
+.astro/
+
+# dependencies
+node_modules/
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+
+# environment variables
+.env
+.env.production
+
+# macOS-specific files
+.DS_Store
+
+# jetbrains setting folder
+.idea/
+# Old / oversized asset folders — replaced by Build Package in public/assets/
+public/assets/illustrations/
+public/assets/decorative/
+public/assets/bg/
+public/assets/logo/
+public/assets/reference-concept.png
+
+# Private work orders and reviews (mention client work; never commit)
+docs/UX-REPOSITION-BRIEF.md
+docs/review/2026-11-13/OPUS-REVIEW.md
+dist-test/
+
+# Private plans, reviews and PDF build sources (job application notes; never commit)
+docs/FINISH-PLAN-*.md
+docs/IA-PLAN-*.md
+docs/portfolio-ux/
+docs/review/bike/
+docs/review/fable-r1/
+docs/review/r1/
+docs/review/r1-rm/
+docs/review/r2/
+docs/review/r2-rm/
+docs/review/wall/
+_assets-src/
+
+# Internal docs, drafts, review screenshots and source notes (never commit)
+docs/
+# Previous site and unused assets (local only)
+_legacy/
+_unused-assets/

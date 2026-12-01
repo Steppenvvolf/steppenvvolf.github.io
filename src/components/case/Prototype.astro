@@ -1,0 +1,18 @@
+---
+interface Props {
+  href?: string;
+}
+const { href } = Astro.props;
+---
+
+<section id="prototype">
+  <h2>Prototype</h2>
+  <slot />
+  {
+    href && href.startsWith('http') && (
+      <p>
+        <a href={href}>Open the prototype</a>
+      </p>
+    )
+  }
+</section>

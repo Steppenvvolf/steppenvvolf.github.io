@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Interactive prototype of the finish step of a fire-safety inspection on a phone: the first version and the final version.">
+<link rel="icon" href="data:,">
+<title>Prototype: finishing an inspection, first version and final version</title>
+<style>
+:root{--ink:#161616;--soft:#595959;--rule:#c9c9c9;--panel:#f3f3f3;--mark:#d92d20;--warn:#d97706;--ok:#1a7f4b}
+*{box-sizing:border-box}
+html{font-family:"Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.45;color:var(--ink);background:var(--panel)}
+body{margin:0;padding:16px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-bottom:16px}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{border:0;background:#fff;padding:0 14px;min-height:44px;cursor:pointer;border-right:1.5px solid var(--ink)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.bar .lbl{font-size:.82rem;color:var(--soft);display:block;margin-bottom:4px}
+.restart{border:1.5px solid var(--ink);background:#fff;border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer;align-self:flex-end}
+.stage{display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px;align-items:start}
+/* phone */
+.phone{width:340px;height:660px;border:2px solid var(--ink);border-radius:30px;background:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.ph-head{height:52px;border-bottom:1.5px solid var(--ink);display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:700;flex:none}
+.back{border:1.5px solid var(--ink);background:#fff;border-radius:8px;width:44px;height:44px;cursor:pointer;font-size:1.1rem;line-height:1}
+.back[hidden]{display:none}
+.steps{display:flex;gap:6px;padding:12px 16px 4px;flex:none}
+.steps i{flex:1;height:6px;border-radius:3px;background:#dcdcdc;position:relative;overflow:hidden}
+.steps i.on::after{content:"";position:absolute;inset:0;background:var(--ink);border-radius:3px;transform-origin:left}
+.steps i.now::after{animation:fill .35s ease-out}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.stepno{padding:0 16px 8px;font-size:.8rem;color:var(--soft);flex:none}
+.body{flex:1;padding:8px 16px 0;overflow:auto}
+.body h2{font-size:1.1rem;margin:4px 0 12px}
+.body h2:focus,.pop h2:focus{outline:none}
+.foot{padding:12px 16px 16px;flex:none}
+.cta{width:100%;min-height:52px;border-radius:10px;border:1.5px solid var(--ink);background:var(--ink);color:#fff;font-weight:700;cursor:pointer}
+.cta{transition:background-color .18s ease-out,color .18s ease-out,border-color .18s ease-out}
+.cta.off{background:#e4e4e4;color:#767676;border-color:#c9c9c9;cursor:not-allowed}
+.why.nudge{color:var(--mark);font-weight:700;animation:nudge .32s ease-out}
+@keyframes nudge{0%,100%{transform:none}25%{transform:translateX(-5px)}60%{transform:translateX(4px)}}
+.why{font-size:.8rem;color:var(--soft);min-height:1.3em;margin:6px 0 0;text-align:center}
+.row{display:flex;justify-content:space-between;align-items:center;border:1.5px solid var(--rule);border-radius:8px;padding:0 12px;min-height:48px;margin-bottom:8px}
+.row b{font-variant-numeric:tabular-nums}
+.row.bad{border-color:var(--warn)}
+.row.un{background:#ececec;border-color:#bdbdbd}
+.check{display:flex;align-items:center;gap:12px;border:1.5px solid var(--rule);border-radius:8px;padding:0 12px;min-height:52px;margin-bottom:8px;cursor:pointer}
+.check input{width:22px;height:22px;accent-color:#161616}
+.opt{font-size:.75rem;color:var(--soft);border:1px solid var(--rule);border-radius:10px;padding:1px 8px;margin-left:8px;font-weight:400}
+label.fld{display:block;font-weight:700;font-size:.9rem;margin-bottom:6px}
+textarea{width:100%;height:120px;font:inherit;border:1.5px solid var(--ink);border-radius:8px;padding:10px;resize:none}
+.quick{width:100%;min-height:48px;margin-top:10px;border:1.5px solid var(--ink);border-radius:10px;background:#fff;cursor:pointer}
+.warn{border:1.5px solid var(--rule);border-left:5px solid var(--warn);border-radius:6px;padding:10px 12px;margin-top:10px;font-size:.9rem;background:#fff8ee}
+canvas{width:100%;height:210px;border:1.5px dashed var(--ink);border-radius:8px;background:#fafafa;touch-action:none;display:block}
+.clear{border:0;background:none;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 4px}
+.hint{font-size:.82rem;color:var(--soft);margin:6px 0 0}
+.done{text-align:center;padding-top:70px}
+.tick{width:72px;height:72px;border-radius:50%;border:3px solid var(--ok);margin:0 auto 18px;position:relative}
+.tick::after{content:"";position:absolute;left:24px;top:14px;width:18px;height:32px;border:solid var(--ok);border-width:0 4px 4px 0;transform:rotate(45deg)}
+.badge{display:inline-block;border:1.5px solid var(--ink);border-radius:14px;padding:2px 12px;font-size:.85rem;margin-top:8px}
+/* step change */
+.view{animation:in .22s ease-out}
+.view.back-dir{animation-name:inback}
+@keyframes in{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+@keyframes inback{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+.done .tick{animation:pop .28s ease-out}
+.done .tick::after{animation:draw .25s .2s ease-out both}
+@keyframes draw{from{opacity:0;transform:rotate(45deg) scale(.4)}to{opacity:1;transform:rotate(45deg) scale(1)}}
+/* first version */
+.list{padding:10px 16px;filter:grayscale(1)}
+.list .row{color:var(--soft)}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:18px}
+.pop{background:#fff;border:2px solid var(--ink);border-radius:14px;padding:16px;width:100%;animation:pop .18s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.pop h2{font-size:1.05rem;margin:0 0 10px}
+.pop .row{min-height:36px;margin-bottom:6px;font-size:.92rem}
+.sigfield{display:flex;align-items:center;justify-content:space-between;width:100%;height:30px;border:1px solid var(--rule);border-radius:6px;padding:0 10px;font-size:.8rem;color:var(--soft);background:#fff;cursor:pointer;margin:8px 0 12px}
+.sigfield.signed{color:var(--ink);border-color:var(--ink)}
+/* notes */
+.notes h1{font-size:1.15rem;margin:0 0 8px}
+.notes p{margin:0 0 10px;max-width:46ch}
+.notes ul{margin:0 0 14px;padding-left:1.1em;max-width:46ch}
+.notes li{margin-bottom:6px}
+.record{border:1.5px solid var(--ink);background:#fff;border-radius:8px;padding:12px 14px;max-width:420px}
+.record h2{font-size:.95rem;margin:0 0 8px}
+.record div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid #e4e4e4;font-size:.92rem}
+.record div:first-of-type{border-top:0}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--mark);font-weight:700}
+.small{font-size:.8rem;color:var(--soft);margin-top:14px;max-width:46ch}
+@media (max-width:760px){.stage{grid-template-columns:1fr}.phone{margin:0 auto}body{padding:12px}}
+@media (prefers-reduced-motion:reduce){.view,.pop,.steps i.now::after,.done .tick,.done .tick::after,.why.nudge{animation:none}.cta{transition:none}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div><span class="lbl">Version</span>
+    <div class="seg" role="group" aria-label="Version">
+      <button type="button" data-v="first">First version, 19 March</button>
+      <button type="button" data-v="final">Final version, 7 May</button>
+    </div>
+  </div>
+  <div id="scen"><span class="lbl">Test data</span>
+    <div class="seg" role="group" aria-label="Test data">
+      <button type="button" data-s="pass">All devices passed</button>
+      <button type="button" data-s="fail">One device failed</button>
+    </div>
+  </div>
+  <button type="button" class="restart" id="restart">Start again</button>
+</div>
+
+<div class="stage">
+  <div class="phone" id="phone" aria-live="polite"></div>
+  <div class="notes">
+    <h1 id="n-title"></h1>
+    <div id="n-body"></div>
+    <div class="record" id="record"></div>
+    <p class="small">Interactive prototype of the finish flow in the inspector's phone app, rebuilt for this page. The first version follows my wireframe of it. The final version follows the shipped app, simplified: the real flow has one more step and one remarks field per document. Test data. Labels are in Serbian, the language of the product.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var S = { v: q.get("v") === "first" ? "first" : "final", s: q.get("s") === "fail" ? "fail" : "pass",
+            step: Math.max(0, Math.min(2, parseInt(q.get("step") || "0", 10) || 0)), img: {},
+            equip: [false,false,false], note: "", sig1: false, sig2: false, done: false, popSig: false, v1sig: false, dir: 1 };
+  var phone = document.getElementById("phone");
+  function counts(){ return S.s === "fail" ? [["Ispravno",39],["Neispravno",1],["Potreban servis",0],["Ponovna kontrola",0]] : [["Ispravno",40],["Neispravno",0],["Potreban servis",0],["Ponovna kontrola",0]]; }
+  function el(tag, attrs, kids){ var e = document.createElement(tag); if (attrs) for (var k in attrs){ if (k === "text") e.textContent = attrs[k]; else if (k === "html") e.innerHTML = attrs[k]; else if (k in e && k !== "list") e[k] = attrs[k]; else e.setAttribute(k, attrs[k]); } (kids||[]).forEach(function(c){ if (c) e.appendChild(c); }); return e; }
+  function unchecked(){ return el("div",{className:"row un"},[el("span",{text:"Nepregledani uređaji"}), el("b",{text:"0"})]); }
+  function rows(){ return counts().map(function(c){ return el("div", {className: "row" + (c[0] === "Neispravno" && c[1] > 0 ? " bad" : "")}, [el("span",{text:c[0]}), el("b",{text:String(c[1])})]); }); }
+
+  function sigPad(key, onchange){
+    var c = el("canvas", {width: 600, height: 420, tabIndex: 0}); c.setAttribute("role","img"); c.setAttribute("aria-label","Polje za potpis. Nacrtajte potpis, ili pritisnite Enter.");
+    var ctx = c.getContext("2d"); ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.strokeStyle = "#161616"; var down = false;
+    function pos(e){ var r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; }
+    function squiggle(){ ctx.beginPath(); ctx.moveTo(90,280); ctx.bezierCurveTo(160,80,220,400,290,220); ctx.bezierCurveTo(340,110,400,360,510,190); ctx.stroke(); }
+    if (S[key]){ if (S.img[key]){ var im = new Image(); im.onload = function(){ ctx.drawImage(im, 0, 0); }; im.src = S.img[key]; } else squiggle(); }
+    c.addEventListener("pointerdown", function(e){ down = true; c.setPointerCapture(e.pointerId); var p = pos(e); ctx.beginPath(); ctx.moveTo(p[0],p[1]); });
+    c.addEventListener("pointermove", function(e){ if (!down) return; var p = pos(e); ctx.lineTo(p[0],p[1]); ctx.stroke(); if (!S[key]){ S[key] = true; onchange(); } });
+    c.addEventListener("pointerup", function(){ down = false; if (S[key]) S.img[key] = c.toDataURL(); });
+    c.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); squiggle(); S[key] = true; onchange(); } });
+    var clear = el("button", {type:"button", className:"clear", text:"Obriši potpis"});
+    clear.addEventListener("click", function(){ ctx.clearRect(0,0,c.width,c.height); S[key] = false; delete S.img[key]; onchange(); });
+    return [c, clear];
+  }
+
+  function renderFinal(){
+    phone.innerHTML = "";
+    if (S.done){
+      phone.appendChild(el("div",{className:"ph-head"},[el("span",{text:"Završetak kontrole"})]));
+      var again = el("button",{type:"button",className:"cta",text:"Pokreni ponovo"}); again.addEventListener("click", reset);
+      phone.appendChild(el("div",{className:"body view"},[el("div",{className:"done"},[el("div",{className:"tick"}), el("h2",{text:"Terenski rad je završen"}), el("p",{text:"Kontrola je poslata na odobrenje."}), el("span",{className:"badge",text:"Status: Na odobrenju"})])]));
+      phone.appendChild(el("div",{className:"foot"},[again])); return;
+    }
+    var titles = ["Korišćena oprema","Pregled","Napomene","Potpis kontrolora","Potpis odgovornog lica"];
+    var back = el("button",{type:"button",className:"back",text:"←"}); back.setAttribute("aria-label","Nazad"); back.hidden = S.step === 0;
+    back.addEventListener("click", function(){ S.step--; S.dir = -1; render(); focusStep(); });
+    phone.appendChild(el("div",{className:"ph-head"},[back, el("span",{text:"Završetak kontrole"})]));
+    var bar = el("div",{className:"steps"}); for (var i = 0; i < 5; i++) bar.appendChild(el("i",{className: (i <= S.step ? "on" : "") + (i === S.step && S.dir > 0 ? " now" : "")}));
+    phone.appendChild(bar); phone.appendChild(el("div",{className:"stepno",text:"Korak " + (S.step + 1) + " od 5"}));
+    var body = el("div",{className:"body view" + (S.dir < 0 ? " back-dir" : "")}); var cta = el("button",{type:"button",className:"cta"}); var why = el("p",{className:"why"}); why.id = "why"; cta.setAttribute("aria-describedby","why");
+    function gate(ok, label, reason){ cta.textContent = label; cta.setAttribute("aria-disabled", String(!ok)); cta.classList.toggle("off", !ok); why.textContent = ok ? "" : reason; if (ok) why.classList.remove("nudge"); }
+    var h = el("h2",{text:titles[S.step]}); body.appendChild(h);
+    if (S.step === 0){
+      h.appendChild(el("span",{className:"opt",text:"opciono"}));
+      ["Detektor curenja gasa","Digitalni multimetar","Kalibrator temperature"].forEach(function(n, i){
+        var cb = el("input",{type:"checkbox",checked:S.equip[i]}); cb.addEventListener("change", function(){ S.equip[i] = cb.checked; refreshRecord(); });
+        body.appendChild(el("label",{className:"check"},[cb, el("span",{text:n})]));
+      });
+      gate(true, "Sačuvaj i nastavi", "");
+    } else if (S.step === 1){
+      rows().forEach(function(r){ body.appendChild(r); }); body.appendChild(unchecked()); gate(true, "Dalje", "");
+    } else if (S.step === 2){
+      body.appendChild(el("label",{className:"fld",htmlFor:"note",text:"Zapažanja i napomene (ISPRAVA PPA)"}));
+      var ta = el("textarea",{id:"note",value:S.note}); body.appendChild(ta);
+      function upd(){ S.note = ta.value; gate(S.note.trim() !== "", "Dalje", "Upišite napomenu da biste nastavili."); refreshRecord(); }
+      ta.addEventListener("input", upd);
+      if (S.s === "pass"){
+        var qf = el("button",{type:"button",className:"quick",text:"Sve u redu - PP aparati"});
+        qf.addEventListener("click", function(){ ta.value = "Sve u redu - PP aparati."; upd(); });
+        body.appendChild(qf);
+      } else {
+        body.appendChild(el("div",{className:"warn",role:"note",text:"Neki uređaji nisu ispravni. Upišite napomenu ručno."}));
+      }
+      upd();
+    } else {
+      var key = S.step === 3 ? "sig1" : "sig2";
+      function chk(){ gate(S[key], S.step === 3 ? "Dalje" : "Završi kontrolu", "Potpis je obavezan."); refreshRecord(); }
+      var pad = sigPad(key, chk); body.appendChild(pad[0]); body.appendChild(pad[1]);
+      body.appendChild(el("p",{className:"hint",text: S.step === 3 ? "Potpisuje kontrolor." : "Potpisuje odgovorno lice objekta."}));
+      chk();
+    }
+    cta.addEventListener("click", function(){
+      if (cta.getAttribute("aria-disabled") === "true"){ why.classList.remove("nudge"); void why.offsetWidth; why.classList.add("nudge"); return; }
+      if (S.step === 4) S.done = true; else S.step++; S.dir = 1; render(); focusStep(); });
+    phone.appendChild(body); phone.appendChild(el("div",{className:"foot"},[cta, why]));
+  }
+
+  function renderFirst(){
+    phone.innerHTML = "";
+    phone.appendChild(el("div",{className:"ph-head"},[el("span",{text:"Objekat A"})]));
+    var list = el("div",{className:"list"}); ["PP aparat CO2 10kg","PP aparat Fe36 6kg","Hidrant H-12","PP aparat Fe36 3kg","Protivpožarni alarm","PP aparat CO2 30kg"].forEach(function(n){ list.appendChild(el("div",{className:"row"},[el("span",{text:n}), el("span",{text:"✓"})])); });
+    phone.appendChild(list);
+    if (S.done){
+      var again = el("button",{type:"button",className:"cta",text:"Pokreni ponovo"}); again.addEventListener("click", reset);
+      phone.appendChild(el("div",{className:"dim"},[el("div",{className:"pop"},[el("h2",{text:"Terenski rad je završen"}), el("p",{text:"Kontrola je poslata na odobrenje."}), again])])); return;
+    }
+    var pop = el("div",{className:"pop"});
+    if (S.popSig){
+      pop.appendChild(el("h2",{text:"Potpis"}));
+      var pad = sigPad("v1sig", function(){ refreshRecord(); }); pad[0].style.height = "160px"; pop.appendChild(pad[0]); pop.appendChild(pad[1]);
+      var ok = el("button",{type:"button",className:"cta",text:"Sačuvaj potpis"}); ok.addEventListener("click", function(){ S.popSig = false; render(); }); pop.appendChild(ok);
+    } else {
+      pop.appendChild(el("h2",{text:"Završi terenski rad"}));
+      rows().forEach(function(r){ pop.appendChild(r); }); pop.appendChild(unchecked());
+      var sf = el("button",{type:"button",className:"sigfield" + (S.v1sig ? " signed" : "")},[el("span",{text:"potpis"}), el("span",{text: S.v1sig ? "✓" : ""})]);
+      sf.addEventListener("click", function(){ S.popSig = true; render(); }); pop.appendChild(sf);
+      var fin = el("button",{type:"button",className:"cta",text:"Završi"}); fin.addEventListener("click", function(){ S.done = true; render(); }); pop.appendChild(fin);
+    }
+    phone.appendChild(el("div",{className:"dim"},[pop]));
+  }
+
+  function focusStep(){ var h = phone.querySelector(".body h2, .pop h2"); if (h){ h.tabIndex = -1; h.focus({preventScroll: true}); } }
+  function refreshRecord(){
+    var r = document.getElementById("record"); var first = S.v === "first";
+    function line(label, ok, txt){ return '<div><span>' + label + '</span><span class="' + (ok ? "yes" : "no") + '">' + txt + '</span></div>'; }
+    var rem = first ? false : S.note.trim() !== "";
+    var s1 = first ? S.v1sig : S.sig1, s2 = first ? false : S.sig2;
+    r.innerHTML = '<h2>What the legal record has so far</h2>' +
+      line("Remarks", rem, rem ? "written" : (first ? "no place to write them" : "missing")) +
+      line("Inspector's signature", s1, s1 ? "signed" : "missing") +
+      line("Responsible person's signature", s2, s2 ? "signed" : (first ? "no field for it" : "missing")) +
+      line(first ? "Can the inspector finish anyway?" : "Can the inspector finish?", first ? false : (rem && s1 && s2), first ? "yes" : (rem && s1 && s2 ? "yes" : "not yet"));
+  }
+  function notes(){
+    var t = document.getElementById("n-title"), b = document.getElementById("n-body");
+    if (S.v === "first"){
+      t.textContent = "First version: one pop-up";
+      b.innerHTML = "<p>Try to finish the inspection.</p><ul><li>Nothing asks for remarks.</li><li>There is room for one signature. The record needs two.</li><li>The signature field is small, and too small for a gloved hand.</li><li>Finish works with the record incomplete.</li></ul>";
+    } else {
+      t.textContent = "Final version: guided steps";
+      b.innerHTML = "<p>Try to skip a step.</p><ul><li>The button stays off until the step is done, and a line under it says why.</li><li>Switch the test data to “One device failed” and go to the remarks step. The “all in order” shortcut is gone and a warning explains why.</li><li>Both signatures are their own steps.</li></ul>";
+    }
+  }
+  function sync(){
+    document.querySelectorAll("[data-v]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.v === S.v)); });
+    document.querySelectorAll("[data-s]").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.s === S.s)); });
+  }
+  function render(){ sync(); notes(); if (S.v === "first") renderFirst(); else renderFinal(); refreshRecord(); }
+  function reset(){ S.step = 0; S.dir = 1; S.img = {}; S.equip = [false,false,false]; S.note = ""; S.sig1 = S.sig2 = S.done = S.popSig = S.v1sig = false; render(); }
+  document.querySelectorAll("[data-v]").forEach(function(b){ b.addEventListener("click", function(){ S.v = b.dataset.v; reset(); }); });
+  document.querySelectorAll("[data-s]").forEach(function(b){ b.addEventListener("click", function(){
+    if (S.s === b.dataset.s) return;
+    S.s = b.dataset.s; S.note = ""; S.sig1 = S.sig2 = S.done = false; S.img = {}; S.dir = -1;
+    if (S.v === "final" && S.step > 2) S.step = 2;
+    render(); }); });
+  document.getElementById("restart").addEventListener("click", reset);
+  render();
+})();
+</script>
+</body>
+</html>

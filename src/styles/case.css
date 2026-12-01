@@ -1,0 +1,502 @@
+/* Case pages: ink header band, paper reading page, evidence frames. */
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+}
+
+.case-head {
+  padding-block: var(--s-7) var(--s-6);
+}
+.case-head .trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+.case-head h1 {
+  font-size: var(--fs-104);
+  max-width: 14ch;
+}
+.case-head .one-line {
+  font-size: var(--fs-21);
+  color: var(--fg);
+  max-width: 46ch;
+  margin-top: var(--s-5);
+}
+.case-cover {
+  margin-top: var(--s-6);
+  overflow: clip;
+  max-height: 72vh;
+}
+.case-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Case file: the spec sheet. Mono only here, because it is spec data. */
+.case-file {
+  display: grid;
+  gap: var(--s-5);
+  padding: var(--s-5);
+  margin-block: var(--s-6) 0;
+}
+.case-file h2 {
+  font-size: var(--fs-28);
+  margin-bottom: var(--s-4);
+}
+.case-file dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--s-2) var(--s-5);
+  margin: 0;
+}
+.case-file dt {
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  color: var(--fg-mute);
+  padding-top: 0.25em;
+}
+.case-file dd {
+  margin: 0;
+  color: var(--fg);
+}
+@media (min-width: 900px) {
+  .case-file {
+    grid-template-columns: 1fr 1fr;
+    padding: var(--s-6);
+  }
+  .case-file .spec-mine {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Jump bar for long cases. */
+.case-body > .container > .case-toc {
+  max-width: none;
+  position: sticky;
+  top: 67px;
+  z-index: 20;
+  margin: calc(-1 * var(--s-5)) calc(-1 * var(--gutter)) var(--s-6);
+  padding: var(--s-2) var(--gutter);
+  background: var(--paper);
+  border-bottom: 3px solid var(--ink-text);
+}
+.case-toc ol {
+  display: flex;
+  gap: var(--s-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: var(--max-width);
+}
+.case-body .case-toc li {
+  margin: 0;
+}
+.case-toc a {
+  display: block;
+  white-space: nowrap;
+  padding: 0.4rem 0.75rem;
+  border: 2px solid transparent;
+  color: var(--ink-text);
+  font-weight: 700;
+  font-size: var(--fs-15);
+  text-decoration: none;
+}
+.case-toc a:hover {
+  border-color: var(--ink-text);
+}
+.case-toc a[aria-current] {
+  background: var(--gold);
+  border-color: var(--ink-text);
+}
+
+/* Reading page. */
+.case-body {
+  padding-block: var(--s-7) var(--s-8);
+}
+.case-body > .container > * {
+  max-width: var(--reading);
+  margin-inline: auto;
+}
+.case-body section {
+  margin-block: var(--s-7);
+}
+.case-body section > h2,
+.case-body > .container > h2 {
+  font-size: var(--fs-64);
+  margin-bottom: var(--s-5);
+}
+.case-body > .container > h2 {
+  margin-top: var(--s-7);
+}
+.case-body :where(p, li) {
+  color: var(--fg-soft);
+}
+.case-body :where(ul, ol) {
+  padding-left: 1.2em;
+}
+.case-body li + li {
+  margin-top: var(--s-2);
+}
+.case-body strong {
+  color: var(--fg);
+}
+
+/* Evidence: framed image with a gold caption box on the frame corner. */
+.case-body figure {
+  margin: var(--s-6) 0;
+  position: relative;
+}
+.case-body figure img {
+  width: 100%;
+  border: 3px solid var(--frame-c);
+  box-shadow: var(--lift) var(--lift) 0 var(--shadow-c);
+  background: #fff;
+}
+.case-body figcaption {
+  display: inline-block;
+  position: relative;
+  margin: calc(-1 * var(--s-4)) 0 0 var(--s-4);
+  background: var(--gold);
+  color: var(--ink-text);
+  border: 2px solid var(--ink-text);
+  padding: 0.15em 0.6em;
+  font-weight: 700;
+  font-size: var(--fs-15);
+}
+/* Evidence breaks out of the reading column on wide screens. */
+@media (min-width: 1100px) {
+  .case-body section > figure {
+    margin-inline: -120px;
+  }
+  .case-body > .container > figure {
+    max-width: calc(var(--reading) + 240px);
+  }
+}
+/* Caption below the image for Evidence, so it never covers the picture. */
+.case-body figure.evidence figcaption {
+  margin: var(--s-3) 0 0;
+}
+.zoom-link {
+  display: block;
+}
+.zoom-link:focus-visible {
+  outline-offset: 5px;
+}
+.case-body figure.evidence-narrow {
+  max-width: 420px;
+  margin-inline: auto;
+}
+.evidence-awaiting .evidence-slot {
+  border: 3px dashed var(--frame-c);
+  padding: var(--s-6);
+  min-height: 200px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.before-after {
+  display: grid;
+  gap: var(--s-4);
+}
+@media (min-width: 768px) {
+  .before-after {
+    grid-template-columns: 1fr 1fr;
+  }
+  .before-after figcaption {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Tables: spec-sheet style. */
+.case-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: var(--s-5) var(--s-6);
+  font-size: var(--fs-15);
+  border: 3px solid var(--frame-c);
+  box-shadow: var(--lift) var(--lift) 0 var(--shadow-c);
+  background: var(--surface);
+}
+.case-body th,
+.case-body td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid color-mix(in srgb, var(--frame-c) 30%, transparent);
+}
+.case-body th {
+  background: var(--ink-text);
+  color: var(--cream);
+  font-weight: 700;
+}
+@media (min-width: 1100px) {
+  .case-body > .container > table {
+    max-width: calc(var(--reading) + 240px);
+  }
+}
+@media (max-width: 700px) {
+  .case-body > .container > table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* Iterations: a strip of dated panels. */
+.iteration {
+  border: 3px solid var(--frame-c);
+  box-shadow: var(--lift) var(--lift) 0 var(--shadow-c);
+  padding: var(--s-5);
+  margin-block: var(--s-6);
+  background: var(--surface);
+}
+.iteration h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: var(--fs-40);
+  margin-bottom: var(--s-3);
+}
+.iteration dl,
+.finding dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--s-1) var(--s-4);
+  margin: 0 0 var(--s-4);
+}
+.iteration dt {
+  font-weight: 700;
+  color: var(--fg);
+}
+.iteration dd {
+  margin: 0;
+}
+.finding {
+  border-left: 6px solid var(--red);
+  padding: var(--s-2) 0 var(--s-2) var(--s-5);
+  margin-block: var(--s-5);
+}
+
+/* Prototype embed. */
+.case-body iframe {
+  width: 100%;
+  min-height: 640px;
+  border: 3px solid var(--frame-c);
+  box-shadow: var(--lift) var(--lift) 0 var(--shadow-c);
+  background: #fff;
+}
+
+/* Next project. */
+.next {
+  padding-block: var(--s-7);
+}
+.next a {
+  display: grid;
+  gap: var(--s-4);
+  text-decoration: none;
+  color: var(--fg);
+}
+.next .label {
+  color: var(--fg-mute);
+  font-weight: 600;
+}
+.next .title {
+  font-family: var(--font-display);
+  font-size: var(--fs-104);
+  text-transform: uppercase;
+  line-height: 0.95;
+  word-spacing: 0.04em;
+}
+.next a:hover .title {
+  color: var(--gold);
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  list-style: none;
+  padding: 0;
+  margin: var(--s-5) 0 0;
+}
+
+/* Decision panels: one design decision per comic panel. */
+.case-body > .container > .decision {
+  max-width: var(--max-width);
+  margin-block: var(--s-7);
+  display: grid;
+  gap: var(--s-4) var(--s-6);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'head' 'media' 'text';
+  padding: var(--s-5);
+  border: 3px solid var(--frame-c);
+  box-shadow: var(--lift) var(--lift) 0 var(--shadow-c);
+  background: var(--paper-2);
+}
+.decision-head {
+  grid-area: head;
+}
+.decision-media {
+  grid-area: media;
+  min-width: 0;
+}
+.decision-text {
+  grid-area: text;
+  display: grid;
+  gap: var(--s-4);
+  align-content: start;
+  min-width: 0;
+}
+.decision-eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--red-deep);
+  margin: 0 0 var(--s-2);
+}
+.decision h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: var(--fs-40);
+  line-height: 1;
+  margin: 0 0 var(--s-2);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.decision-meta {
+  font-size: var(--fs-15);
+  color: var(--fg-mute);
+  margin: 0;
+}
+.decision-text h3 {
+  font-size: var(--fs-15);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--fg);
+  margin: 0 0 var(--s-1);
+}
+.decision-text p {
+  margin: 0;
+  font-size: var(--fs-17);
+}
+.decision-text p + p {
+  margin-top: var(--s-2);
+}
+.case-body .decision figure {
+  margin: 0 0 var(--s-5);
+}
+.case-body .decision figure:last-child {
+  margin-bottom: 0;
+}
+.case-body .decision .decision-more {
+  margin-top: var(--s-5);
+}
+.case-body .decision .decision-more figure {
+  margin-inline: 0;
+}
+.case-body .decision figcaption {
+  display: block;
+  /* Caption sits below the image, not over it. */
+  margin: var(--s-3) 0 0;
+  max-width: 100%;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.case-body .decision figcaption strong {
+  color: inherit;
+  letter-spacing: 0.04em;
+  margin-right: 0.35em;
+}
+@media (min-width: 900px) {
+  .case-body > .container > .decision {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas: 'head media' 'text media';
+    grid-template-rows: auto 1fr;
+    padding: var(--s-6);
+  }
+  .case-body > .container > .decision--flip {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas: 'media head' 'media text';
+  }
+  .decision h2 {
+    font-size: var(--fs-40);
+  }
+}
+@media (max-width: 899px) {
+  .case-body > .container > .decision {
+    margin-inline: calc(-1 * var(--gutter) / 2);
+    padding: var(--s-4);
+  }
+}
+
+/* CS2 Exfil mission phases: HTML instead of a PDF crop, readable on phones. */
+.decision .phases { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); counter-reset: phase; }
+.decision .phases li { margin: 0; border: 2px solid var(--ink); background: var(--paper, #f0e7d6); padding: var(--s-3); counter-increment: phase; }
+.decision .phases li::before { content: '0' counter(phase); display: block; font-family: var(--font-mono, monospace); font-size: 0.75rem; opacity: 0.7; }
+.decision .phases strong { display: block; font-size: 1.05rem; }
+.decision .phases-bar { margin-top: var(--s-2); background: var(--ink); color: var(--paper, #f0e7d6); padding: var(--s-2) var(--s-3); font-weight: 700; }
+.decision .phases-note { margin-top: var(--s-2); font-size: 0.875rem; }
+@media (max-width: 600px) { .decision .phases { grid-template-columns: repeat(2, 1fr); } }
+
+/* Phones: scroll cue on the jump bar, tap targets, minimum text size. */
+@media (max-width: 899px) {
+  .case-body > .container > .case-toc::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 3px;
+    width: 3rem;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--paper) 85%);
+  }
+  .case-toc ol {
+    padding-right: 2.5rem;
+  }
+}
+@media (max-width: 640px) {
+  .case-body .decision figcaption,
+  .case-file dt,
+  .decision-eyebrow {
+    font-size: 0.875rem;
+  }
+  .case-head .trail a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .case-body :where(p, li) a {
+    padding-block: 0.75em;
+  }
+  .case-toc a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}

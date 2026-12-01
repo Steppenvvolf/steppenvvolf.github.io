@@ -1,0 +1,21 @@
+{
+  "title": "Stefan Malinović",
+  "description": "Stefan Malinović, designer of games and products, Belgrade. In games since 2018 at Ubisoft, PlayStudios, Welt der Wunder and Red Sixteen.",
+  "blocks": [
+    {
+      "id": "hero",
+      "departments": [],
+      "text": "I design games and products."
+    },
+    {
+      "id": "bio",
+      "departments": [],
+      "text": "Wild heart. Steady hands. Husband and dad. Rock and roll, video games, sports and whiskey."
+    },
+    {
+      "id": "closing",
+      "departments": [],
+      "text": "Let's make something worth a damn."
+    }
+  ]
+}

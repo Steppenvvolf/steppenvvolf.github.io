@@ -1,0 +1,76 @@
+---
+slug: waylo
+title: Waylo
+oneLine: Intercity carpooling as a Telegram Mini App. I redesigned a BlaBlaCar-style service around what Telegram already gives the user.
+template: brief
+departments:
+  - product
+order:
+  product: 6
+roleShort: UI/UX designer
+labels: [Product Design]
+studio: Self-initiated
+years: "2026"
+proof: live
+origin: self-initiated
+spec:
+  role: UI/UX and front-end design
+  team: Me
+  dates: "2026"
+  platform: Telegram Mini App
+  engine: React and Tailwind
+  tools: Claude Code, Penpot, Telegram on a phone
+  status: Live. Paused while I work on another product.
+  mine: The user flows, the screens, the design system and the front end.
+  notMine: Telegram's native controls, such as the main button and the back button. Reference costs and legal terms.
+evidence:
+  - shipped
+cover: ../../assets/projects/waylo/cover.webp
+coverAlt: Three Waylo screens in dark mode. A driver ride list with prices beside reference costs, the cost per seat step with a reference badge, and a rider bookings list with status chips.
+leakTerms:
+  - Waylo
+minor: false
+links:
+  - label: Open Waylo (needs Telegram)
+    href: https://waylo.pages.dev
+---
+
+import route from '../../assets/projects/waylo/publish-route.webp';
+import cost from '../../assets/projects/waylo/publish-cost.webp';
+import review from '../../assets/projects/waylo/publish-review.webp';
+import lists from '../../assets/projects/waylo/lists.webp';
+
+
+## The challenge
+
+I took an existing kind of app, intercity carpooling in the style of BlaBlaCar, and asked what changes when it lives inside Telegram. There is nothing to install. Identity and theme come from Telegram, so there is no sign-up and the app follows the user's light or dark mode. The main button and the back button are native. A ride can be shared as a link into a chat. With no commission and no moderator, the interface has to carry trust. That means visible reference prices, clear booking states and a profile that shows reliability.
+
+## Flow and navigation
+
+Search is the home screen. A rider picks a route and date, compares rides, opens one and asks for a seat. The driver approves or declines. The exact pickup place and contacts appear only after approval. A driver publishes a ride in six steps. Report and block are one tap away. A persistent bar has four tabs: Search, Bookings, Rides and Profile. I added it on 19 May 2026 after a review found no persistent navigation.
+
+<Evidence src={route} alt="Step 1 of 6 of the publish flow, with a predefined or custom route toggle." label="SHIPPED BUILD" />
+
+<Evidence src={cost} alt="Seats with manual or automatic approval, then the cost per seat with a reference badge and a recommendation note." label="SHIPPED BUILD" />
+
+## What first users said and what changed
+
+First-time users, who were regular BlaBlaCar users and not tech savvy, found it "complex and unclear". They expected a mobile-app look, not a Telegram app. That led to a clarity pass: a two-role model, tabs shown by role and empty states that fit the role.
+
+I also looked at what riders say on Reddit early on. It pointed to safety and reliability mattering more to riders than gamification.
+
+## Trust and pricing
+
+Every ride card shows the driver's price next to a reference cost. The publish form calls the reference a recommendation: you decide. Riders see whether a price is fair, and drivers keep control. Reliability colours are calm green and amber, never alarming red. Rides have a public safety-share link. Badges are framed as social proof, with no points, streaks or confetti.
+
+<Evidence src={review} alt="Ride preferences as checkboxes and a review card listing route, departure, seats, price and approval." label="SHIPPED BUILD" />
+
+<Evidence src={lists} alt="A driver ride list with prices and reference costs, and a rider bookings list with status chips." label="SHIPPED BUILD" />
+
+## What changed on the device
+
+I checked the screens on a phone and fixed three bugs. Two of them were these. The main button showed Telegram blue instead of the brand green. The on-screen keyboard hid all but the first city matches, so it looked as if most cities were missing. The city picker now opens as a full-screen search with the input at the top. The ten review documents I wrote, and a design review that scored about 71 of 100, were heuristic reviews, not user research.
+
+## Where it stands
+
+The app is live, and I stopped to focus on another product. It has not had a screen-reader check.

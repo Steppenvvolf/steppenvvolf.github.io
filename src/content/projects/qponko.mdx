@@ -1,0 +1,81 @@
+---
+slug: qponko
+title: Qponko
+oneLine: An offline Android wallet for loyalty cards, with no account. I did the research, the flows and the UI, and built it.
+template: brief
+departments:
+  - product
+order:
+  product: 4
+roleShort: UI/UX designer
+labels: [Case Study, UX Design]
+studio: Self-initiated
+years: "2026"
+proof: released
+origin: self-initiated
+spec:
+  role: UI/UX and front-end design
+  team: Solo
+  dates: "2026"
+  platform: Android
+  engine: React Native (Expo)
+  tools: Figma, Illustrator, Photoshop, Google Translate, Claude Code, ChatGPT for images, an Android phone for QA
+  status: Released on Google Play in 2026 (v1.1.0, 32 early users). Currently unlisted and available as a shareable APK.
+  mine: Competitor research, the add-card flow, the screens, the design system, QA on a physical phone. I drew the mascot.
+  notMine: The translations, which were not reviewed by native speakers.
+evidence:
+  - shipped
+cover: ../../assets/projects/qponko/cover.webp
+coverAlt: Qponko's first onboarding screen on a phone. A coupon-grandpa mascot above the text "Fewer apps, fewer cards" and a Next button.
+leakTerms:
+  - Qponko
+minor: false
+---
+
+import homeGrid from '../../assets/projects/qponko/home-grid.webp';
+import editCard from '../../assets/projects/qponko/edit-card.webp';
+import themes from '../../assets/projects/qponko/themes.webp';
+import onboarding from '../../assets/projects/qponko/onboarding.webp';
+
+
+## Ten seconds at the till
+
+A shopper has the card somewhere: a wallet, a photo gallery, Google Wallet or one of five shop apps. The queue is waiting. Qponko has one job. Open the app, tap the card, show the code.
+
+My family uses between 22 and 27 loyalty programmes, some per household and some shared, and the codes change often. I wanted it to be easy to share.
+
+I designed it for shoppers who are not very tech-savvy, such as my mother and my mother-in-law: simple onboarding, clear navigation and strong contrast.
+
+Before designing, I used five card apps and wrote down what worked and what did not in each: Catima, FidMe, Cards, an old version of Stocard and Klarna. The notes shaped batch add, gallery import, export, a migration screen and using the file name as the card name.
+
+## From first launch to the code
+
+There are ten screens in the add flow: scan, gallery then crop, type the code, add several cards at once, photo batch, and import from another user. Only the name is required. Everything else sits under an Advanced tab. A preview comes before saving, so a wrong code is caught at home, not at the till. A way out to typing is always visible. If the camera is denied, typing is still offered. After 8 seconds without a scan, a message suggests typing.
+
+At the till, the card screen is always white with a black code. Brightness is boosted and the screen stays awake. A "Show number" fallback sits below. I tried a mascot peek on that screen and dropped it. The daily-use screens have no mascot.
+
+<Evidence src={onboarding} alt="First onboarding screen with the mascot, the line Fewer apps, fewer cards, and a Next button." label="SHIPPED BUILD" />
+
+<Evidence src={homeGrid} alt="The home screen with a search field, sort chips and a grid of coloured loyalty card tiles." label="SHIPPED BUILD" />
+
+<Evidence src={editCard} alt="The edit card screen on the Basic tab, with card name, colour swatches, logo and tags." label="SHIPPED BUILD" />
+
+There are three styles, each in light and dark. Default is the calm teal of the original Qponko look. Book is warm paper and ink, like an old reading notebook. Monochrome is pure black and white, for maximum contrast. Whatever the style, the code at the till stays black on white.
+
+<Evidence src={themes} alt="Six captures of the How cards look settings. Top row in light mode, bottom row in dark mode. From left: Default in calm teal, Book in warm paper and brown ink, Monochrome in black and white." label="SHIPPED BUILD" />
+
+## What QA found and what I fixed
+
+I ran four QA rounds on a physical phone, with annotated screenshots: 20 April, 28 April, 1 May and 11 May 2026. The 1 May round found that the empty wallet repeated the onboarding text, and I rewrote the copy.
+
+On 5 May, between rounds, I found the Next and Save button hidden behind the Android navigation bar, which made adding a card impossible on some phones. I fixed it the same day.
+
+## Who used it
+
+Thirty-two early users, from my own network and from Serbia. Several said it looked better and was easier to use than Google Wallet. They saw no need for differentiators such as family sharing. They called the mascot a fun extra. My mother and my mother-in-law use it on their own phones. I collected informal feedback from people I know personally: friends, my mother and my mother-in-law.
+
+I set no success metric before launch. The app has no analytics by design, so I cannot learn from use. I chose that, and it costs me data.
+
+## What I would change
+
+Six ways to add a card is too many. Most people need the camera, so I would open it first and put the rest behind "Other ways". Typing a code asks the user to choose between Code 128, EAN-13 and eight more types. I would work the type out from the digits. Four screens come before the first card, with the mascot as the largest thing on each. I would take the language from the phone and show the slides only on request.

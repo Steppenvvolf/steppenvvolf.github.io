@@ -1,0 +1,8 @@
+---
+// Kind-of-work labels from Stefan's list ("Case Study", "UX Design", ...). Case Study is accented.
+interface Props { labels: string[] }
+const { labels } = Astro.props;
+---
+<ul class="work-labels" aria-label="Type of work">
+  {labels.map((l) => <li class:list={{ 'is-case': l === 'Case Study' }}>{l}</li>)}
+</ul>

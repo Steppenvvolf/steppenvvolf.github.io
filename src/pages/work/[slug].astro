@@ -1,0 +1,151 @@
+---
+import WorkLabels from '../../components/WorkLabels.astro';
+import type { GetStaticPaths } from 'astro';
+import { Image } from 'astro:assets';
+import Layout from '../../layouts/Layout.astro';
+import { caseComponents } from '../../components/case';
+import {
+  nextProject,
+  projectDepartments,
+  renderProject,
+  visibleProjects,
+  workPath,
+} from '../../lib/visibility';
+
+export const getStaticPaths = (async () =>
+  (await visibleProjects()).map((project) => ({
+    params: { slug: project.data.slug },
+    props: { project },
+  }))) satisfies GetStaticPaths;
+
+const { project } = Astro.props;
+const { Content } = await renderProject(project);
+const departments = projectDepartments(project);
+// Cross-listed work points to the other lens first ("Also see").
+const crossListed = departments.length > 1;
+const next = await nextProject(project, (departments[1] ?? departments[0]!).id);
+const { spec, slug } = project.data;
+const evidenceLabel: Record<string, string> = {
+  shipped: 'Shipped build',
+  redrawn: 'Redrawn',
+  wireframe: 'Wireframe',
+  prototype: 'Prototype',
+  'demo-data': 'Demo data',
+  study: 'Study',
+};
+---
+
+<Layout title={project.data.title} description={project.data.oneLine} lens={departments[0]?.id}>
+  <div data-surface="ink">
+    <header class="container case-head">
+      <ul class="trail">
+        {departments.slice(0, 1).map((d) => <li><a href={d.path}>{d.label}</a></li>)}
+      </ul>
+      <WorkLabels labels={project.data.labels} />
+      <h1>{project.data.title}</h1>
+      <p class="one-line">{project.data.oneLine}</p>
+      <div class="case-cover panel" style={`view-transition-name: cover-${slug}`}>
+        <Image
+          src={project.data.cover}
+          alt={project.data.coverAlt}
+          widths={[600, 1200, 1800]}
+          sizes="(min-width: 1240px) 1240px, 100vw"
+          loading="eager"
+          fetchpriority="high"
+        />
+      </div>
+      <section id="case-file" class="case-file panel" aria-labelledby="case-file-title">
+        <div>
+          <h2 id="case-file-title">Case file</h2>
+          <dl>
+            <dt>Role</dt><dd>{spec.role}</dd>
+            <dt>Team</dt><dd>{spec.team}</dd>
+            <dt>Dates</dt><dd>{spec.dates}</dd>
+            <dt>Platform</dt><dd>{spec.platform}</dd>
+            {spec.engine && <><dt>Engine</dt><dd>{spec.engine}</dd></>}
+            {spec.tools && <><dt>Tools</dt><dd>{spec.tools}</dd></>}
+            <dt>Status</dt><dd>{spec.status}</dd>
+          </dl>
+        </div>
+        <dl class="spec-mine">
+          <dt>Mine</dt><dd>{spec.mine}</dd>
+          <dt>Not mine</dt><dd>{spec.notMine}</dd>
+          <dt>Evidence</dt>
+          <dd>
+            <ul class="legend">
+              {project.data.evidence.map((e) => <li class="caption">{evidenceLabel[e] ?? e}</li>)}
+            </ul>
+          </dd>
+        </dl>
+      </section>
+      {
+        project.data.links?.length ? (
+          <ul class="links">
+            {project.data.links.map((l) => (
+              <li>
+                <a class="btn btn--quiet" href={l.href}>{l.label}</a>
+              </li>
+            ))}
+          </ul>
+        ) : null
+      }
+    </header>
+  </div>
+  <div class="case-body page-turn" data-surface="paper" style="--prev: var(--ink)">
+    <div class="container">
+      <nav class="case-toc" aria-label="On this page" hidden>
+        <ol></ol>
+      </nav>
+      <Content components={caseComponents} />
+    </div>
+  </div>
+  {
+    next && (
+      <div class="next page-turn" data-surface="ink" style="--prev: var(--paper)">
+        <div class="container">
+          <a href={workPath(next)}>
+            <span class="label">{crossListed ? 'Also see' : 'Next project'}</span>
+            <span class="title">{next.data.title}</span>
+          </a>
+        </div>
+      </div>
+    )
+  }
+</Layout>
+
+<script>
+  // Jump bar: one chip per section heading, current one marked while reading.
+  const toc = document.querySelector<HTMLElement>('.case-toc');
+  const list = toc?.querySelector('ol');
+  const heads = [...document.querySelectorAll<HTMLElement>('.case-body h2')];
+  if (toc && list && heads.length > 3) {
+    const links = heads.map((h, i) => {
+      const id = h.closest('section')?.id || h.id || `part-${i + 1}`;
+      if (!h.closest('section')?.id && !h.id) h.id = id;
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = `#${id}`;
+      a.textContent = h.textContent?.trim() ?? '';
+      li.append(a);
+      list.append(li);
+      return { a, h };
+    });
+    toc.hidden = false;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          links.forEach(({ a, h }) => {
+            const on = h === e.target;
+            if (on) {
+              a.setAttribute('aria-current', 'true');
+              list.scrollTo({ left: a.offsetLeft - list.clientWidth / 2 + a.offsetWidth / 2 });
+            } else a.removeAttribute('aria-current');
+          });
+        }
+      },
+      { rootMargin: '-20% 0px -70% 0px' },
+    );
+    heads.forEach((h) => io.observe(h));
+  }
+</script>

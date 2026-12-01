@@ -1,0 +1,56 @@
+---
+import { Image } from 'astro:assets';
+import WorkLabels from './WorkLabels.astro';
+import {
+  hookFor,
+  readMinutes,
+  workPath,
+  type DepartmentId,
+  type Project,
+} from '../lib/visibility';
+
+interface Props {
+  project: Project;
+  variant?: 'feature' | 'archive';
+  heading?: 'h2' | 'h3';
+  // The lens the card is shown in: picks the hook (lensLine[lens] ?? oneLine).
+  lens?: DepartmentId;
+  eager?: boolean;
+}
+const { project, variant = 'archive', heading = 'h3', lens, eager = false } = Astro.props;
+const { slug, title, cover, coverAlt, template, roleShort, studio, years, proof, labels } = project.data;
+const proofLabel: Record<string, string> = {
+  released: 'Released',
+  live: 'Live',
+  'in-use': 'In use',
+  'in-development': 'In development',
+  prototype: 'Prototype',
+  concept: 'Concept',
+  study: 'Study',
+  'was-live': 'Was live',
+};
+const minutes = readMinutes(project);
+// Game art can drift and crop; UI screenshots stay whole on an ink mat.
+const isArt = template === 'game-case';
+const H = heading;
+---
+
+<li class:list={['work', `work--${variant}`, 'slam']}>
+  <div class:list={['work-media', 'panel', isArt ? 'drift' : 'mat']} style={`view-transition-name: cover-${slug}`}>
+    <Image
+      src={cover}
+      alt={coverAlt}
+      widths={variant === 'feature' ? [640, 960, 1400] : [480, 800]}
+      sizes={variant === 'feature' ? '(min-width: 900px) 66vw, 100vw' : '(min-width: 900px) 33vw, 100vw'}
+      loading={eager ? 'eager' : 'lazy'}
+    />
+    <span class={`proof caption proof--${proof}`}>{proofLabel[proof]}</span>
+  </div>
+  <div class="work-text">
+    <WorkLabels labels={labels} />
+    <H class="work-title"><a href={workPath(project)}>{title}</a></H>
+    <p class="work-meta">{roleShort} · {studio} · {years}</p>
+    <p class="work-line">{hookFor(project, lens)}</p>
+    <p class="work-read">{minutes} min read</p>
+  </div>
+</li>
