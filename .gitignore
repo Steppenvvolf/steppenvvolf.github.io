@@ -52,3 +52,7 @@ docs/
 # Previous site and unused assets (local only)
 _legacy/
 _unused-assets/
+
+# Playwright output
+test-results/
+playwright-report/

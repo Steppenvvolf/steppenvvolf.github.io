@@ -15,8 +15,12 @@ import facts from '../data/facts.json';
           <p>Wild heart. Steady hands. Husband and dad. Rock and roll, video games, sports and whiskey.</p>
         </blockquote>
         <p class="garage-actions">
-          <a class="btn" href="/">Back to the work</a>
+          <button type="button" class="btn" data-garage-enter>Enter the garage</button>
+          <a class="btn btn--quiet" href="/">Back to the work</a>
           <a class="btn btn--quiet" href={`mailto:${facts.contact.email}`}>Email me</a>
+        </p>
+        <p class="garage-game-note">
+          Enter the garage is a small first person game: get the bike ready and ride out. It loads only when you ask for it.
         </p>
         <p class="horns-note horns-only">
           You earned the metal horns cursor.
@@ -27,6 +31,143 @@ import facts from '../data/facts.json';
     </div>
   </section>
 </Layout>
+
+<script>
+  // Host side of the garage game. Nothing from the game (or the 3D engine) is
+  // requested until the visitor clicks the call to action.
+  const cta = document.querySelector<HTMLButtonElement>('[data-garage-enter]');
+  let open = false;
+
+  function enterGarage(button: HTMLButtonElement) {
+    if (open) return;
+    open = true;
+
+    const layer = document.createElement('div');
+    layer.className = 'garage-layer';
+    layer.setAttribute('role', 'region');
+    layer.setAttribute('aria-label', 'Garage game');
+    const hostStatus = document.createElement('div');
+    hostStatus.className = 'garage-layer-status';
+    layer.appendChild(hostStatus);
+
+    // The page behind the game is inert and cannot scroll while the game is up.
+    const inerted: Element[] = [];
+    for (const el of Array.from(document.body.children)) {
+      if (el.hasAttribute('inert')) continue;
+      el.setAttribute('inert', '');
+      inerted.push(el);
+    }
+    document.documentElement.classList.add('garage-lock');
+    document.body.appendChild(layer);
+
+    let handle: { dispose(): void } | null = null;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      open = false;
+      handle?.dispose();
+      handle = null;
+      layer.remove();
+      for (const el of inerted) el.removeAttribute('inert');
+      document.documentElement.classList.remove('garage-lock');
+      button.focus({ preventScroll: true });
+    };
+
+    const say = (text: string, withActions: boolean) => {
+      hostStatus.replaceChildren();
+      const p = document.createElement('p');
+      p.setAttribute('role', withActions ? 'alert' : 'status');
+      p.textContent = text;
+      hostStatus.appendChild(p);
+      if (!withActions) return;
+      const row = document.createElement('p');
+      row.className = 'garage-layer-actions';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', () => void load());
+      const exit = document.createElement('button');
+      exit.type = 'button';
+      exit.className = 'btn btn--quiet';
+      exit.textContent = 'Back to the page';
+      exit.addEventListener('click', close);
+      row.append(retry, exit);
+      hostStatus.appendChild(row);
+      retry.focus({ preventScroll: true });
+    };
+
+    async function load() {
+      say('Loading the garage...', false);
+      try {
+        const [runtime, content] = await Promise.all([
+          import('../garage/index.ts'),
+          import('../garage/content/garage.ts'),
+        ]);
+        if (closed) return;
+        hostStatus.replaceChildren();
+        const h = await runtime.mountGarage({
+          mount: layer,
+          assetBaseUrl: '/garage/',
+          brand: {
+            id: content.gameConfig.brandId,
+            title: content.gameConfig.title,
+            config: content.gameConfig,
+            text: (key) => content.text(key),
+          },
+          onExit: close,
+        });
+        if (closed) h.dispose();
+        else handle = h;
+      } catch (err) {
+        if (closed) return;
+        console.error(err);
+        say('The garage could not be loaded. Check your connection and try again.', true);
+      }
+    }
+    void load();
+  }
+
+  cta?.addEventListener('click', () => enterGarage(cta));
+</script>
+
+<style is:global>
+  html.garage-lock,
+  html.garage-lock body {
+    overflow: hidden;
+  }
+  .garage-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    height: 100vh;
+    height: 100dvh;
+    background: #0b0a09;
+    color: var(--cream);
+    overscroll-behavior: contain;
+  }
+  .garage-layer-status {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--s-4);
+    padding: var(--s-4);
+    font-size: var(--fs-21);
+    text-align: center;
+  }
+  .garage-layer-status:empty {
+    display: none;
+  }
+  .garage-layer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-4);
+    justify-content: center;
+  }
+</style>
 
 <style>
   .garage {
@@ -74,6 +215,11 @@ import facts from '../data/facts.json';
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-4);
+  }
+  .garage-game-note {
+    margin-top: var(--s-4);
+    color: var(--fg-soft);
+    max-width: 44ch;
   }
   html.horns-earned .horns-note {
     display: flex;

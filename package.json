@@ -13,6 +13,8 @@
     "astro": "astro",
     "check": "astro check",
     "validate": "node --experimental-strip-types --no-warnings scripts/validate.mjs src && node --experimental-strip-types --no-warnings scripts/validate.mjs dist",
+    "test:garage": "node --test 'src/garage/**/*.test.ts'",
+    "test:e2e": "playwright test",
     "test:toggles": "node --experimental-strip-types --no-warnings scripts/test-toggles.mjs",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
@@ -26,7 +28,9 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",
+    "@playwright/test": "1.64.0",
     "@types/node": "24.19.2",
+    "@types/three": "0.187.0",
     "prettier": "3.9.9",
     "prettier-plugin-astro": "0.14.1",
     "typescript": "5.9.3",
