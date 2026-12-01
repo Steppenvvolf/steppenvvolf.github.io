@@ -667,7 +667,7 @@ function buildGame(
     if (!paused) return;
     ui.modals.closeAll();
     // closeAll also closed the end card that sat under the pause menu: a finished run shows it again.
-    if (store.getState().finaleCommitted && playing && !disposed && !endCard.isOpen())
+    if (store.getState().finaleCommitted && playing && !disposed && !endCard.isOpen() && !finaleHeld)
       showEndCard();
   }
 
@@ -836,6 +836,8 @@ function buildGame(
   }
 
   /* ---------- features ---------- */
+  // True while the departure cinematic plays: the end card waits for release().
+  let finaleHeld = false;
   const ctx: FeatureContext = {
     t,
     config,
@@ -887,6 +889,25 @@ function buildGame(
       stateSubs.add(fn);
       fn(store.getState(), null);
       return () => stateSubs.delete(fn);
+    },
+    assetBaseUrl: opts.assetBaseUrl,
+    renderer: runtime.renderer,
+    travel(station) {
+      const s = STATIONS.find((x) => x.id === station);
+      if (!s || !playing || paused) return false;
+      travel(s, t(`stations.${s.id}`));
+      return true;
+    },
+    finale: {
+      hold() {
+        finaleHeld = true;
+      },
+      release() {
+        if (!finaleHeld) return;
+        finaleHeld = false;
+        if (store.getState().finaleCommitted && playing && !disposed && !endCard.isOpen())
+          showEndCard();
+      },
     },
   };
   for (const feature of FEATURES) feature(ctx);
@@ -957,7 +978,7 @@ function buildGame(
   });
   ctx.onState((s) => {
     if (s.finaleCommitted && playing && !disposed) {
-      if (!endCard.isOpen()) showEndCard();
+      if (!endCard.isOpen() && !finaleHeld) showEndCard();
     } else if (!s.finaleCommitted && endCard.isOpen()) endCard.close();
   });
 

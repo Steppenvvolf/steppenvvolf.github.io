@@ -80,6 +80,17 @@ export interface FeatureContext {
   onFrame(fn: (dt: number, time: number) => void): () => void;
   /** State change callback, also called once right away and after a restart. */
   onState(fn: (state: RunState, event: GameEvent | null) => void): () => void;
+  /** Base URL of the game assets, with a trailing slash. */
+  assetBaseUrl: string;
+  /** The renderer, for look controls of the finale (exposure). Never resize or dispose it. */
+  renderer: THREE.WebGLRenderer;
+  /** Fade travel to a station of the station list (leaves focus first). False for an unknown id. */
+  travel(station: string): boolean;
+  /**
+   * The end card waits while a hold is open (the departure cinematic).
+   * release() shows it at once when the run is complete. Both are idempotent.
+   */
+  finale: { hold(): void; release(): void };
 }
 
 export type Feature = (ctx: FeatureContext) => void;

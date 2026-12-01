@@ -49,6 +49,12 @@ export const COLLIDERS: readonly NamedAabb[] = [
   box('col_packing_bench', 3.95, 5, 0.7, 2.6, 0.9),
   box('col_shelf', 4.3, 5, 2.95, 4.3, 2.0),
   box('col_bike', -0.5, 0.5, -1.28, 1.28, 1.2),
+  // ROOM2 set dressing: fridge (north west corner), amp stack and vinyl crate (south west), tyre stack, jars shelf and
+  // pegboard side (north east corner), potted plant by the fuse box (south).
+  box('col_nw_fridge', -5, -4.42, -4.5, -3.87, 1.0),
+  box('col_sw_stack', -4.1, -2.7, 4.08, 4.5, 1.0),
+  box('col_ne_corner', 3.65, 5, -4.5, -3.45, 2.0),
+  box('col_s_plant', 1.9, 2.3, 4.1, 4.5, 1.0),
 ];
 
 export type StationId =
@@ -106,6 +112,8 @@ export interface PoiDef {
   stand: StandPoint;
   /** Focus camera pose: eye position, looking at `at`. Named cam_<id> in the scene. */
   cam: readonly [number, number, number];
+  /** No node in the room: the task feature builds it on the bike. Only the stand point and the list entry are used. */
+  virtual?: boolean;
 }
 
 /** Points of interest that exist in M1. Later milestones add the task ones. */
@@ -165,6 +173,25 @@ export const POIS: readonly PoiDef[] = [
     at: [2.8, 1.55, -4.44],
     stand: { x: 2.8, z: -3.5, look: [2.8, 1.55, -4.44] },
     cam: [2.8, 1.55, -3.4],
+  },
+  // Service tasks on the bike. The air cleaner sits on the right side, the plugs on both cylinders.
+  {
+    id: 'air_cleaner',
+    station: 'bike',
+    kind: 'task',
+    virtual: true,
+    at: [0.18, 0.56, 0],
+    stand: { x: 1.45, z: -0.1, look: [0.18, 0.56, 0] },
+    cam: [1.15, 0.85, 0.1],
+  },
+  {
+    id: 'spark_plugs',
+    station: 'bike',
+    kind: 'task',
+    virtual: true,
+    at: [-0.14, 0.52, -0.18],
+    stand: { x: -1.45, z: -0.55, look: [-0.14, 0.52, -0.18] },
+    cam: [-1.1, 0.95, 0],
   },
 ];
 

@@ -25,7 +25,7 @@ import { POIS } from './layout.ts';
 import { ROOM_ANCHORS } from './anchors.ts';
 import type { PoiNode, RoomHandle } from './room.ts';
 
-export const ROOM_GLB_BYTES = 2407244;
+export const ROOM_GLB_BYTES = 2630848;
 
 const HALF_PI = Math.PI / 2;
 
@@ -252,6 +252,7 @@ export function buildRoomFromGltf(
   /* ---------- points of interest ---------- */
   const pois = new Map<string, PoiNode>();
   for (const def of POIS) {
+    if (def.virtual) continue;
     const isStereo = def.id === 'stereo';
     const name = isStereo ? 'stereo' : `poi_${def.id}`;
     const node = root.getObjectByName(name);

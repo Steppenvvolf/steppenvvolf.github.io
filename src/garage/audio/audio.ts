@@ -16,7 +16,19 @@ export type Sfx = 'tick' | 'confirm' | 'page';
 
 /** Workshop one shots: ratchet clicks, metal clunk, oil sounds, cap click. */
 export type FxName =
-  'ratchet' | 'clunk' | 'glug' | 'trickle' | 'cap' | 'slide' | 'pop';
+  | 'ratchet'
+  | 'clunk'
+  | 'glug'
+  | 'trickle'
+  | 'cap'
+  | 'slide'
+  | 'pop'
+  | 'horn'
+  | 'hiss'
+  | 'relay'
+  | 'clack'
+  | 'rustle'
+  | 'buckle';
 
 /** A held, filtered noise voice (spray hiss). Safe to keep calling after stop(). */
 export interface SprayVoice {
@@ -25,6 +37,14 @@ export interface SprayVoice {
   /** Surface under the jet: changes the colour of the hiss. */
   setSurface(surface: 'air' | 'dirt' | 'metal'): void;
   /** Release (short) and free the nodes. */
+  stop(): void;
+}
+
+/** A held low ventilation hum with a slow wobble. Safe to call after stop(). */
+export interface HumVoice {
+  /** 0..1 loudness, smoothed. */
+  setLevel(level: number): void;
+  /** Fade out (short) and free the nodes. */
   stop(): void;
 }
 
@@ -37,6 +57,8 @@ export interface GarageAudio {
   playFx(fx: FxName, opts?: { pitch?: number; gain?: number }): void;
   /** Start a spray hiss with an attack envelope. Returns null when audio is not running. */
   startSpray(): SprayVoice | null;
+  /** Start the drying bay fan hum. Returns null when audio is not running. */
+  startHum(): HumVoice | null;
   /** Placeholder music bed for the stereo: a quiet original two note drone. */
   setMusic(on: boolean): void;
   musicOn(): boolean;
@@ -44,6 +66,18 @@ export interface GarageAudio {
   resume(): void;
   dispose(): void;
   state(): 'off' | 'running' | 'suspended' | 'closed';
+  /**
+   * The running context and its buses, for a feature that builds its own held voices
+   * (the engine and the door of the finale). Null while audio is off, suspended or closed.
+   * Connect to `sfx` or `music` only, never to the destination, and stop what you start.
+   */
+  bus(): AudioBus | null;
+}
+
+export interface AudioBus {
+  ctx: AudioContext;
+  sfx: GainNode;
+  music: GainNode;
 }
 
 type Ctor = typeof AudioContext;
@@ -234,6 +268,83 @@ export function createAudio(initial: AudioLevels): GarageAudio {
       }
       if (!held && ctx.state === 'suspended') void ctx.resume().catch(() => {});
     },
+    startHum() {
+      if (!ctx || !sfx || ctx.state !== 'running') return null;
+      const c = ctx;
+      const g = c.createGain();
+      g.gain.value = 0;
+      const low = c.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = 340;
+      const oscs = [58, 87.5, 116.4].map((f, i) => {
+        const o = c.createOscillator();
+        o.type = i === 0 ? 'sawtooth' : 'triangle';
+        o.frequency.value = f;
+        o.detune.value = i * 7;
+        o.connect(low);
+        o.start();
+        return o;
+      });
+      // Air: quiet looped noise through a narrow band, the fan blades.
+      const buf = noise();
+      let air: AudioBufferSourceNode | null = null;
+      const band = c.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 520;
+      band.Q.value = 0.6;
+      const airGain = c.createGain();
+      airGain.gain.value = 0.35;
+      if (buf) {
+        air = c.createBufferSource();
+        air.buffer = buf;
+        air.loop = true;
+        air.connect(band).connect(airGain).connect(g);
+        air.start();
+      }
+      // Slow wobble of the fan speed.
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 0.35;
+      const lfoGain = c.createGain();
+      lfoGain.gain.value = 40;
+      lfo.connect(lfoGain).connect(low.frequency);
+      lfo.start();
+      low.connect(g).connect(sfx);
+      let level = 1;
+      let done = false;
+      const top = 0.13;
+      g.gain.setTargetAtTime(top * level, c.currentTime, 0.35);
+      return {
+        setLevel(v) {
+          level = Math.max(0, Math.min(1, v));
+          if (!done) g.gain.setTargetAtTime(top * level, c.currentTime, 0.2);
+        },
+        stop() {
+          if (done) return;
+          done = true;
+          try {
+            g.gain.cancelScheduledValues(c.currentTime);
+            g.gain.setTargetAtTime(0, c.currentTime, 0.12);
+            const end = c.currentTime + 0.6;
+            for (const o of oscs) o.stop(end);
+            lfo.stop(end);
+            air?.stop(end);
+          } catch {
+            /* context already closed */
+          }
+          const first = oscs[0] as OscillatorNode;
+          first.onended = () => {
+            for (const o of oscs) o.disconnect();
+            lfo.disconnect();
+            lfoGain.disconnect();
+            air?.disconnect();
+            band.disconnect();
+            airGain.disconnect();
+            low.disconnect();
+            g.disconnect();
+          };
+        },
+      };
+    },
     startSpray() {
       if (!ctx || !sfx || ctx.state !== 'running') return null;
       const buf = noise();
@@ -351,6 +462,45 @@ export function createAudio(initial: AudioLevels): GarageAudio {
           q: 0.6,
           filter: 'lowpass',
         });
+      } else if (name === 'horn') {
+        // A short two tone beep, a third apart.
+        voice('tone', 0, 0.22, 0.16 * v, 392 * k, { type: 'square' });
+        voice('tone', 0, 0.22, 0.12 * v, 494 * k, { type: 'square' });
+      } else if (name === 'hiss') {
+        voice('noise', 0, 0.2, 0.3 * v, 4200 * k, {
+          q: 0.8,
+          filter: 'highpass',
+        });
+        voice('tone', 0.16, 0.05, 0.08 * v, 900 * k, { type: 'triangle' });
+      } else if (name === 'clack') {
+        // A heavy wall switch: a bright snap, a plastic body knock, a short low rattle.
+        voice('tone', 0, 0.012, 0.16 * v, 2600 * k, { type: 'square' });
+        voice('noise', 0, 0.035, 0.28 * v, 1700 * k, { q: 3 });
+        voice('tone', 0.012, 0.06, 0.2 * v, 320 * k, {
+          type: 'triangle',
+          slideTo: 190 * k,
+        });
+        voice('tone', 0.07, 0.014, 0.07 * v, 1500 * k, { type: 'square' });
+      } else if (name === 'rustle') {
+        // Canvas: two short bands of soft noise, a little off every time.
+        const j = 1 + (Math.random() * 2 - 1) * 0.12;
+        voice('noise', 0, 0.09, 0.22 * v, 1900 * j * k, { q: 0.7 });
+        voice('noise', 0.07, 0.12, 0.16 * v, 1300 * j * k, { q: 0.6 });
+        voice('tone', 0.02, 0.1, 0.05 * v, 150 * k, { type: 'triangle', slideTo: 110 * k });
+      } else if (name === 'buckle') {
+        // A strap buckle: a bright metal click and a leather creak.
+        voice('tone', 0, 0.014, 0.16 * v, 3000 * k, { type: 'square' });
+        voice('noise', 0, 0.03, 0.26 * v, 2600 * k, { q: 5 });
+        voice('tone', 0.035, 0.02, 0.12 * v, 1700 * k, { type: 'square' });
+        voice('noise', 0.05, 0.16, 0.1 * v, 700 * k, { q: 2.5 });
+      } else if (name === 'relay') {
+        // A key switch: a dry click, then a soft thunk.
+        voice('tone', 0, 0.012, 0.14 * v, 2100 * k, { type: 'square' });
+        voice('noise', 0, 0.03, 0.2 * v, 1400 * k, { q: 4 });
+        voice('tone', 0.03, 0.08, 0.14 * v, 210 * k, {
+          type: 'triangle',
+          slideTo: 130 * k,
+        });
       } else {
         voice('tone', 0, 0.07, 0.12 * v, 660 * k, {
           type: 'triangle',
@@ -380,6 +530,10 @@ export function createAudio(initial: AudioLevels): GarageAudio {
       if (ctx) void ctx.close().catch(() => {});
       ctx = null;
       master = music = sfx = null;
+    },
+    bus() {
+      if (closed || !ctx || !sfx || !music || ctx.state !== 'running') return null;
+      return { ctx, sfx, music };
     },
     state() {
       if (closed) return 'closed';

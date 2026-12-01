@@ -4,6 +4,11 @@
  * and fall back to the same values, so the runtime also works standalone.
  */
 import { OIL_CSS } from '../features/oil-css.ts';
+import { PACK_CSS } from '../features/pack-css.ts';
+import { SVC_CSS } from '../features/svc-css.ts';
+import { DE_CSS } from '../features/de-css.ts';
+import { DP_CSS } from '../features/depart-css.ts';
+import { S2_CSS } from '../features/s2-css.ts';
 
 export const GARAGE_CSS = /* css */ `
 .cth {
@@ -536,4 +541,9 @@ export const GARAGE_CSS = /* css */ `
   .cth-top { justify-content: flex-end; }
 }
 ${OIL_CSS}
+${S2_CSS}
+${SVC_CSS}
+${DE_CSS}
+${DP_CSS}
+${PACK_CSS}
 `;

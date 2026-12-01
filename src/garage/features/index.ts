@@ -3,6 +3,15 @@ import { inspectFeature } from './inspect.ts';
 import { storyFeature } from './story.ts';
 import { oilFeature } from './oil.ts';
 import { washFeature } from './wash.ts';
+import { finalDriveFeature } from './finaldrive.ts';
+import { safetyFeature } from './safety.ts';
+import { airFeature } from './air.ts';
+import { plugsFeature } from './plugs.ts';
+import { dryFeature } from './dry.ts';
+import { departFeature } from './depart.ts';
+import { equipFeature } from './equip.ts';
+import { packFeature } from './pack.ts';
+import { routeFeature } from './route.ts';
 
 /** Features of the current milestone, installed in order. */
-export const FEATURES: readonly Feature[] = [inspectFeature, storyFeature, oilFeature, washFeature];
+export const FEATURES: readonly Feature[] = [inspectFeature, storyFeature, oilFeature, washFeature, dryFeature, airFeature, plugsFeature, finalDriveFeature, safetyFeature, equipFeature, packFeature, routeFeature, departFeature];
