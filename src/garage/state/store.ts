@@ -53,7 +53,8 @@ export function createStore(
     clearTimer();
     if (!dirty) return;
     dirty = false;
-    persistence.write(state);
+    const written = persistence.write(state);
+    opts.onSave?.(written);
   };
 
   const markDirty = () => {
@@ -80,7 +81,8 @@ export function createStore(
     if (e.type === 'RESET') {
       clearTimer();
       dirty = false;
-      persistence.writeFresh(state);
+      const written = persistence.writeFresh(state);
+      opts.onSave?.(written);
     } else {
       markDirty();
     }

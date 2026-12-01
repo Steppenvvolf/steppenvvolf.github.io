@@ -56,3 +56,6 @@ _unused-assets/
 # Playwright output
 test-results/
 playwright-report/
+
+# Parallel E2E build outputs (SITE_OUT_DIR=dist-<name>)
+dist-*/

@@ -96,3 +96,28 @@ export class FrameMonitor {
     this.filled = false;
   }
 }
+
+/**
+ * Counts consecutive failing frames. A single bad frame is skipped and the
+ * loop carries on; a run of them means a repeating exception, and the loop
+ * must stop and tell the player instead of spinning.
+ */
+export class FaultGuard {
+  private streak = 0;
+  private readonly limit: number;
+  constructor(limit = 3) {
+    this.limit = limit;
+  }
+  /** A frame ran cleanly. */
+  ok(): void {
+    this.streak = 0;
+  }
+  /** A frame threw. Returns true when the loop should stop. */
+  fail(): boolean {
+    this.streak += 1;
+    return this.streak >= this.limit;
+  }
+  reset(): void {
+    this.streak = 0;
+  }
+}

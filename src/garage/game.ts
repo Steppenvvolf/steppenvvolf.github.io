@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Disposer } from './core/disposal.ts';
 import { createRuntime } from './core/runtime.ts';
 import { TIERS } from './core/quality.ts';
+import { createTweenClock } from './core/tween.ts';
 import { createMaterialKit } from './world/materials.ts';
 import { buildRoom } from './world/room.ts';
 import type { RoomHandle } from './world/room.ts';
@@ -91,19 +92,52 @@ function controlsFrom(
   };
 }
 
+/**
+ * Builds the game. Anything that throws while building has already registered
+ * listeners, observers and a GL context, so the failure path releases all of
+ * it (one signal, one disposer) before the error goes on to the caller.
+ */
 export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
+  const disposer = new Disposer();
+  const abort = new AbortController();
+  disposer.add(() => abort.abort());
+  try {
+    return buildGame(opts, env, disposer, abort.signal);
+  } catch (err) {
+    disposer.disposeAll();
+    throw err;
+  }
+}
+
+function buildGame(
+  opts: GarageOptions,
+  env: GameEnv,
+  disposer: Disposer,
+  signal: AbortSignal,
+): GarageHandle {
   const { root, t } = env;
   const { brand } = opts;
   const config = brand.config;
-  const disposer = new Disposer();
-  const abort = new AbortController();
-  const signal = abort.signal;
-  disposer.add(() => abort.abort());
 
   /* ---------- state ---------- */
   const storage = safeStorage();
   let settings: Settings = loadSettings(storage, brand.id);
-  const store = createStore(config, storage, { brandId: brand.id });
+  let memoryNoticed = false;
+  /** One notice, once, the moment saving stops working (or never worked). */
+  const noteMemoryMode = () => {
+    if (memoryNoticed || store.storageMode() !== 'memory') return;
+    memoryNoticed = true;
+    ui.toast(t('ui.memoryNotice'), 7000);
+    ui.announce(t('ui.memoryNotice'));
+  };
+  const store = createStore(config, storage, {
+    brandId: brand.id,
+    onSave: (written) => {
+      if (disposed || !uiRef) return;
+      if (store.storageMode() === 'memory') noteMemoryMode();
+      else if (written) uiRef.flashSaved();
+    },
+  });
   disposer.add(() => store.flush());
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -131,8 +165,13 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
     onHidden: () => {
       if (playing) pause();
     },
+    onFault: () => {
+      if (playing && !paused) pause(t('ui.pause.frameError'));
+    },
     onContextLost: () => {
+      // Leave focus properly: panel, gesture sink and onLeave hooks, not just the camera.
       focusCam.reset();
+      endFocus(true);
       if (playing) pause(t('ui.pause.contextLost'));
     },
     onContextRestored: () => {
@@ -140,6 +179,8 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
       uiRef?.toast(t('ui.pause.contextRestored'));
     },
   });
+  const tweens = createTweenClock();
+  disposer.add(() => tweens.dispose());
   const { scene, camera, canvas } = runtime;
   canvas.setAttribute('aria-label', t('ui.canvas'));
 
@@ -212,6 +253,7 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
     camera,
     reducedMotion,
     isPathClear: (a, b) => picker.isPathClear(a, b),
+    onCut: () => ui.coverCut(reducedMotion()),
   });
 
   let playing = false; // false while the start screen is up
@@ -226,8 +268,12 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
   let completeSent = false;
   const flashes = new Map<BikeRegionId, number>();
 
+  // True from the tap on a station until the view has really moved there.
+  let travelling = false;
+
   const canMove = () =>
     playing &&
+    !travelling &&
     !paused &&
     session === null &&
     !ui.modals.isOpen() &&
@@ -250,6 +296,10 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
     onDevice: (d) => {
       if (d === 'touch') ui.setTouch(true);
       pickClock = 1;
+    },
+    onWindowBlur: () => {
+      // Background or inactive window: pause, and only the player resumes.
+      if (playing && !paused) pause();
     },
     onLockChange: (locked, denied) => {
       if (denied) ui.toast(t('ui.lock.denied'));
@@ -292,7 +342,7 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
     store.subscribe((s, e) => {
       refreshHud(s);
       syncVisuals(s);
-      if (e.type !== 'HINT_SHOWN') ui.flashSaved();
+      if (e.type !== 'HINT_SHOWN') noteMemoryMode();
       for (const fn of stateSubs) fn(s, e);
       if (s.phase === 'complete' && !completeSent) {
         completeSent = true;
@@ -385,7 +435,15 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
       moveHintOn = false;
       ui.hideCaption();
     }
+    // While the screen fades the camera is still at the old spot: nothing there
+    // may be picked, or the prompt would offer the previous object.
+    travelling = true;
+    picker.clear();
+    ui.setPrompt(null, input.device());
     ui.fade(() => {
+      travelling = false;
+      // A return tween from the last focus may still be running: drop it, the pose below wins.
+      focusCam.reset();
       player.setPose(
         stand.x,
         stand.z,
@@ -482,6 +540,7 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
     if (!settings.pointerLock) input.exitLock();
   }
   function changeSettings(next: Settings) {
+    if (next.pointerLock !== settings.pointerLock) input.resetLockDenied();
     settings = next;
     saveSettings(storage, brand.id, settings);
     applySettings();
@@ -518,7 +577,9 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
         // Escape on the pause menu lands here too.
         if (disposed || !paused) return;
         paused = false;
-        if (!runtime.isContextLost()) runtime.setPaused(false);
+        // shouldRun() already refuses to run while the context is lost, and the
+        // restore handler only syncs: the paused flag must never outlive Resume.
+        runtime.setPaused(false);
         audio.resume();
         pickClock = 1;
       },
@@ -585,7 +646,7 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
       enterRun();
       ui.announce(t('captions.objective'));
     }
-    if (store.storageMode() === 'memory') ui.toast(t('ui.memoryNotice'), 7000);
+    noteMemoryMode();
     root.dataset.state = 'playing';
     canvas.focus({ preventScroll: true });
     runtime.setPaused(false);
@@ -645,6 +706,7 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
 
   /* ---------- frame ---------- */
   function frame(dt: number, time: number) {
+    tweens.tick(time);
     if (!reducedMotion()) kit.setHighlightPulse(0.5 + 0.5 * Math.sin(time * 5));
     else kit.setHighlightPulse(0);
 
@@ -674,9 +736,11 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
         }
         const target = picker.update(camera, ndc);
         ui.setPrompt(target ? target.label() : null, input.device());
+        canvas.classList.toggle('is-over', target !== null);
       } else if (picker.current()) {
         picker.clear();
         ui.setPrompt(null, input.device());
+        canvas.classList.remove('is-over');
       }
     }
 
@@ -724,6 +788,9 @@ export function startGame(opts: GarageOptions, env: GameEnv): GarageHandle {
       caption: (x, ms) => ui.caption(x, ms),
     },
     audio,
+    gsap: tweens.gsap,
+    kit,
+    disposer,
     flashRegions(ids, seconds) {
       for (const id of ids) {
         flashes.set(id, seconds);

@@ -19,6 +19,9 @@ import type { Picker } from '../interaction/registry.ts';
 import type { FocusPanel, FocusPanelSpec } from '../ui/ui.ts';
 import type { GestureSink } from '../input/router.ts';
 import type { GarageAudio } from '../audio/audio.ts';
+import type { MaterialKit } from '../world/materials.ts';
+import type { Disposer } from '../core/disposal.ts';
+import type { gsap as Gsap } from 'gsap';
 
 export interface FocusSession {
   /** Unique id, usually the objective or object id. */
@@ -63,6 +66,12 @@ export interface FeatureContext {
     caption(text: string, ms?: number): void;
   };
   audio: GarageAudio;
+  /** GSAP on the game clock: tweens freeze while paused. Killed on dispose. */
+  gsap: typeof Gsap;
+  /** Shared materials, ink outlines and focus highlights. Use it for feature props so they follow the art pass. */
+  kit: MaterialKit;
+  /** Disposal registry: register geometries/textures/materials a feature creates. */
+  disposer: Disposer;
   /** Light up bike regions for a few seconds of active time. */
   flashRegions(ids: readonly BikeRegionId[], seconds: number): void;
   /** Per frame callback (clamped dt, active time). Returns an unsubscribe. */

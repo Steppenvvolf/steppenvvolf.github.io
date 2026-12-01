@@ -1,6 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
-const PORT = 4329;
+// E2E_PORT + SITE_OUT_DIR let parallel developers run separate suites without
+// sharing a port or a dist folder.
+const PORT = Number(process.env.E2E_PORT ?? 4329);
+// The suite must never run against a stale dist. Building first is the default.
+// E2E_SKIP_BUILD=1 reuses the current dist and a running preview, for quick
+// reruns right after a build you just made yourself.
+const skipBuild = process.env.E2E_SKIP_BUILD === '1';
 
 // E2E for the garage game. Runs against the production build served by
 // `astro preview`. Emulated viewports only: this is not device proof.
@@ -38,9 +44,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx astro preview --host 127.0.0.1 --port ${PORT}`,
+    command: `${skipBuild ? '' : 'npm run build && '}npx astro preview --host 127.0.0.1 --port ${PORT}`,
     url: `http://127.0.0.1:${PORT}/garage/`,
-    reuseExistingServer: true,
-    timeout: 60_000,
+    reuseExistingServer: skipBuild,
+    timeout: 240_000,
   },
 });

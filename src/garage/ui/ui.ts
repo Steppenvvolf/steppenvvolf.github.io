@@ -75,6 +75,8 @@ export interface Ui {
   /** Screen reader announcement (polite), throttled to distinct messages. */
   announce(text: string): void;
   flashSaved(): void;
+  /** A hard cut just happened: start covered and fade back out. Instant when asked. */
+  coverCut(instant: boolean): void;
   /** Cover the view, run `mid`, uncover. Instant when asked. */
   fade(mid: () => void, instant: boolean): void;
   applyDisplay(textScale: number, reducedMotion: boolean): void;
@@ -394,6 +396,14 @@ export function createUi(o: UiOptions): Ui {
       later(() => {
         if (token === savedToken) saved.classList.remove('is-on');
       }, 1200);
+    },
+    coverCut(instant) {
+      if (instant) return;
+      fadeEl.classList.add('is-cut', 'is-on');
+      // Two frames: let the covered state paint, then release it so it fades out.
+      later(() => {
+        fadeEl.classList.remove('is-cut', 'is-on');
+      }, 60);
     },
     fade(mid, instant) {
       if (instant) {

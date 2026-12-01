@@ -254,6 +254,29 @@ test('quota error while saving switches to memory mode without losing the run', 
   assert.equal(b.storageMode(), 'memory'); // stays in memory mode for this visit
 });
 
+test('onSave reports real writes only: Saved must not flash before or after a failed write', () => {
+  const st = new MemStorage();
+  const seen: boolean[] = [];
+  const b = createStore(cfg, st, {
+    brandId: BRAND,
+    debounceMs: 5,
+    onSave: (w) => seen.push(w),
+  });
+  b.dispatch({ type: 'ENTER' });
+  assert.deepEqual(seen, [], 'a dispatch alone is not a save');
+  b.flush();
+  assert.deepEqual(seen, [true]);
+  st.failSet = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+  b.dispatch({ type: 'INSPECT', target: 'service_log' });
+  b.flush();
+  assert.deepEqual(seen, [true, false]);
+  assert.equal(
+    b.storageMode(),
+    'memory',
+    'the caller can see the switch in the callback',
+  );
+});
+
 test('no storage given: memory mode, no notice', () => {
   const b = mk(null);
   assert.equal(b.storageMode(), 'memory');

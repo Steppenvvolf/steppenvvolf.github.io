@@ -11,6 +11,7 @@
  */
 import { GARAGE_CSS } from './ui/styles.ts';
 import { createTranslate } from './ui/strings.ts';
+import { isRendererUnavailable } from './core/errors.ts';
 import type { GarageHandle, GarageOptions } from './types.ts';
 
 export type {
@@ -23,8 +24,8 @@ export type {
 
 function webglAvailable(): boolean {
   try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2') ?? c.getContext('webgl');
+    // three r187 requires WebGL 2 and throws on WebGL 1, so probe only that.
+    const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl) return false;
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return true;
@@ -167,7 +168,11 @@ export async function mountGarage(opts: GarageOptions): Promise<GarageHandle> {
         if (child !== style && child !== status) child.remove();
       }
       status.hidden = false;
-      showFailure();
+      // A modal that was open when the start failed made everything else inert, this card included.
+      status.removeAttribute('inert');
+      // A renderer the browser refused is not a connection problem: Retry would not help.
+      if (isRendererUnavailable(err)) showUnsupported();
+      else showFailure();
     }
   }
 

@@ -70,6 +70,8 @@ export function createModalStack(
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        // Holding Escape must not walk back through every open layer.
+        if (e.repeat) return;
         if (top.opts.dismissable === false) top.opts.onEscape?.();
         else close(top);
         return;
@@ -83,13 +85,12 @@ export function createModalStack(
       const first = items[0];
       const last = items[items.length - 1];
       const activeEl = document.activeElement;
-      if (e.shiftKey && (activeEl === first || !top.el.contains(activeEl))) {
+      // The dialog container itself (tabindex -1, focused by a click on its text) is outside the ring.
+      const outside = activeEl === top.el || !top.el.contains(activeEl);
+      if (e.shiftKey && (activeEl === first || outside)) {
         e.preventDefault();
         last.focus();
-      } else if (
-        !e.shiftKey &&
-        (activeEl === last || !top.el.contains(activeEl))
-      ) {
+      } else if (!e.shiftKey && (activeEl === last || outside)) {
         e.preventDefault();
         first.focus();
       }

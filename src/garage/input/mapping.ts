@@ -145,6 +145,48 @@ export function shouldHandleGameKey(ctx: KeyContext): boolean {
   return !isEditableTarget(ctx.target);
 }
 
+/** The Meta (Command, Windows) key itself. macOS never delivers keyup for keys released while it is held. */
+export function isMetaKeyCode(code: string): boolean {
+  return (
+    code === 'MetaLeft' ||
+    code === 'MetaRight' ||
+    code === 'OSLeft' ||
+    code === 'OSRight'
+  );
+}
+
+export interface KeyScopeInfo {
+  /** The event target is inside the game root. */
+  insideRoot: boolean;
+  /** The target is body, the document or the window (nothing specific has focus). */
+  isPageLevel: boolean;
+  /** The player last pressed or focused something inside the game, not the page around it. */
+  gameOwnsKeys: boolean;
+}
+
+/**
+ * Keys inside the game root always count. Page level keys (nothing focused)
+ * only count while the game owns the keyboard, so a non overlay embed does
+ * not steal arrows and scrolling from the page around it.
+ */
+export function keyInScope(i: KeyScopeInfo): boolean {
+  if (i.insideRoot) return true;
+  return i.isPageLevel && i.gameOwnsKeys;
+}
+
+/** Chrome refuses a new pointer lock request for about a second after an unlock. */
+export const LOCK_RETRY_MS = 1500;
+
+/**
+ * When may pointer lock be requested again after a denial? A lock that has
+ * worked before was only refused by the browser's cooldown, so retry soon.
+ * A lock that never worked (blocked by policy) stays off until the setting
+ * is toggled.
+ */
+export function lockRetryAt(now: number, lockEverWorked: boolean): number {
+  return lockEverWorked ? now + LOCK_RETRY_MS : Number.POSITIVE_INFINITY;
+}
+
 /** Pitch clamp shared by mouse, touch and keyboard look. */
 export const PITCH_LIMIT = (80 * Math.PI) / 180;
 

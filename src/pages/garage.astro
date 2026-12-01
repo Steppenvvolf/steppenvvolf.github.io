@@ -57,11 +57,21 @@ import facts from '../data/facts.json';
       el.setAttribute('inert', '');
       inerted.push(el);
     }
-    document.documentElement.classList.add('garage-lock');
+    document.documentElement.classList.add('garage-lock', 'garage-open');
     document.body.appendChild(layer);
 
     let handle: { dispose(): void } | null = null;
     let closed = false;
+    // Every host listener dies with this signal when the layer closes.
+    const life = new AbortController();
+    const { signal } = life;
+    // Escape leaves while the first small chunk is loading or has failed. Once
+    // the game is mounted it owns Escape, so this listener is removed then.
+    function onLoaderKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.repeat) return;
+      e.preventDefault();
+      close();
+    }
     const close = () => {
       if (closed) return;
       closed = true;
@@ -70,42 +80,53 @@ import facts from '../data/facts.json';
       handle = null;
       layer.remove();
       for (const el of inerted) el.removeAttribute('inert');
-      document.documentElement.classList.remove('garage-lock');
+      document.documentElement.classList.remove('garage-lock', 'garage-open');
+      life.abort();
       button.focus({ preventScroll: true });
     };
 
-    const say = (text: string, withActions: boolean) => {
+    const say = (text: string, failed: boolean) => {
       hostStatus.replaceChildren();
       const p = document.createElement('p');
-      p.setAttribute('role', withActions ? 'alert' : 'status');
+      p.setAttribute('role', failed ? 'alert' : 'status');
       p.textContent = text;
       hostStatus.appendChild(p);
-      if (!withActions) return;
       const row = document.createElement('p');
       row.className = 'garage-layer-actions';
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'btn';
-      retry.textContent = 'Retry';
-      retry.addEventListener('click', () => void load());
       const exit = document.createElement('button');
       exit.type = 'button';
       exit.className = 'btn btn--quiet';
       exit.textContent = 'Back to the page';
-      exit.addEventListener('click', close);
-      row.append(retry, exit);
-      hostStatus.appendChild(row);
-      retry.focus({ preventScroll: true });
+      exit.setAttribute('data-garage-host', 'exit');
+      exit.addEventListener('click', close, { signal });
+      if (failed) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn';
+        retry.textContent = 'Retry';
+        retry.addEventListener('click', () => void load(), { signal });
+        row.append(retry, exit);
+        hostStatus.appendChild(row);
+        retry.focus({ preventScroll: true });
+      } else {
+        // Loading can be slow or stall: there is always a way out.
+        row.append(exit);
+        hostStatus.appendChild(row);
+        exit.focus({ preventScroll: true });
+      }
     };
 
     async function load() {
+      document.addEventListener('keydown', onLoaderKey, { signal });
       say('Loading the garage...', false);
       try {
         const [runtime, content] = await Promise.all([
           import('../garage/index.ts'),
           import('../garage/content/garage.ts'),
         ]);
+        // A late result after Exit or Escape is ignored.
         if (closed) return;
+        document.removeEventListener('keydown', onLoaderKey);
         hostStatus.replaceChildren();
         const h = await runtime.mountGarage({
           mount: layer,

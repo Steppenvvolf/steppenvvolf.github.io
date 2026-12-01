@@ -5,8 +5,12 @@ import {
   PITCH_LIMIT,
   actionFor,
   applyLook,
+  LOCK_RETRY_MS,
   isEditableTarget,
+  isMetaKeyCode,
   joystickVector,
+  keyInScope,
+  lockRetryAt,
   moveKeyFor,
   moveVector,
   shouldHandleGameKey,
@@ -121,4 +125,40 @@ test('look: direction, invert, pitch clamp and yaw wrap', () => {
   assert.ok(wrapped >= -Math.PI && wrapped <= Math.PI);
   const fast = applyLook(0, 0, 100, 0, 2, false);
   assert.ok(near(fast.yaw, r.yaw * 2), 'sensitivity scales linearly');
+});
+
+test('Meta keys are recognised so held keys can be dropped (macOS sends no keyup under Cmd)', () => {
+  assert.equal(isMetaKeyCode('MetaLeft'), true);
+  assert.equal(isMetaKeyCode('MetaRight'), true);
+  assert.equal(isMetaKeyCode('KeyW'), false);
+  assert.equal(isMetaKeyCode('ControlLeft'), false);
+});
+
+test('keys inside the game always count, page level keys only while the game owns the keyboard', () => {
+  assert.equal(
+    keyInScope({ insideRoot: true, isPageLevel: false, gameOwnsKeys: false }),
+    true,
+  );
+  assert.equal(
+    keyInScope({ insideRoot: false, isPageLevel: true, gameOwnsKeys: true }),
+    true,
+  );
+  assert.equal(
+    keyInScope({ insideRoot: false, isPageLevel: true, gameOwnsKeys: false }),
+    false,
+    'clicking page text in an embed hands arrows and scrolling back to the page',
+  );
+  assert.equal(
+    keyInScope({ insideRoot: false, isPageLevel: false, gameOwnsKeys: true }),
+    false,
+  );
+});
+
+test('pointer lock retry: soon after a lock that worked, never for one that never did', () => {
+  assert.equal(lockRetryAt(1000, true), 1000 + LOCK_RETRY_MS);
+  assert.equal(lockRetryAt(1000, false), Number.POSITIVE_INFINITY);
+  assert.ok(
+    LOCK_RETRY_MS > 1000,
+    'longer than the browser cooldown after Escape',
+  );
 });

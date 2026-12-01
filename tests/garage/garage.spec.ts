@@ -25,13 +25,41 @@ test.describe('host integration', () => {
     const before = new Set<string>();
     const after = new Set<string>();
     let clicked = false;
+    // Judge by content, not by file name: the bundler names the engine chunk
+    // after whatever module it contains (for example RoundedBoxGeometry.*.js).
+    const bodies: Promise<{ url: string; text: string }>[] = [];
+    let jsBytesBefore = 0;
     page.on('request', (r: Request) => {
       if (r.resourceType() !== 'script' && !r.url().endsWith('.js')) return;
       (clicked ? after : before).add(new URL(r.url()).pathname);
     });
+    page.on('response', (res) => {
+      if (clicked || !res.url().endsWith('.js')) return;
+      bodies.push(
+        res.text().then((text) => {
+          jsBytesBefore += text.length;
+          return { url: res.url(), text };
+        }),
+      );
+    });
     await openPage(page);
     await page.waitForLoadState('networkidle');
-    expect([...before].filter((u) => /game\.|three/i.test(u))).toEqual([]);
+    const loaded = await Promise.all(bodies);
+    expect(loaded.length).toBeGreaterThan(0);
+    expect(
+      loaded
+        .filter((b) => /WebGLRenderer|WebGLProgram/.test(b.text))
+        .map((b) => b.url),
+      'no engine code before the click',
+    ).toEqual([]);
+    expect(
+      loaded
+        .filter((b) => /startGame|cth-canvas/.test(b.text))
+        .map((b) => b.url),
+      'no game code before the click',
+    ).toEqual([]);
+    // The engine alone is far bigger than everything the page needs on its own.
+    expect(jsBytesBefore).toBeLessThan(250_000);
     expect(await page.locator('canvas.cth-canvas').count()).toBe(0);
     clicked = true;
     await enter(page);
@@ -124,6 +152,150 @@ test.describe('host integration', () => {
     await page.locator('[data-start="exit"]').click();
     await expectPageRestored(page);
   });
+
+  test('Q03: WebGL 1 only counts as unsupported and downloads no engine', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (type === 'webgl2') return null;
+        return (real as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      } as typeof real;
+    });
+    const scripts: string[] = [];
+    page.on('request', (r) => scripts.push(r.url()));
+    await openPage(page);
+    await page.locator('[data-garage-enter]').click();
+    await expect(game(page)).toHaveAttribute('data-state', 'unsupported');
+    expect(scripts.filter((u) => /\/_astro\/game\./.test(u))).toEqual([]);
+    await expect(game(page).getByRole('button', { name: 'Retry' })).toHaveCount(
+      0,
+    );
+  });
+
+  test('Q03: a renderer the browser refuses shows the unsupported screen, not a connection error', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        // The cheap probe passes on a scratch canvas; the game canvas is refused.
+        if (/webgl/i.test(type) && this.classList.contains('cth-canvas'))
+          return null;
+        return (real as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      } as typeof real;
+    });
+    await openPage(page);
+    await page.locator('[data-garage-enter]').click();
+    await expect(game(page)).toHaveAttribute('data-state', 'unsupported');
+    await expect(game(page)).toContainText('This screen is not the game');
+    await expect(game(page).getByRole('button', { name: 'Retry' })).toHaveCount(
+      0,
+    );
+    expect(await page.locator('canvas.cth-canvas').count()).toBe(0);
+    await game(page).getByRole('button', { name: 'Exit to portfolio' }).click();
+    await expectPageRestored(page);
+  });
+
+  test('a start that throws releases listeners, the GL context and page keys; Retry recovers', async ({
+    page,
+  }) => {
+    await page.addInitScript(installProbes);
+    await page.addInitScript(() => {
+      const real = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (
+        this: HTMLElement,
+        ...a: Parameters<typeof real>
+      ) {
+        const w = window as unknown as { __failStart?: boolean };
+        // The first modal gets focus late in startGame, long after the runtime exists.
+        if (
+          w.__failStart &&
+          this.closest('.cth-modals') &&
+          document.querySelector('.cth')?.getAttribute('data-state') ===
+            'loading'
+        )
+          throw new Error('boom');
+        return real.apply(this, a);
+      };
+    });
+    await openPage(page);
+    await page.waitForLoadState('networkidle');
+    const base = await sample(page);
+    await page.evaluate(() => {
+      (window as unknown as { __failStart: boolean }).__failStart = true;
+    });
+    let failures = 0;
+    page.on('console', (m) => {
+      if (m.text().includes('failed to start')) failures++;
+    });
+    await page.locator('[data-garage-enter]').click();
+    await expect.poll(() => failures).toBe(1);
+    await expect(game(page)).toHaveAttribute('data-state', 'error');
+    const failed = await sample(page);
+    expect(failed.canvases).toBe(0);
+    // The game's window listener is gone: nothing owns the arrow keys any more.
+    const free = await page.evaluate(() =>
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowDown',
+          code: 'ArrowDown',
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    expect(free).toBe(true);
+    // Retry stacks nothing: fail again, then succeed, then leave.
+    await game(page).getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(() => failures).toBe(2);
+    await expect(game(page)).toHaveAttribute('data-state', 'error');
+    await page.evaluate(() => {
+      (window as unknown as { __failStart: boolean }).__failStart = false;
+    });
+    await game(page).getByRole('button', { name: 'Retry' }).click();
+    await expect(game(page)).toHaveAttribute('data-state', 'ready');
+    await page.locator('[data-start="exit"]').click();
+    await expectPageRestored(page);
+    const after = await sample(page);
+    expect(after.listeners).toBe(base.listeners);
+    expect(after.canvases).toBe(0);
+  });
+
+  test('host loader: Exit and Escape work while loading, a late result is ignored', async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route(/\/_astro\/index\.[\w-]+\.js/, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await openPage(page);
+    const exit = page.locator('[data-garage-host="exit"]');
+    await page.locator('[data-garage-enter]').click();
+    await expect(page.getByText('Loading the garage...')).toBeVisible();
+    await expect(exit).toBeFocused();
+    await exit.click();
+    await expectPageRestored(page);
+    await page.locator('[data-garage-enter]').click();
+    await expect(exit).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expectPageRestored(page);
+    release();
+    await page.waitForTimeout(1000);
+    await expectPageRestored(page);
+    expect(await page.locator('canvas').count()).toBe(0);
+  });
 });
 
 test.describe('play', () => {
@@ -174,7 +346,7 @@ test.describe('play', () => {
     await expect(hud(page, 'prompt')).toHaveText(PROMPT);
   });
 
-  test('Q06: blur releases a held key, so the player does not keep walking', async ({
+  test('Q06: blur pauses and releases a held key, so the player does not keep walking', async ({
     page,
   }, info) => {
     test.skip(isTouch(info.project.name), 'keyboard path');
@@ -183,10 +355,59 @@ test.describe('play', () => {
     await expect(hud(page, 'prompt')).toHaveText(PROMPT);
     await page.keyboard.down('KeyS');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    // Inactive window: paused, and coming back does not resume by itself.
+    await expect(panel(page, 'pause')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(panel(page, 'pause')).toBeVisible();
+    await page.locator('[data-pause="resume"]').click();
     await page.waitForTimeout(3000);
     // The key is still physically down, but the game dropped it at blur.
     await expect(hud(page, 'prompt')).toHaveText(PROMPT);
     await page.keyboard.up('KeyS');
+  });
+
+  test('Q06: Meta keydown drops held keys (macOS sends no keyup under Cmd)', async ({
+    page,
+  }, info) => {
+    test.skip(isTouch(info.project.name), 'keyboard path');
+    await openAndStart(page);
+    await travel(page, 'station', 'bench');
+    await expect(hud(page, 'prompt')).toHaveText(PROMPT);
+    await page.keyboard.down('KeyS');
+    await page.keyboard.down('Meta');
+    await page.keyboard.up('Meta');
+    await page.waitForTimeout(3000);
+    await expect(hud(page, 'prompt')).toHaveText(PROMPT);
+    await page.keyboard.up('KeyS');
+  });
+
+  test('page level keys belong to the page once the player clicked outside the game', async ({
+    page,
+  }, info) => {
+    test.skip(isTouch(info.project.name), 'keyboard path');
+    await openAndStart(page);
+    const press = () =>
+      page.evaluate(() => {
+        const init = { key: 'ArrowDown', code: 'ArrowDown', bubbles: true };
+        // false means something called preventDefault, which is what the game does to own the key.
+        const free = document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { ...init, cancelable: true }),
+        );
+        document.body.dispatchEvent(new KeyboardEvent('keyup', init));
+        return free;
+      });
+    await page.evaluate(() => document.body.focus());
+    expect(await press(), 'overlay case: the game owns page level keys').toBe(
+      false,
+    );
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+    );
+    expect(await press(), 'embed case: the page keeps its arrows').toBe(true);
+    await page
+      .locator('canvas.cth-canvas')
+      .click({ position: { x: 5, y: 200 } });
+    expect(await press()).toBe(false);
   });
 
   test('Q07: keyboard only, station list to the bench, read the log, notebook fills', async ({
@@ -498,6 +719,43 @@ test.describe('pause, settings, save', () => {
     );
   });
 
+  test('Saved only flashes after a real write; a failing write shows the memory notice once', async ({
+    page,
+  }) => {
+    await openAndStart(page);
+    const saved = page.locator('.cth-saved');
+    // A dispatch alone (debounced write not done yet) must not claim "Saved".
+    await travel(page, 'poi', 'service_log');
+    await hud(page, 'prompt').click();
+    await page.locator('[data-step="read"]').click();
+    await expect(saved).toHaveClass(/is-on/);
+    await page.locator('[data-focus="back"]').click();
+    // Now storage starts refusing writes.
+    await page.evaluate(() => {
+      Storage.prototype.setItem = function () {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await travel(page, 'poi', 'map');
+    await hud(page, 'prompt').click();
+    const note = page
+      .locator('.cth-toast')
+      .filter({ hasText: 'Progress is only saved for this visit.' });
+    await expect(note).toHaveCount(1);
+    await expect(saved).not.toHaveClass(/is-on/);
+    await page.locator('[data-focus="back"]').click();
+    await travel(page, 'poi', 'shelf');
+    await hud(page, 'prompt').click();
+    await page.waitForTimeout(1500);
+    await expect(
+      page
+        .locator('.cth-toast')
+        .filter({ hasText: 'only saved for this visit' }),
+      'announced once, not on every dispatch',
+    ).toHaveCount(1);
+    await expect(saved).not.toHaveClass(/is-on/);
+  });
+
   test('hidden tab pauses the game and drops input', async ({ page }) => {
     await openAndStart(page);
     await page.evaluate(() => {
@@ -548,6 +806,50 @@ test.describe('pause, settings, save', () => {
       'Graphics restored',
     );
     await page.locator('[data-pause="resume"]').click();
+    await travel(page, 'poi', 'service_log');
+    await expect(hud(page, 'prompt')).toHaveText(PROMPT);
+  });
+});
+
+test.describe('context loss order', () => {
+  test('Q24: lose, pause, Resume while lost, then restore: the game runs again', async ({
+    page,
+  }) => {
+    await page.addInitScript(installProbes);
+    await openAndStart(page);
+    await travel(page, 'poi', 'service_log');
+    await hud(page, 'prompt').click();
+    await expect(hud(page, 'focus')).toBeVisible();
+    await page.evaluate(() => {
+      const c = document.querySelector(
+        'canvas.cth-canvas',
+      ) as HTMLCanvasElement;
+      const gl = (c.getContext('webgl2') ??
+        c.getContext('webgl')) as WebGLRenderingContext;
+      const ext = gl.getExtension('WEBGL_lose_context')!;
+      (window as unknown as { __ext: WEBGL_lose_context }).__ext = ext;
+      ext.loseContext();
+    });
+    await expect(panel(page, 'pause')).toBeVisible();
+    // The focus session ended with the context: no stranded panel behind the pause menu.
+    await expect(hud(page, 'focus')).toBeHidden();
+    await expect(game(page)).toHaveAttribute('data-mode', 'explore');
+    // Resume while the context is still lost, then the browser restores it.
+    await page.locator('[data-pause="resume"]').click();
+    await expect(panel(page, 'pause')).toHaveCount(0);
+    await page.evaluate(() =>
+      (
+        window as unknown as { __ext: WEBGL_lose_context }
+      ).__ext.restoreContext(),
+    );
+    await expect(page.locator('.cth-toast').last()).toContainText(
+      'Graphics restored',
+    );
+    await expect
+      .poll(async () => (await sample(page)).rafPerHalfSecond, {
+        message: 'render loop is running again',
+      })
+      .toBeGreaterThan(3);
     await travel(page, 'poi', 'service_log');
     await expect(hud(page, 'prompt')).toHaveText(PROMPT);
   });
@@ -825,5 +1127,180 @@ test.describe('lifecycle', () => {
     await page.locator('[data-pause="resume"]').click();
     const again = await sample(page);
     expect(again.rafPerHalfSecond).toBeGreaterThan(paused.rafPerHalfSecond);
+  });
+});
+
+test.describe('review fixes', () => {
+  test('holding Escape closes one layer only, and Shift+Tab from the dialog container stays inside', async ({
+    page,
+  }, info) => {
+    test.skip(isTouch(info.project.name), 'keyboard path');
+    await openAndStart(page);
+    await hud(page, 'pause').click();
+    await page.locator('[data-pause="settings"]').click();
+    await expect(panel(page, 'settings')).toBeVisible();
+    // Playwright marks the second and third down of a held key as auto repeat.
+    await page.keyboard.down('Escape');
+    await expect(panel(page, 'settings')).toHaveCount(0);
+    await page.keyboard.down('Escape');
+    await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await expect(panel(page, 'pause')).toBeVisible();
+    // Focus on the container itself (a click on card text does this).
+    await page.evaluate(() =>
+      (document.querySelector('[data-panel="pause"]') as HTMLElement).focus(),
+    );
+    await page.keyboard.press('Shift+Tab');
+    const state = await page.evaluate(() => {
+      const el = document.querySelector('[data-panel="pause"]') as HTMLElement;
+      return {
+        inside: el.contains(document.activeElement),
+        isContainer: document.activeElement === el,
+      };
+    });
+    expect(state).toEqual({ inside: true, isContainer: false });
+  });
+
+  test('Q05: a denied pointer lock stays off until the setting is toggled', async ({
+    page,
+  }, info) => {
+    test.skip(isTouch(info.project.name), 'pointer lock is a mouse option');
+    await page.addInitScript(() => {
+      const w = window as unknown as { __lockCalls: number };
+      w.__lockCalls = 0;
+      HTMLCanvasElement.prototype.requestPointerLock = function () {
+        w.__lockCalls++;
+        return Promise.reject(new DOMException('denied', 'NotAllowedError'));
+      } as typeof HTMLCanvasElement.prototype.requestPointerLock;
+    });
+    await openAndStart(page);
+    const calls = () =>
+      page.evaluate(
+        () => (window as unknown as { __lockCalls: number }).__lockCalls,
+      );
+    const toggle = async () => {
+      await hud(page, 'pause').click();
+      await page.locator('[data-pause="settings"]').click();
+      const box = page.locator('[data-setting="pointerLock"]');
+      if (await box.isChecked()) await box.uncheck();
+      else await box.check();
+      await page.locator('[data-panel="settings"] [data-close]').click();
+      await page.locator('[data-pause="resume"]').click();
+    };
+    await toggle();
+    const vp = page.viewportSize()!;
+    await page.mouse.click(vp.width / 2, vp.height * 0.4);
+    await expect(page.locator('.cth-toast').last()).toContainText(
+      'Pointer lock is not available here',
+    );
+    expect(await calls()).toBe(1);
+    await page.waitForTimeout(1700);
+    await page.mouse.click(vp.width / 2, vp.height * 0.4);
+    expect(await calls(), 'a lock that never worked is not retried').toBe(1);
+    // Off, then on again: the player asked for it, so try again.
+    await toggle();
+    await toggle();
+    await page.mouse.click(vp.width / 2, vp.height * 0.4);
+    await expect.poll(calls).toBe(2);
+  });
+
+  test('the site cursor is hidden and native cursors are used while the game is mounted', async ({
+    page,
+  }, info) => {
+    test.skip(isTouch(info.project.name), 'mouse only');
+    await openPage(page);
+    await page.mouse.move(300, 300);
+    await page.mouse.move(420, 360, { steps: 5 });
+    const siteCursor = () =>
+      page.evaluate(() => ({
+        drawn: getComputedStyle(document.querySelector('.cur')!).display,
+        native: getComputedStyle(document.body).cursor,
+        open: document.documentElement.classList.contains('garage-open'),
+      }));
+    const before = await siteCursor();
+    expect(before.open).toBe(false);
+    await enter(page);
+    await startNew(page);
+    const during = await siteCursor();
+    expect(during.open).toBe(true);
+    expect(during.drawn).toBe('none');
+    const canvas = page.locator('canvas.cth-canvas');
+    const cursorOf = () => canvas.evaluate((c) => getComputedStyle(c).cursor);
+    expect(await cursorOf()).toBe('grab');
+    const vp = page.viewportSize()!;
+    await page.mouse.move(vp.width / 2, vp.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.move(vp.width / 2 + 60, vp.height * 0.4, { steps: 4 });
+    await expect(canvas).toHaveClass(/is-dragging/);
+    expect(await cursorOf()).toBe('grabbing');
+    await page.mouse.up();
+    await expect(canvas).not.toHaveClass(/is-dragging/);
+    await exitFromPause(page);
+    await expectPageRestored(page);
+    expect((await siteCursor()).open).toBe(false);
+  });
+
+  test('travel never offers the previous object while the view is still fading', async ({
+    page,
+  }) => {
+    await openAndStart(page);
+    await travel(page, 'poi', 'shelf');
+    await hud(page, 'prompt').click();
+    await expect(page.locator('.cth-focus-title')).toContainText(/shelf/i);
+    await page.locator('[data-focus="back"]').click();
+    await expect(game(page)).toHaveAttribute('data-mode', 'explore');
+    await hud(page, 'stations').click();
+    await page.locator('[data-poi="stereo"]').click();
+    // From the moment the list closes until the view arrives, no prompt for the old spot.
+    const labels = await page.evaluate(
+      () =>
+        new Promise<string[]>((resolve) => {
+          const seen: string[] = [];
+          const t0 = performance.now();
+          const tick = () => {
+            const p = document.querySelector<HTMLElement>(
+              '[data-hud="prompt"]',
+            );
+            if (p && !p.hidden && p.textContent) seen.push(p.textContent);
+            if (performance.now() - t0 < 900) requestAnimationFrame(tick);
+            else resolve(seen);
+          };
+          tick();
+        }),
+    );
+    expect(labels.filter((l) => /shelf/i.test(l))).toEqual([]);
+  });
+
+  test('on a short landscape screen the focus panel is a slim column and the centre stays clear', async ({
+    page,
+  }, info) => {
+    await openAndStart(page);
+    await travel(page, 'poi', 'service_log');
+    await hud(page, 'prompt').click();
+    const focus = hud(page, 'focus');
+    await expect(focus).toBeVisible();
+    await expect(page.locator('[data-step="read"]')).toBeVisible();
+    const vp = page.viewportSize()!;
+    const box = (await focus.boundingBox())!;
+    if (isTouch(info.project.name)) {
+      expect(vp.height).toBeLessThanOrEqual(450);
+      expect(box.x).toBeGreaterThanOrEqual(vp.width * 0.55);
+      expect(box.width).toBeLessThanOrEqual(345);
+      const centre = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.className ?? '',
+        [vp.width / 2, vp.height / 2],
+      );
+      expect(centre).toContain('cth-canvas');
+      for (const sel of ['[data-step="read"]', '[data-focus="back"]']) {
+        const b = (await page.locator(sel).boundingBox())!;
+        expect(b.height).toBeGreaterThanOrEqual(44);
+        expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
+      }
+    } else {
+      // Desktop layout is unchanged: a bar across the bottom.
+      expect(box.x).toBe(0);
+      expect(box.width).toBe(vp.width);
+      expect(box.y + box.height).toBeCloseTo(vp.height, 0);
+    }
   });
 });

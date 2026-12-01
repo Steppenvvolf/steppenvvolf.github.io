@@ -6,7 +6,9 @@
  */
 import * as THREE from 'three';
 import type { Disposer } from './disposal.ts';
+import { RendererUnavailableError } from './errors.ts';
 import {
+  FaultGuard,
   FrameMonitor,
   TIERS,
   clampDt,
@@ -27,6 +29,8 @@ export interface RuntimeOptions {
   onHidden?(): void;
   onContextLost?(): void;
   onContextRestored?(): void;
+  /** The loop threw on several frames in a row and has stopped itself. setPaused(false) restarts it. */
+  onFault?(err: unknown): void;
 }
 
 export interface Runtime {
@@ -48,12 +52,10 @@ export interface Runtime {
 /** Cheap capability probe that needs no three.js. */
 export function hasWebGL(): boolean {
   try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2') ?? c.getContext('webgl');
+    // three r187 needs WebGL 2 and throws on WebGL 1.
+    const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl) return false;
-    (gl as WebGLRenderingContext)
-      .getExtension('WEBGL_lose_context')
-      ?.loseContext();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return true;
   } catch {
     return false;
@@ -78,12 +80,20 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     memoryGb: nav.deviceMemory,
   });
 
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: TIERS[tier].antialias,
-    alpha: false,
-    powerPreference: 'high-performance',
-  });
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: TIERS[tier].antialias,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+  } catch (err) {
+    canvas.remove();
+    throw new RendererUnavailableError(
+      err instanceof Error ? err.message : 'WebGL renderer unavailable',
+    );
+  }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0x0b0a09, 1);
   renderer.shadowMap.enabled = true;
@@ -102,11 +112,14 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   let paused = false;
   let lost = false;
   let disposed = false;
+  let faulted = false;
+  const guard = new FaultGuard(3);
   let last = 0;
   let active = 0;
 
   const visible = () => document.visibilityState !== 'hidden';
-  const shouldRun = () => started && !paused && !lost && !disposed && visible();
+  const shouldRun = () =>
+    started && !paused && !lost && !disposed && !faulted && visible();
 
   const applySize = () => {
     const w = Math.max(1, Math.floor(container.clientWidth));
@@ -131,18 +144,35 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     if (!shouldRun()) return;
     const rawMs = last ? now - last : 16.7;
     last = now;
-    const dt = clampDt(rawMs / 1000);
-    active += dt;
-    opts.onFrame(dt, active);
-    draw();
-    if (
-      setting === 'auto' &&
-      tier === 'high' &&
-      monitor.push(rawMs) === 'lower'
-    ) {
-      setTier('low', true);
+    try {
+      const dt = clampDt(rawMs / 1000);
+      active += dt;
+      opts.onFrame(dt, active);
+      draw();
+      guard.ok();
+      if (
+        setting === 'auto' &&
+        tier === 'high' &&
+        monitor.push(rawMs) === 'lower'
+      ) {
+        setTier('low', true);
+      }
+    } catch (err) {
+      console.error('[garage] frame failed', err);
+      if (guard.fail()) {
+        // A repeating exception: stop instead of spinning, and say so.
+        faulted = true;
+        guard.reset();
+        try {
+          opts.onFault?.(err);
+        } catch (inner) {
+          console.error('[garage] fault handler failed', inner);
+        }
+      }
+    } finally {
+      // One bad frame never kills the loop; only a streak does (faulted).
+      if (!raf && shouldRun()) raf = requestAnimationFrame(frame);
     }
-    raf = requestAnimationFrame(frame);
   };
 
   const sync = () => {
@@ -235,6 +265,10 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     },
     setPaused(p) {
       paused = p;
+      if (!p) {
+        faulted = false;
+        guard.reset();
+      }
       sync();
       if (p) draw();
     },

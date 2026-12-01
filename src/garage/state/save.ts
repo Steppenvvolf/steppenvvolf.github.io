@@ -382,9 +382,10 @@ export interface LoadResult {
 export interface Persistence {
   mode(): StorageMode;
   load(): LoadResult;
-  write(state: RunState): void;
-  /** Used by RESET: drops the old snapshot and writes the fresh state. */
-  writeFresh(state: RunState): void;
+  /** True when a snapshot was actually written to storage. */
+  write(state: RunState): boolean;
+  /** Used by RESET: drops the old snapshot and writes the fresh state. True when written. */
+  writeFresh(state: RunState): boolean;
 }
 
 /** Storage wrapper with run/prev snapshots. Any storage exception switches to memory mode. */
@@ -450,24 +451,26 @@ export function createPersistence(
       return { state: null, notice: 'corrupt' };
     },
 
-    write(state: RunState): void {
+    write(state: RunState): boolean {
       const raw = serializeRun(state);
-      if (raw === lastGoodRaw) return;
-      guard(() => {
+      if (raw === lastGoodRaw) return false;
+      return guard(() => {
         if (lastGoodRaw !== null)
           (storage as StorageLike).setItem(prevKey(brandId), lastGoodRaw);
         (storage as StorageLike).setItem(runKey(brandId), raw);
         lastGoodRaw = raw;
-      }, undefined);
+        return true;
+      }, false);
     },
 
-    writeFresh(state: RunState): void {
+    writeFresh(state: RunState): boolean {
       const raw = serializeRun(state);
-      guard(() => {
+      return guard(() => {
         (storage as StorageLike).removeItem(prevKey(brandId));
         (storage as StorageLike).setItem(runKey(brandId), raw);
         lastGoodRaw = raw;
-      }, undefined);
+        return true;
+      }, false);
     },
   };
 }

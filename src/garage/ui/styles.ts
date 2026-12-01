@@ -50,7 +50,8 @@ export const GARAGE_CSS = /* css */ `
   outline: none;
   cursor: grab;
 }
-.cth-canvas:active { cursor: grabbing; }
+.cth-canvas.is-over { cursor: pointer; }
+.cth-canvas:active, .cth-canvas.is-dragging { cursor: grabbing; }
 .cth-canvas:focus-visible { outline: 3px solid var(--c-gold); outline-offset: -3px; }
 
 .cth-sr {
@@ -202,6 +203,8 @@ export const GARAGE_CSS = /* css */ `
   transition: opacity 140ms linear;
 }
 .cth-fade.is-on { opacity: 1; }
+/* A cut that already happened: start covered, then fade back out. */
+.cth-fade.is-cut { transition: none; opacity: 1; }
 
 /* ---------- touch controls ---------- */
 .cth-stick {
@@ -361,6 +364,23 @@ export const GARAGE_CSS = /* css */ `
   .cth-card h2 { font-size: 1.5em; }
   .cth-stick { width: 104px; height: 104px; }
   .cth-interact { width: 80px; height: 80px; }
+}
+/* Short landscape screens: the focus panel becomes a slim right column so the centre of the view stays clear. */
+@media (max-height: 450px) and (orientation: landscape) {
+  .cth-focus {
+    left: auto; top: calc(60px + var(--safe-t)); bottom: 0; right: 0;
+    width: min(38vw, 340px);
+    padding: 8px calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) 12px;
+    border-top: 0;
+    border-left: 3px solid var(--c-red);
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: 6px;
+  }
+  .cth-focus-title { font-size: 1.1em; }
+  .cth-focus-steps { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .cth-focus-steps > * { flex: 0 0 auto; }
 }
 @media (max-width: 700px) {
   .cth-title { display: none; }

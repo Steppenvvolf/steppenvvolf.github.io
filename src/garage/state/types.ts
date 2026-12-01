@@ -198,6 +198,11 @@ export interface StoreOptions {
   debounceMs?: number;
   /** Id source for runId. Defaults to crypto.randomUUID when available. */
   newId?: () => string;
+  /**
+   * Called after every save attempt. `written` is true only when a snapshot
+   * reached storage; a failed write also flips storageMode() to 'memory'.
+   */
+  onSave?: (written: boolean) => void;
 }
 
 export interface ChecklistRow {

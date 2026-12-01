@@ -11,9 +11,14 @@
 </div>
 
 <style is:global>
-  html.fx-cursor,
-  html.fx-cursor * {
+  html.fx-cursor:not(.garage-open),
+  html.fx-cursor:not(.garage-open) * {
     cursor: none !important;
+  }
+  /* While the garage game is mounted it uses normal native cursors and the drawn one is hidden. */
+  html.garage-open .cur,
+  html.garage-open .cur-burst {
+    display: none !important;
   }
   html.fx-cursor :is(input, textarea, select, [contenteditable], iframe),
   html.fx-cursor :is(input, textarea, select, [contenteditable], iframe) * {

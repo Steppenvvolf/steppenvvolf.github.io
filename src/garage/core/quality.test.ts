@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  FaultGuard,
   FrameMonitor,
   MAX_DT,
   TIERS,
@@ -55,4 +56,16 @@ test('frame monitor stays quiet at a healthy rate and ignores stalls', () => {
   for (let i = 0; i < 50; i++) assert.equal(m.push(16.7), 'ok');
   assert.equal(m.push(5000), 'ok', 'a tab switch is not a slow GPU');
   assert.ok(m.average() < 20);
+});
+
+test('fault guard skips one bad frame but stops a repeating exception', () => {
+  const g = new FaultGuard(3);
+  assert.equal(g.fail(), false);
+  assert.equal(g.fail(), false);
+  g.ok(); // a clean frame resets the streak
+  assert.equal(g.fail(), false);
+  assert.equal(g.fail(), false);
+  assert.equal(g.fail(), true, 'third in a row: stop, do not spin');
+  g.reset();
+  assert.equal(g.fail(), false);
 });

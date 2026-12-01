@@ -66,6 +66,8 @@ const DEFAULTS: Record<string, string> = {
   'ui.pause.restartConfirm': 'Restart run',
   'ui.pause.contextLost':
     'The graphics context was lost. Waiting for the browser to restore it.',
+  'ui.pause.frameError':
+    'Something went wrong while drawing the garage. Resume to try again.',
   'ui.pause.contextRestored': 'Graphics restored. Resume when you are ready.',
   'ui.cancel': 'Cancel',
   'ui.close': 'Close',

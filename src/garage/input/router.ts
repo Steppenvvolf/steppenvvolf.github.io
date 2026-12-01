@@ -7,6 +7,9 @@
 import {
   actionFor,
   joystickVector,
+  isMetaKeyCode,
+  keyInScope,
+  lockRetryAt,
   moveKeyFor,
   moveVector,
   shouldHandleGameKey,
@@ -40,6 +43,8 @@ export interface InputOptions {
   onTap(clientX: number, clientY: number, device: InputDevice): void;
   onDevice(device: InputDevice): void;
   onLockChange(locked: boolean, denied: boolean): void;
+  /** The window lost focus. Held input is cleared first; the game decides about pausing. */
+  onWindowBlur?(): void;
 }
 
 export interface InputRouter {
@@ -51,6 +56,8 @@ export interface InputRouter {
   exitLock(): void;
   /** Release every held key, finger and drag. */
   clear(): void;
+  /** Allow pointer lock requests again (the player toggled the setting). */
+  resetLockDenied(): void;
   setGestureSink(sink: GestureSink | null): void;
   gestureActive(): boolean;
   cancelGesture(): void;
@@ -69,7 +76,11 @@ export function createInput(o: InputOptions): InputRouter {
   let device: InputDevice = 'keyboard';
   let hover: { x: number; y: number } | null = null;
   let locked = false;
-  let lockDenied = false;
+  // Pointer lock may be requested again once this time (performance.now) has passed.
+  let lockRetryAfter = 0;
+  let lockWorked = false;
+  // True while the player is working with the game, not with the page around it.
+  let gameOwnsKeys = true;
   let sink: GestureSink | null = null;
   let sinkPointer: number | null = null;
 
@@ -115,21 +126,35 @@ export function createInput(o: InputOptions): InputRouter {
         /* capture may already be gone */
       }
       drag = null;
+      canvas.classList.remove('is-dragging');
     }
     cancelGesture();
   };
 
   /* ---------- keyboard ---------- */
-  const inScope = (target: EventTarget | null) =>
+  const isPageLevel = (target: EventTarget | null) =>
     target === document.body ||
     target === document.documentElement ||
     target === window ||
-    target === document ||
-    (target instanceof Node && root.contains(target));
+    target === document;
+  const inScope = (target: EventTarget | null) =>
+    keyInScope({
+      insideRoot: target instanceof Node && root.contains(target),
+      isPageLevel: isPageLevel(target),
+      gameOwnsKeys,
+    });
+  // Pointer or focus inside the game gives it the keyboard; anywhere else gives it back to the page.
+  const claim = (e: Event) => {
+    gameOwnsKeys = e.target instanceof Node && root.contains(e.target);
+  };
+  document.addEventListener('pointerdown', claim, { signal, capture: true });
+  document.addEventListener('focusin', claim, { signal, capture: true });
 
   window.addEventListener(
     'keydown',
     (e) => {
+      // macOS sends no keyup for keys released while Cmd is held: drop everything.
+      if (isMetaKeyCode(e.code)) held.clear();
       if (!inScope(e.target)) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       const ok = shouldHandleGameKey({
@@ -163,6 +188,7 @@ export function createInput(o: InputOptions): InputRouter {
   window.addEventListener(
     'keyup',
     (e) => {
+      if (isMetaKeyCode(e.code)) held.clear();
       const mk = moveKeyFor(e.code, o.controls);
       if (mk) held.delete(mk);
     },
@@ -192,6 +218,7 @@ export function createInput(o: InputOptions): InputRouter {
         moved: false,
         t: e.timeStamp,
       };
+      canvas.classList.add('is-dragging');
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {
@@ -232,6 +259,7 @@ export function createInput(o: InputOptions): InputRouter {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
     drag = null;
+    canvas.classList.remove('is-dragging');
     try {
       canvas.releasePointerCapture(e.pointerId);
     } catch {
@@ -248,7 +276,7 @@ export function createInput(o: InputOptions): InputRouter {
     if (
       d.type === 'mouse' &&
       o.wantsPointerLock() &&
-      !lockDenied &&
+      performance.now() >= lockRetryAfter &&
       o.canMove()
     ) {
       requestLock();
@@ -281,8 +309,10 @@ export function createInput(o: InputOptions): InputRouter {
     }
   }
   function denyLock() {
-    if (lockDenied) return;
-    lockDenied = true;
+    const now = performance.now();
+    // Both the rejected promise and the error event arrive for one request.
+    if (now < lockRetryAfter) return;
+    lockRetryAfter = lockRetryAt(now, lockWorked);
     locked = false;
     o.onLockChange(false, true);
   }
@@ -292,8 +322,16 @@ export function createInput(o: InputOptions): InputRouter {
       const now = document.pointerLockElement === canvas;
       if (now === locked) return;
       locked = now;
+      if (locked) lockWorked = true;
       hover = null;
-      if (!locked) held.clear();
+      if (!locked) {
+        held.clear();
+        // The browser refuses a re-lock right after an unlock: do not invite it.
+        lockRetryAfter = Math.max(
+          lockRetryAfter,
+          lockRetryAt(performance.now(), true),
+        );
+      }
       o.onLockChange(locked, false);
     },
     { signal },
@@ -352,7 +390,14 @@ export function createInput(o: InputOptions): InputRouter {
   joystick.addEventListener('lostpointercapture', endStick, { signal });
 
   /* ---------- anything that can strand held input ---------- */
-  window.addEventListener('blur', clear, { signal });
+  window.addEventListener(
+    'blur',
+    () => {
+      clear();
+      o.onWindowBlur?.();
+    },
+    { signal },
+  );
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -381,6 +426,9 @@ export function createInput(o: InputOptions): InputRouter {
     isLocked: () => locked,
     exitLock,
     clear,
+    resetLockDenied() {
+      lockRetryAfter = 0;
+    },
     setGestureSink(next) {
       cancelGesture();
       sink = next;
