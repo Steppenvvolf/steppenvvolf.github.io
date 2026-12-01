@@ -6,12 +6,8 @@
  */
 import * as THREE from 'three';
 import type { Disposer } from '../core/disposal.ts';
-import {
-  blurMask,
-  makeDirtTemplate,
-  paintClean,
-  rebuildMask,
-} from './wash-math.ts';
+import { makeDirtTemplate, paintClean, rebuildMask } from './wash-math.ts';
+import type { DirtLook } from './wash-math.ts';
 
 export const MASK_SIZE = 128;
 
@@ -32,6 +28,7 @@ void main() {
 }
 `;
 
+// R = dirt left, G = wet sheen, B = dark splatter left, A = kind (0 dust film .. 1 wet mud).
 const DIRT_FRAG = /* glsl */ `
 uniform sampler2D uMask;
 uniform float uReveal;
@@ -44,26 +41,37 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 void main() {
   vec4 m = texture2D(uMask, vUv);
   float keep = 1.0;
+  float edge = 0.0;
   if (uReveal > 0.001) {
-    float coord = vUv.x * 0.7 + vUv.y * 0.3 + (hash(floor(vUv * 36.0)) - 0.5) * 0.1;
-    keep = smoothstep(uReveal * 1.4 - 0.22, uReveal * 1.4, coord);
+    // Water rinses top to bottom, with a ragged front and a bright wet line on it.
+    float coord = clamp((1.15 - vH) / 0.85, 0.0, 1.0) + (hash(floor(vUv * 36.0)) - 0.5) * 0.12;
+    float hi = uReveal * 1.35 - 0.1;
+    keep = smoothstep(hi - 0.2, hi, coord);
+    edge = keep * (1.0 - keep) * 4.0;
   }
   float low = 1.0 - smoothstep(0.1, 1.1, vH);
-  float dirt = m.r * (0.5 + 0.5 * low) * keep;
-  float spl = m.b * keep;
-  float grain = hash(floor(vUv * 240.0));
-  vec3 mud = mix(vec3(0.33, 0.22, 0.12), vec3(0.47, 0.34, 0.2), grain * 0.55 + (1.0 - low) * 0.25);
-  mud = mix(mud, vec3(0.12, 0.08, 0.05), spl * 0.85);
+  float cover = m.r * keep;
+  float dark = m.b * keep;
+  float kind = m.a;
+  float grain = hash(floor(vUv * 300.0));
+  vec3 dust = vec3(0.66, 0.62, 0.54);
+  vec3 grime = vec3(0.17, 0.145, 0.12);
+  vec3 mud = mix(vec3(0.2, 0.125, 0.07), vec3(0.34, 0.23, 0.13), grain * 0.5 + low * 0.15);
+  vec3 col = mix(dust, mix(grime, mud, smoothstep(0.55, 0.95, kind)), smoothstep(0.15, 0.6, kind));
+  col = mix(col, vec3(0.07, 0.045, 0.03), dark * 0.85);
   vec3 n = normalize(vN);
-  mud *= 0.62 + 0.38 * clamp(dot(n, normalize(vec3(0.3, 0.8, 0.5))) * 0.5 + 0.5, 0.0, 1.0);
-  float a = clamp(dirt * 0.93, 0.0, 0.93);
+  float ndl = clamp(dot(n, normalize(vec3(0.3, 0.8, 0.5))) * 0.5 + 0.5, 0.0, 1.0);
+  col *= 0.55 + 0.45 * ndl;
+  float a = cover * mix(0.6, 0.95, smoothstep(0.1, 0.7, kind));
+  a = clamp(max(a, dark * 0.95), 0.0, 0.95);
   float fres = pow(1.0 - abs(dot(n, normalize(vV))), 2.0);
   float wet = max(m.g, 1.0 - keep) * uWet;
-  float s = wet * (1.0 - a) * (0.13 + 0.5 * fres);
+  float bead = step(0.985, hash(floor(vUv * 140.0))) * m.g * uWet;
+  float s = wet * (1.0 - a) * (0.05 + 0.3 * fres) + edge * 0.5 * (1.0 - a * 0.6) + bead * 0.5;
   vec3 sheen = vec3(0.78, 0.9, 1.0);
   float outA = a + s;
   if (outA < 0.004) discard;
-  gl_FragColor = vec4((mud * a + sheen * s) / max(outA, 0.0001), outA);
+  gl_FragColor = vec4((col * a + sheen * s) / max(outA, 0.0001), outA);
 }
 `;
 
@@ -80,6 +88,8 @@ export interface DirtZone {
   commit(): void;
   setReveal(k: number): void;
   setWet(k: number): void;
+  /** Hide the overlay (a clean, dry zone draws nothing) or show it again. */
+  setShown(on: boolean): void;
   isDirty(): boolean;
 }
 
@@ -88,8 +98,9 @@ export function createDirtZone(
   source: THREE.Mesh,
   seed: number,
   disposer: Disposer,
+  look?: DirtLook,
 ): DirtZone {
-  const template = makeDirtTemplate(MASK_SIZE, seed);
+  const template = makeDirtTemplate(MASK_SIZE, seed, look);
   const mask = template.slice();
   const tex = disposer.track(
     new THREE.DataTexture(
@@ -105,7 +116,6 @@ export function createDirtZone(
   tex.generateMipmaps = false;
   tex.flipY = false;
   tex.needsUpdate = true;
-  blurMask(mask, MASK_SIZE, 1);
   const mat = disposer.track(
     new THREE.ShaderMaterial({
       uniforms: {
@@ -129,6 +139,7 @@ export function createDirtZone(
   overlay.castShadow = false;
   overlay.receiveShadow = false;
   overlay.userData.isOverlay = true;
+  overlay.userData.warmup = true;
   overlay.raycast = () => {};
   source.add(overlay);
   let dirty = false;
@@ -156,6 +167,9 @@ export function createDirtZone(
     setWet(k) {
       mat.uniforms.uWet!.value = k;
     },
+    setShown(on) {
+      overlay.visible = on;
+    },
     isDirty: () => dirty,
   };
 }
@@ -182,7 +196,12 @@ function canvasTexture(
 export interface Jet {
   mesh: THREE.Mesh;
   /** Place the jet between two world points. k = strength 0..1 (0 hides it). */
-  update(tip: THREE.Vector3, end: THREE.Vector3, k: number, scroll: number): void;
+  update(
+    tip: THREE.Vector3,
+    end: THREE.Vector3,
+    k: number,
+    scroll: number,
+  ): void;
 }
 
 export function createJet(scene: THREE.Scene, disposer: Disposer): Jet {
@@ -222,7 +241,9 @@ export function createJet(scene: THREE.Scene, disposer: Disposer): Jet {
   streaks.wrapT = THREE.RepeatWrapping;
   streaks.repeat.set(1, 3);
   // Narrow at the lance, wider at the hit: a gentle fan, not a laser.
-  const geo = disposer.track(new THREE.CylinderGeometry(0.06, 0.006, 1, 10, 1, true));
+  const geo = disposer.track(
+    new THREE.CylinderGeometry(0.06, 0.006, 1, 10, 1, true),
+  );
   const mat = disposer.track(
     new THREE.MeshBasicMaterial({
       map: streaks,
@@ -237,6 +258,7 @@ export function createJet(scene: THREE.Scene, disposer: Disposer): Jet {
   );
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'wash_jet';
+  mesh.userData.warmup = true;
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   mesh.visible = false;
@@ -333,9 +355,18 @@ export function createParticlePool(
   const sizes = new Float32Array(capacity);
   const alphas = new Float32Array(capacity);
   const geo = disposer.track(new THREE.BufferGeometry());
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute(
+    'position',
+    new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage),
+  );
+  geo.setAttribute(
+    'aSize',
+    new THREE.BufferAttribute(sizes, 1).setUsage(THREE.DynamicDrawUsage),
+  );
+  geo.setAttribute(
+    'aAlpha',
+    new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage),
+  );
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 50);
   const map = canvasTexture(
     [64, 64],
@@ -351,7 +382,7 @@ export function createParticlePool(
         g.fillRect(-w / 2, -h / 2, w, h);
         g.fillStyle = 'rgba(255,255,255,0.95)';
         for (let i = 0; i < 2; i++) {
-          g.rotate(Math.PI / 2 * i + (i ? 0 : 0));
+          g.rotate((Math.PI / 2) * i + (i ? 0 : 0));
           g.beginPath();
           g.moveTo(0, -w * 0.48);
           g.lineTo(w * 0.04, -w * 0.04);
@@ -365,7 +396,14 @@ export function createParticlePool(
           g.fill();
         }
       } else {
-        const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        const grad = g.createRadialGradient(
+          w / 2,
+          h / 2,
+          0,
+          w / 2,
+          h / 2,
+          w / 2,
+        );
         grad.addColorStop(0, 'rgba(255,255,255,0.95)');
         grad.addColorStop(0.45, 'rgba(255,255,255,0.45)');
         grad.addColorStop(1, 'rgba(255,255,255,0)');
@@ -393,6 +431,7 @@ export function createParticlePool(
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
   points.renderOrder = 5;
+  points.userData.warmup = true;
   points.visible = false;
   points.raycast = () => {};
   scene.add(points);
@@ -462,7 +501,8 @@ export function createParticlePool(
           sizes[i] = size0[i]! * (0.6 + 1.5 * t);
           alphas[i] = 0.5 * (1 - t) * Math.min(1, t * 8);
         } else if (kd === 3) {
-          sizes[i] = size0[i]! * (0.4 + 0.9 * Math.sin(Math.min(1, t * 1.2) * Math.PI));
+          sizes[i] =
+            size0[i]! * (0.4 + 0.9 * Math.sin(Math.min(1, t * 1.2) * Math.PI));
           alphas[i] = 1 - t * t;
         } else {
           sizes[i] = size0[i]!;
@@ -544,6 +584,7 @@ export function createPuddle(scene: THREE.Scene, disposer: Disposer): Puddle {
   );
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'wash_puddle';
+  mesh.userData.warmup = true;
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(0.05, 0.006, 0.05);
   mesh.renderOrder = 1;

@@ -159,7 +159,8 @@ export function classifySurface(
   zones: readonly string[],
 ): Surface {
   for (const t of chain) {
-    if (typeof t.protected === 'string') return { kind: 'protected', tag: t.protected };
+    if (typeof t.protected === 'string')
+      return { kind: 'protected', tag: t.protected };
     if (typeof t.washZone === 'string' && zones.includes(t.washZone))
       return { kind: 'zone', zone: t.washZone };
   }
@@ -235,8 +236,11 @@ export function rasterizeCells(
   const normal = new Float32Array(total * 3);
   const covered = new Uint8Array(total);
   const touched = new Uint8Array(total);
-  const triCount = index ? Math.floor(index.length / 3) : Math.floor(uv.length / 6);
-  const vi = (t: number, k: number) => (index ? (index[t * 3 + k] as number) : t * 3 + k);
+  const triCount = index
+    ? Math.floor(index.length / 3)
+    : Math.floor(uv.length / 6);
+  const vi = (t: number, k: number) =>
+    index ? (index[t * 3 + k] as number) : t * 3 + k;
   for (let t = 0; t < triCount; t++) {
     const a = vi(t, 0);
     const b = vi(t, 1);
@@ -281,12 +285,26 @@ export function rasterizeCells(
           // Centre outside, but a sliver of the triangle may still touch the cell.
           if (
             !touched[cell] &&
-            triOverlapsSquare(ua, va, ub, vb, uc, vc, x / res, y / res, (x + 1) / res, (y + 1) / res)
+            triOverlapsSquare(
+              ua,
+              va,
+              ub,
+              vb,
+              uc,
+              vc,
+              x / res,
+              y / res,
+              (x + 1) / res,
+              (y + 1) / res,
+            )
           ) {
             touched[cell] = 1;
             for (let k = 0; k < 3; k++) {
               point[cell * 3 + k] =
-                ((pos[a * 3 + k] as number) + (pos[b * 3 + k] as number) + (pos[c * 3 + k] as number)) / 3;
+                ((pos[a * 3 + k] as number) +
+                  (pos[b * 3 + k] as number) +
+                  (pos[c * 3 + k] as number)) /
+                3;
             }
             normal[cell * 3] = nx;
             normal[cell * 3 + 1] = ny;
@@ -391,11 +409,221 @@ export function foldUnreachable(
   return changed ? out : local;
 }
 
+/* ---------- real occlusion: a small CPU depth buffer ---------- */
+
+export interface DepthMap {
+  w: number;
+  h: number;
+  /** View depth (w of clip space, metres along the view axis) of the nearest surface per pixel. */
+  depth: Float32Array;
+}
+
+export function createDepthMap(w: number, h: number): DepthMap {
+  return { w, h, depth: new Float32Array(w * h).fill(Infinity) };
+}
+
+/**
+ * Draw triangles into the depth map. `vp` is a column major 4x4 view projection
+ * (three's Matrix4.elements), `pos` world space xyz. Triangles touching the near
+ * plane are skipped, double sided, no culling (thin shells count as occluders).
+ */
+export function rasterDepth(
+  map: DepthMap,
+  vp: ArrayLike<number>,
+  pos: ArrayLike<number>,
+  index: ArrayLike<number> | null,
+): void {
+  const { w, h, depth } = map;
+  const n = Math.floor(pos.length / 3);
+  const sx = new Float32Array(n);
+  const sy = new Float32Array(n);
+  const iw = new Float32Array(n);
+  const m = vp;
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3] as number;
+    const y = pos[i * 3 + 1] as number;
+    const z = pos[i * 3 + 2] as number;
+    const cw =
+      (m[3] as number) * x +
+      (m[7] as number) * y +
+      (m[11] as number) * z +
+      (m[15] as number);
+    if (cw <= 0.05) {
+      iw[i] = 0;
+      continue;
+    }
+    const cx =
+      (m[0] as number) * x +
+      (m[4] as number) * y +
+      (m[8] as number) * z +
+      (m[12] as number);
+    const cy =
+      (m[1] as number) * x +
+      (m[5] as number) * y +
+      (m[9] as number) * z +
+      (m[13] as number);
+    sx[i] = ((cx / cw) * 0.5 + 0.5) * w;
+    sy[i] = (1 - ((cy / cw) * 0.5 + 0.5)) * h;
+    iw[i] = 1 / cw;
+  }
+  const tris = index ? Math.floor(index.length / 3) : Math.floor(n / 3);
+  for (let t = 0; t < tris; t++) {
+    const a = index ? (index[t * 3] as number) : t * 3;
+    const b = index ? (index[t * 3 + 1] as number) : t * 3 + 1;
+    const c = index ? (index[t * 3 + 2] as number) : t * 3 + 2;
+    const wa = iw[a] as number;
+    const wb = iw[b] as number;
+    const wc = iw[c] as number;
+    if (wa === 0 || wb === 0 || wc === 0) continue;
+    const ax = sx[a] as number;
+    const ay = sy[a] as number;
+    const bx = sx[b] as number;
+    const by = sy[b] as number;
+    const cx = sx[c] as number;
+    const cy = sy[c] as number;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+    const x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+    const y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by, cy)));
+    if (x0 > x1 || y0 > y1) continue;
+    const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (Math.abs(det) < 1e-9) continue;
+    const inv = 1 / det;
+    for (let y = y0; y <= y1; y++) {
+      const py = y + 0.5;
+      for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5;
+        const l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) * inv;
+        const l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) * inv;
+        const l2 = 1 - l0 - l1;
+        if (l0 < 0 || l1 < 0 || l2 < 0) continue;
+        const d = 1 / (l0 * wa + l1 * wb + l2 * wc);
+        const o = y * w + x;
+        if (d < (depth[o] as number)) depth[o] = d;
+      }
+    }
+  }
+}
+
+export const VIS_OUT = 0;
+export const VIS_HIDDEN = 1;
+export const VIS_VISIBLE = 2;
+
+/** Is this world point on screen and the nearest thing along its ray (within a small tolerance)? */
+export function pointVisibility(
+  map: DepthMap,
+  vp: ArrayLike<number>,
+  x: number,
+  y: number,
+  z: number,
+  ndcRect: readonly [number, number, number, number] = [-1, 1, -1, 1],
+): number {
+  const m = vp;
+  const cw =
+    (m[3] as number) * x +
+    (m[7] as number) * y +
+    (m[11] as number) * z +
+    (m[15] as number);
+  if (cw <= 0.05) return VIS_OUT;
+  const nx =
+    ((m[0] as number) * x +
+      (m[4] as number) * y +
+      (m[8] as number) * z +
+      (m[12] as number)) /
+    cw;
+  const ny =
+    ((m[1] as number) * x +
+      (m[5] as number) * y +
+      (m[9] as number) * z +
+      (m[13] as number)) /
+    cw;
+  if (nx < ndcRect[0] || nx > ndcRect[1] || ny < ndcRect[2] || ny > ndcRect[3])
+    return VIS_OUT;
+  const px = Math.min(
+    map.w - 1,
+    Math.max(0, Math.floor((nx * 0.5 + 0.5) * map.w)),
+  );
+  const py = Math.min(
+    map.h - 1,
+    Math.max(0, Math.floor((1 - (ny * 0.5 + 0.5)) * map.h)),
+  );
+  const eps = 0.025 + 0.02 * cw;
+  const at = (xx: number, yy: number) =>
+    xx >= 0 && yy >= 0 && xx < map.w && yy < map.h
+      ? (map.depth[yy * map.w + xx] as number)
+      : Infinity;
+  // The pixel itself or a neighbour: a silhouette edge must not hide a visible point.
+  if (
+    cw <= at(px, py) + eps ||
+    cw <= at(px - 1, py) + eps ||
+    cw <= at(px + 1, py) + eps ||
+    cw <= at(px, py - 1) + eps ||
+    cw <= at(px, py + 1) + eps
+  )
+    return VIS_VISIBLE;
+  return VIS_HIDDEN;
+}
+
+export interface EyeView {
+  vp: ArrayLike<number>;
+  map: DepthMap;
+  eye: Vec3;
+}
+
+/**
+ * Cells a player can really spray: some wash camera sees the surface point
+ * (nothing nearer in the way, inside the aimable screen area) and faces it.
+ * `bySide[i]` counts the cells eye i alone can reach.
+ */
+export function reachWithOcclusion(
+  raster: CellRaster,
+  views: readonly EyeView[],
+  ndcRect: readonly [number, number, number, number] = [-1, 1, -1, 1],
+  minDot = 0.05,
+): { reach: Uint8Array; bySide: number[] } {
+  const total = bitCount(raster.res);
+  const reach = new Uint8Array(total);
+  const bySide = views.map(() => 0);
+  for (let c = 0; c < total; c++) {
+    if (!raster.covered[c]) continue;
+    const px = raster.point[c * 3] as number;
+    const py = raster.point[c * 3 + 1] as number;
+    const pz = raster.point[c * 3 + 2] as number;
+    const nx = raster.normal[c * 3] as number;
+    const ny = raster.normal[c * 3 + 1] as number;
+    const nz = raster.normal[c * 3 + 2] as number;
+    for (let i = 0; i < views.length; i++) {
+      const v = views[i] as EyeView;
+      const dx = v.eye[0] - px;
+      const dy = v.eye[1] - py;
+      const dz = v.eye[2] - pz;
+      const l = Math.hypot(dx, dy, dz) || 1;
+      if (Math.abs((nx * dx + ny * dy + nz * dz) / l) <= minDot) continue;
+      if (pointVisibility(v.map, v.vp, px, py, pz, ndcRect) !== VIS_VISIBLE)
+        continue;
+      reach[c] = 1;
+      bySide[i] = (bySide[i] as number) + 1;
+    }
+  }
+  return { reach, bySide };
+}
+
 /* ---------- visual dirt mask (RGBA, 8 bit) ---------- */
-/* R = dirt amount, G = wet sheen, B = dark splatter. Row 0 is v = 0. */
+/*
+ * R = dirt coverage left, G = wet sheen, B = dark splatter left, A = kind of
+ * dirt (0 dust film, 255 wet mud). The logic grid is separate: this is looks.
+ */
 
 function hash2(x: number, y: number, seed: number): number {
   let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967295;
+}
+
+function hash3(x: number, y: number, z: number, seed: number): number {
+  let h =
+    (x * 374761393 + y * 668265263 + z * 1013904223 + seed * 2147483647) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967295;
@@ -423,27 +651,170 @@ function fbm(x: number, y: number, seed: number): number {
   );
 }
 
-/** The untouched dirt of a zone: mud patches with darker splatter. Deterministic per seed. */
-export function makeDirtTemplate(size: number, seed: number): Uint8Array {
+function noise3(x: number, y: number, z: number, seed: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const zi = Math.floor(z);
+  const fx = x - xi;
+  const fy = y - yi;
+  const fz = z - zi;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const sz = fz * fz * (3 - 2 * fz);
+  const l = (a: number, b: number, t: number) => a + (b - a) * t;
+  const h = (i: number, j: number, k: number) =>
+    hash3(xi + i, yi + j, zi + k, seed);
+  return l(
+    l(l(h(0, 0, 0), h(1, 0, 0), sx), l(h(0, 1, 0), h(1, 1, 0), sx), sy),
+    l(l(h(0, 0, 1), h(1, 0, 1), sx), l(h(0, 1, 1), h(1, 1, 1), sx), sy),
+    sz,
+  );
+}
+
+function fbm3(x: number, y: number, z: number, seed: number): number {
+  return (
+    noise3(x, y, z, seed) * 0.55 +
+    noise3(x * 2.1, y * 2.1, z * 2.1, seed + 7) * 0.3 +
+    noise3(x * 4.3, y * 4.3, z * 4.3, seed + 13) * 0.15
+  );
+}
+
+/** Where the wheels sit (y, z of the axle and the radius), for mud thrown up from the tyres. */
+const WHEELS = [
+  { y: 0.33, z: -0.85, r: 0.34 },
+  { y: 0.33, z: 0.85, r: 0.34 },
+] as const;
+
+export interface DirtLook {
+  /** 0..1 how heavy the whole zone is (chrome trim stays lighter so the metal shows). */
+  weight: number;
+  /** Surface point per mask pixel (3 floats) and whether a triangle covers it. */
+  raster: CellRaster | null;
+}
+
+/**
+ * The untouched dirt of a zone. With a world space raster of the zone (one
+ * point per mask pixel) it is a believable dirty bike: mud splashes on the
+ * lower parts and thrown up by the tyres, dark splatter spots, streaks that
+ * run down with gravity, and a light dust film on top surfaces, with large
+ * clean gloss in between. Without one it falls back to plain UV noise.
+ * Deterministic per seed.
+ */
+export function makeDirtTemplate(
+  size: number,
+  seed: number,
+  look?: DirtLook,
+): Uint8Array {
   const out = new Uint8Array(size * size * 4);
+  const ras =
+    look && look.raster && look.raster.res === size ? look.raster : null;
+  const weight = look ? look.weight : 1;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const v = y / size;
-      const n = fbm(u * 6, v * 6, seed);
-      const dirt = clamp(0.62 + (n - 0.5) * 1.5, 0.28, 1);
-      const spl = smoothstep(0.66, 0.76, fbm(u * 15, v * 15, seed + 31));
       const o = (y * size + x) * 4;
-      out[o] = Math.round(dirt * 255);
+      const cell = y * size + x;
+      if (!ras) {
+        const n = fbm(u * 6, v * 6, seed);
+        const dirt = clamp(0.62 + (n - 0.5) * 1.5, 0.28, 1);
+        const spl = smoothstep(0.66, 0.76, fbm(u * 15, v * 15, seed + 31));
+        out[o] = Math.round(dirt * 255);
+        out[o + 1] = 0;
+        out[o + 2] = Math.round(spl * 255);
+        out[o + 3] = 255;
+        continue;
+      }
+      if (!ras.covered[cell]) {
+        out[o + 3] = 0;
+        continue;
+      }
+      const px = ras.point[cell * 3] as number;
+      const py = ras.point[cell * 3 + 1] as number;
+      const pz = ras.point[cell * 3 + 2] as number;
+      // Face normals may point either way on a shell, so only how upward they are matters.
+      const nyUp = Math.abs(ras.normal[cell * 3 + 1] as number);
+      const low = 1 - smoothstep(0.2, 0.95, py);
+      let wheelProx = 0;
+      for (const w of WHEELS) {
+        const d = Math.hypot(py - w.y, pz - w.z);
+        wheelProx = Math.max(
+          wheelProx,
+          1 - smoothstep(w.r * 0.9, w.r * 2.4, d),
+        );
+      }
+      // Mud: big irregular patches, heavy low and around the wheels, almost none up high.
+      const patch = smoothstep(
+        0.44,
+        0.64,
+        fbm3(px * 5.5, py * 5.5, pz * 5.5, seed),
+      );
+      const smear = smoothstep(
+        0.5,
+        0.7,
+        fbm3(px * 14, py * 22, pz * 14, seed + 3),
+      );
+      const mudBias = clamp(low * 0.8 + wheelProx * 0.9, 0, 1);
+      const mud = clamp(
+        (patch * (0.2 + 0.8 * mudBias) + smear * mudBias * 0.6) * 1.3,
+        0,
+        1,
+      );
+      // Splatter: sharp small dots, denser near the ground and the tyres.
+      const sc = 34;
+      const gx = px * sc;
+      const gy = py * sc;
+      const gz = pz * sc;
+      const cx = Math.floor(gx);
+      const cy = Math.floor(gy);
+      const cz = Math.floor(gz);
+      const roll = hash3(cx, cy, cz, seed + 5);
+      const dotCentre = [
+        cx + 0.25 + 0.5 * hash3(cx, cy, cz, seed + 6),
+        cy + 0.25 + 0.5 * hash3(cx, cy, cz, seed + 7),
+        cz + 0.25 + 0.5 * hash3(cx, cy, cz, seed + 8),
+      ];
+      const dd = Math.hypot(
+        gx - dotCentre[0]!,
+        gy - dotCentre[1]!,
+        gz - dotCentre[2]!,
+      );
+      const dotR = 0.12 + 0.3 * hash3(cx, cy, cz, seed + 9);
+      const density = 0.08 + 0.55 * mudBias + 0.12 * low;
+      const dot = roll < density ? 1 - smoothstep(dotR * 0.55, dotR, dd) : 0;
+      // Road grime: thin streaks that run down (long in y), more toward the bottom.
+      const sx = px * 38 + pz * 38;
+      const streakN =
+        noise3(sx, py * 2.4, pz * 3, seed + 21) * 0.65 +
+        noise3(sx * 2.3, py * 4.1, pz * 5, seed + 22) * 0.35;
+      const streak =
+        smoothstep(0.52, 0.74, streakN) *
+        (0.3 + 0.7 * low) *
+        smoothstep(0.1, 0.9, 1.1 - py);
+      // Dust film: light and fine on top surfaces, thinner on vertical faces.
+      const upness = smoothstep(0.15, 0.85, nyUp);
+      const dust = clamp(
+        (0.3 + 0.4 * upness) *
+          (0.55 + 0.9 * fbm3(px * 9, py * 9, pz * 9, seed + 41)),
+        0,
+        0.85,
+      );
+      const mudA = clamp(mud + dot * 0.9, 0, 1);
+      const grimeA = streak * 0.75;
+      const dustA = dust;
+      const cover = 1 - (1 - mudA) * (1 - grimeA) * (1 - dustA);
+      const wsum = mudA + grimeA + dustA + 1e-4;
+      const kind = (mudA * 1 + grimeA * 0.55) / wsum;
+      out[o] = Math.round(clamp(cover * weight, 0, 1) * 255);
       out[o + 1] = 0;
-      out[o + 2] = Math.round(spl * 255);
-      out[o + 3] = 255;
+      out[o + 2] = Math.round(clamp(dot * weight, 0, 1) * 255);
+      out[o + 3] = Math.round(kind * 255);
     }
   }
   return out;
 }
 
-/** Box blur on R, G and B so cell edges and brush edges read soft. */
+/** Box blur on R, G and B so cell edges and brush edges read soft. Alpha (the dirt kind) is left alone. */
 export function blurMask(mask: Uint8Array, size: number, passes = 2): void {
   const tmp = new Uint8Array(mask.length);
   for (let p = 0; p < passes; p++) {
@@ -465,14 +836,18 @@ export function blurMask(mask: Uint8Array, size: number, passes = 2): void {
           }
           tmp[o + ch] = Math.round(sum / n);
         }
-        tmp[o + 3] = 255;
+        tmp[o + 3] = mask[o + 3] as number;
       }
     }
     mask.set(tmp);
   }
 }
 
-/** Rebuild the whole visual mask from a saved bitset. Clean cells lose their dirt and get a wet sheen. */
+/**
+ * Rebuild the whole visual mask from a saved bitset. Clean cells lose their
+ * dirt and get a wet sheen. The clean area is softened on its own, so the fine
+ * detail of the dirt template survives where nothing was washed.
+ */
 export function rebuildMask(
   mask: Uint8Array,
   size: number,
@@ -481,24 +856,51 @@ export function rebuildMask(
   template: Uint8Array,
   wet: number,
 ): void {
+  let clean = new Float32Array(size * size);
+  let any = false;
   for (let y = 0; y < size; y++) {
     const cy = Math.min(res - 1, Math.floor((y / size) * res));
     for (let x = 0; x < size; x++) {
       const cx = Math.min(res - 1, Math.floor((x / size) * res));
-      const o = (y * size + x) * 4;
       if (hasCell(bytes, cy * res + cx)) {
-        mask[o] = 0;
-        mask[o + 1] = Math.round(255 * wet);
-        mask[o + 2] = 0;
-      } else {
-        mask[o] = template[o] as number;
-        mask[o + 1] = 0;
-        mask[o + 2] = template[o + 2] as number;
+        clean[y * size + x] = 1;
+        any = true;
       }
-      mask[o + 3] = 255;
     }
   }
-  blurMask(mask, size, 2);
+  if (any) {
+    let tmp = new Float32Array(clean.length);
+    for (let p = 0; p < 2; p++) {
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          let sum = 0;
+          let n = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= size) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= size) continue;
+              sum += clean[yy * size + xx] as number;
+              n++;
+            }
+          }
+          tmp[y * size + x] = sum / n;
+        }
+      }
+      const t = clean;
+      clean = tmp;
+      tmp = t;
+    }
+  }
+  for (let i = 0; i < size * size; i++) {
+    const o = i * 4;
+    const c = clean[i] as number;
+    mask[o] = Math.round((template[o] as number) * (1 - c));
+    mask[o + 1] = Math.round(255 * wet * c);
+    mask[o + 2] = Math.round((template[o + 2] as number) * (1 - c));
+    mask[o + 3] = template[o + 3] as number;
+  }
 }
 
 /**

@@ -847,6 +847,7 @@ export const strings = {
       pop: { click: 'CLICK!', glug: 'GLUG' },
       nudgeTurn: 'Circle the glowing ring to turn it.',
       nudgeDrag: 'Drag the part from the tray, or use the main button.',
+      nudgeAssist: 'Tap the glowing ring, or use the main button.',
       capFirst: 'Open the filler cap first.',
       later: 'Not needed yet.',
       idleHint: 'The glowing part is the next one.',

@@ -107,9 +107,41 @@ test('turn: reversing takes progress back but never below 0 and never penalises'
 test('turn: pointer inside the dead zone is ignored', () => {
   const s0 = turnMove(turnStart(), cfg, 50, 0, 0, 0);
   const s1 = turnMove(s0, cfg, 3, 3, 0, 0);
-  assert.equal(s1, s0);
+  // No progress is made or lost; only the reference angle is dropped.
+  assert.equal(s1.rad, s0.rad);
+  assert.equal(s1.last, null);
   const s2 = turnMove(turnStart(), cfg, 4, 4, 0, 0);
   assert.equal(s2.last, null);
+});
+
+test('turn: a swipe straight through the pivot is not a turn (review item 5)', () => {
+  // Pointer comes in from the left, crosses the pivot and leaves on the right, in a few samples.
+  let s = turnStart();
+  for (const x of [-60, -40, -20, -6, 0, 6, 20, 40, 60])
+    s = turnMove(s, cfg, x, 2, 0, 0);
+  assert.equal(turnProgress(s, cfg), 0);
+  assert.equal(s.rad, 0);
+});
+
+test('turn: a swipe through the pivot keeps progress already made and only re-learns the angle', () => {
+  let s = sweep(turnStart(), cfg, 0, Math.PI / 2, 20);
+  const before = s.rad;
+  s = turnMove(s, cfg, 3, 1, 0, 0); // dead zone: reference forgotten
+  assert.equal(s.last, null);
+  s = turnMove(s, cfg, -50, 0, 0, 0); // first sample outside only sets the reference
+  assert.equal(s.rad, before);
+  s = turnMove(s, cfg, -50 * Math.cos(0.3), -50 * Math.sin(0.3), 0, 0);
+  assert.ok(Math.abs(s.rad - before) < 0.31);
+});
+
+test('turn: a real circle that passes close to the dead zone still counts', () => {
+  const small: TurnConfig = { ...cfg, deadZone: 10 };
+  let s = turnStart();
+  for (let i = 0; i <= 72; i++) {
+    const a = (i / 72) * TAU;
+    s = turnMove(s, small, 14 * Math.cos(a), 14 * Math.sin(a), 0, 0);
+  }
+  near(turnProgress(s, small), 1, 1e-3);
 });
 
 test('turn: a single huge jump is clipped, not trusted', () => {

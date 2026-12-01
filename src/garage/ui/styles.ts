@@ -372,7 +372,9 @@ export const GARAGE_CSS = /* css */ `
 }
 .cth-end-shade {
   position: absolute; inset: 0;
-  background: linear-gradient(to top, rgb(11 10 9 / 0.85) 0%, rgb(11 10 9 / 0.55) 30%, rgb(11 10 9 / 0) 58%);
+  background:
+    linear-gradient(to bottom, rgb(11 10 9 / 0.55) 0%, rgb(11 10 9 / 0) 36%),
+    linear-gradient(to top, rgb(11 10 9 / 0.85) 0%, rgb(11 10 9 / 0.55) 30%, rgb(11 10 9 / 0) 58%);
   pointer-events: none;
 }
 .cth-end-title {
@@ -385,9 +387,10 @@ export const GARAGE_CSS = /* css */ `
   font-size: clamp(2rem, 7.2vw, 6.4rem);
   line-height: 0.98;
   letter-spacing: 0.01em;
-  color: #17110d;
-  text-shadow: 3px 3px 0 var(--c-red), 5px 5px 0 rgb(23 17 13 / 0.35);
-  -webkit-text-stroke: 1px #17110d;
+  /* Light fill with a dark outline: readable on the dark card before the art arrives and on the art after. */
+  color: var(--c-cream);
+  text-shadow: 3px 3px 0 var(--c-red), 5px 5px 0 rgb(23 17 13 / 0.55);
+  -webkit-text-stroke: 2px #17110d;
   paint-order: stroke fill;
   text-wrap: balance;
 }

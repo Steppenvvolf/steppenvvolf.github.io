@@ -5,6 +5,13 @@
  * of truth, so a reload in the middle of the task looks right.
  */
 import { OIL_STOP } from './oil-math.ts';
+import {
+  doneSet as specDoneSet,
+  nextStep,
+  stepIndex as specIndex,
+  stepRow as specRow,
+} from './task-kit/steps.ts';
+import type { TaskSpec } from './task-kit/steps.ts';
 
 export const OIL_TASK = 'oil_filter';
 
@@ -46,6 +53,13 @@ export const GESTURES: Readonly<Record<OilStep, readonly GestureId[]>> = {
   pan_returned: ['return_pan'],
 };
 
+/** The oil task as a task-kit spec: the step machine in task-kit/steps.ts runs on this. */
+export const OIL_SPEC: TaskSpec<OilStep, GestureId> = {
+  task: OIL_TASK,
+  steps: OIL_STEPS,
+  gestures: GESTURES,
+};
+
 export type PartId =
   | 'pan'
   | 'ratchet'
@@ -79,18 +93,16 @@ export const isOilStep = (s: string): s is OilStep =>
   (OIL_STEPS as readonly string[]).includes(s);
 
 export function doneSet(steps: readonly string[]): Set<OilStep> {
-  return new Set(steps.filter(isOilStep));
+  return specDoneSet(OIL_SPEC, steps);
 }
 
 /** First step not committed yet, or null when the task is finished. */
 export function nextOilStep(steps: readonly string[]): OilStep | null {
-  const done = doneSet(steps);
-  for (const s of OIL_STEPS) if (!done.has(s)) return s;
-  return null;
+  return nextStep(OIL_SPEC, steps);
 }
 
 /** 0-based position of a step. */
-export const stepIndex = (s: OilStep): number => OIL_STEPS.indexOf(s);
+export const stepIndex = (s: OilStep): number => specIndex(OIL_SPEC, s);
 
 export interface OilVisual {
   /** The pan sits under the engine (false: it lies in the tray). */
@@ -205,10 +217,5 @@ export function cameraFor(step: OilStep | null): CameraView {
 export function stepRow(
   steps: readonly string[],
 ): { id: OilStep; state: 'done' | 'current' | 'todo' }[] {
-  const d = doneSet(steps);
-  const next = nextOilStep(steps);
-  return OIL_STEPS.map((id) => ({
-    id,
-    state: d.has(id) ? 'done' : id === next ? 'current' : 'todo',
-  }));
+  return specRow(OIL_SPEC, steps);
 }

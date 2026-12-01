@@ -14,6 +14,7 @@ import {
   clampDt,
   effectiveDpr,
   initialTier,
+  isSoftwareRendererName,
 } from './quality.ts';
 import type { QualitySetting, QualityTier } from './quality.ts';
 
@@ -62,6 +63,20 @@ export function hasWebGL(): boolean {
   }
 }
 
+/** Reads the unmasked renderer name from a throwaway context. Empty when unknown. */
+function probeRendererName(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return '';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch {
+    return '';
+  }
+}
+
 export function createRuntime(opts: RuntimeOptions): Runtime {
   const { container, signal, disposer } = opts;
 
@@ -74,10 +89,14 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const nav = navigator as Navigator & { deviceMemory?: number };
   let setting: QualitySetting = opts.quality;
+  // Known before the context exists, so the first context is already created without MSAA.
+  const software =
+    opts.quality === 'auto' && isSoftwareRendererName(probeRendererName());
   let tier: QualityTier = initialTier(setting, {
     coarsePointer: coarse,
     cores: navigator.hardwareConcurrency,
     memoryGb: nav.deviceMemory,
+    software,
   });
 
   let renderer: THREE.WebGLRenderer;
@@ -124,7 +143,11 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   const applySize = () => {
     const w = Math.max(1, Math.floor(container.clientWidth));
     const h = Math.max(1, Math.floor(container.clientHeight));
-    const dpr = effectiveDpr(window.devicePixelRatio, tier);
+    const dpr = effectiveDpr(
+      window.devicePixelRatio,
+      tier,
+      software && setting === 'auto',
+    );
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;

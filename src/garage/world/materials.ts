@@ -59,6 +59,8 @@ export interface MaterialKit {
     opts?: { roughness?: number; side?: THREE.Side; fallback?: number },
   ): THREE.MeshLambertMaterial;
   setTextures(sets: Partial<Record<TextureId, TextureSet>>): void;
+  /** The texture sets that loaded (shared maps: never dispose them through a material). */
+  getTextures(): Partial<Record<TextureId, TextureSet>>;
   /** Unlit colour, for glow strips and screens. */
   flat(color: number): THREE.MeshBasicMaterial;
   /** Add a dark ink outline hull as a child of the mesh. */
@@ -177,6 +179,9 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
     },
     setTextures(sets) {
       texSets = sets;
+    },
+    getTextures() {
+      return texSets;
     },
     textured(id, tint, opts = {}) {
       const key = `${id}:${tint}:${opts.roughness ?? -1}:${opts.side ?? 0}`;

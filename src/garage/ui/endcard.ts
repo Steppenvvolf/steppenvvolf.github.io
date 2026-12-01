@@ -25,6 +25,8 @@ export interface EndCardSpec {
 
 export interface EndCard {
   open(spec: EndCardSpec): ModalHandle;
+  /** Start fetching and decoding the panel art (idempotent). */
+  preload(): void;
   close(): void;
   isOpen(): boolean;
 }
@@ -48,6 +50,10 @@ export function createEndCard(deps: EndCardDeps): EndCard {
     tl = null;
   };
 
+  const artUrl = () =>
+    `${assetBaseUrl}ui/${window.matchMedia('(max-width: 900px)').matches ? 'end-panel-960' : 'end-panel'}.webp`;
+  let preloaded: HTMLImageElement | null = null;
+
   const close = () => {
     killTween();
     handle?.close();
@@ -56,15 +62,20 @@ export function createEndCard(deps: EndCardDeps): EndCard {
 
   return {
     isOpen: () => handle?.isOpen() ?? false,
+    preload() {
+      if (preloaded) return;
+      preloaded = new Image();
+      preloaded.decoding = 'async';
+      preloaded.src = artUrl();
+    },
     close,
     open(spec) {
       close();
-      const small = window.matchMedia('(max-width: 900px)').matches;
       const id = nextId('cth-end');
       const art = h('img', {
         class: 'cth-end-art',
         attrs: {
-          src: `${assetBaseUrl}ui/${small ? 'end-panel-960' : 'end-panel'}.webp`,
+          src: artUrl(),
           alt: '',
           decoding: 'async',
           draggable: 'false',

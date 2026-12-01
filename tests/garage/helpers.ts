@@ -135,9 +135,22 @@ export function installProbes() {
     );
   };
   const raf = window.requestAnimationFrame.bind(window);
+  const caf = window.cancelAnimationFrame.bind(window);
+  // rAF callbacks requested and not yet run or cancelled: one per live loop. Unlike a
+  // frame rate it does not depend on how fast the machine draws.
+  const pending = new Set<number>();
   window.requestAnimationFrame = (cb) => {
     rafCalls++;
-    return raf(cb);
+    const id: number = raf((t) => {
+      pending.delete(id);
+      cb(t);
+    });
+    pending.add(id);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    pending.delete(id);
+    caf(id);
   };
   const AC = window.AudioContext;
   if (AC) {
@@ -151,6 +164,7 @@ export function installProbes() {
   w.__probe = {
     listeners: () => listeners,
     rafCalls: () => rafCalls,
+    rafPending: () => pending.size,
     audioOpen: () => audio.filter((a) => a.state !== 'closed').length,
     audioTotal: () => audio.length,
   };
@@ -159,6 +173,8 @@ export function installProbes() {
 export interface ProbeSample {
   listeners: number;
   rafPerHalfSecond: number;
+  /** rAF callbacks waiting right now (live loops). */
+  rafPending: number;
   audioOpen: number;
   audioTotal: number;
   canvases: number;
@@ -175,6 +191,7 @@ export async function sample(page: Page): Promise<ProbeSample> {
     return {
       listeners: p.listeners(),
       rafPerHalfSecond: p.rafCalls() - before,
+      rafPending: p.rafPending(),
       audioOpen: p.audioOpen(),
       audioTotal: p.audioTotal(),
       canvases: document.querySelectorAll('canvas').length,
@@ -182,5 +199,18 @@ export async function sample(page: Page): Promise<ProbeSample> {
         .length,
       styles: document.querySelectorAll('style').length,
     };
+  });
+}
+
+/**
+ * Game frames simulated and drawn since the game started (read only hook on
+ * the game root, `.cth.__cthFrames`). Counts the game loop, not page rAF, so it
+ * is the same on a GPU and on a software renderer. null when no game is mounted.
+ */
+export async function gameFrames(page: Page): Promise<number | null> {
+  return page.evaluate(() => {
+    const el = document.querySelector('.cth') as
+      (HTMLElement & { __cthFrames?: () => number }) | null;
+    return el?.__cthFrames ? el.__cthFrames() : null;
   });
 }

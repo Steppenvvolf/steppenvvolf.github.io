@@ -5,6 +5,7 @@ import {
   exitFromPause,
   expectPageRestored,
   game,
+  gameFrames,
   hud,
   installProbes,
   openAndStart,
@@ -1091,7 +1092,11 @@ test.describe('lifecycle', () => {
       const live = await sample(page);
       expect(live.canvases).toBe(1);
       expect(live.audioOpen).toBe(1);
-      expect(live.rafPerHalfSecond).toBeGreaterThan(base.rafPerHalfSecond);
+      // The game loop is running: its own frame counter advances (not a page rAF rate).
+      const f0 = (await gameFrames(page)) ?? 0;
+      await expect
+        .poll(async () => (await gameFrames(page)) ?? 0, { timeout: 30_000 })
+        .toBeGreaterThan(f0);
       await page.locator('[data-focus="back"]').click();
       await exitFromPause(page);
       await expectPageRestored(page);
@@ -1106,7 +1111,8 @@ test.describe('lifecycle', () => {
       expect(s.audioOpen).toBe(0);
       expect(s.styles).toBe(base.styles);
       expect(s.listeners).toBe(base.listeners);
-      expect(s.rafPerHalfSecond).toBeLessThanOrEqual(base.rafPerHalfSecond + 2);
+      // No game loop left behind: pending rAF callbacks are back to the idle site's own.
+      expect(s.rafPending).toBeLessThanOrEqual(base.rafPending);
     }
     expect(samples[9].audioTotal).toBe(10);
     expect(await page.evaluate(() => document.pointerLockElement)).toBeNull();
@@ -1117,16 +1123,24 @@ test.describe('lifecycle', () => {
   }) => {
     await page.addInitScript(installProbes);
     await openAndStart(page);
-    const running = await sample(page);
+    // Running: the game frame counter advances.
+    const f0 = (await gameFrames(page)) ?? 0;
+    await expect
+      .poll(async () => (await gameFrames(page)) ?? 0, { timeout: 30_000 })
+      .toBeGreaterThan(f0);
     await hud(page, 'pause').click();
     await expect(panel(page, 'pause')).toBeVisible();
-    await page.waitForTimeout(300);
-    const paused = await sample(page);
-    expect(paused.rafPerHalfSecond).toBeLessThan(running.rafPerHalfSecond);
-    expect(paused.rafPerHalfSecond).toBeLessThanOrEqual(2);
+    // Paused: no game frame at all over a second, and no game rAF chain is pending.
+    const paused0 = await gameFrames(page);
+    await page.waitForTimeout(1000);
+    expect(await gameFrames(page)).toBe(paused0);
+    const idle = await sample(page);
+    expect(await gameFrames(page)).toBe(paused0);
     await page.locator('[data-pause="resume"]').click();
-    const again = await sample(page);
-    expect(again.rafPerHalfSecond).toBeGreaterThan(paused.rafPerHalfSecond);
+    await expect
+      .poll(async () => (await gameFrames(page)) ?? 0, { timeout: 30_000 })
+      .toBeGreaterThan(paused0 ?? 0);
+    expect((await sample(page)).rafPending).toBeGreaterThan(idle.rafPending);
   });
 });
 

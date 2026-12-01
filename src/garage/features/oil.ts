@@ -15,20 +15,14 @@ import {
   clamp,
   nearestSnap,
   pourStep,
-  rayPlane,
   snapRadiusPx,
-  strokeAngleDeg,
-  ticksCrossed,
   turnMove,
-  turnProgress,
-  turnRegrab,
-  turnStart,
   approach,
   inRect,
 } from './oil-math.ts';
-import type { TurnConfig, TurnState } from './oil-math.ts';
 import {
   GESTURES,
+  OIL_SPEC,
   OIL_STEPS,
   OIL_TASK,
   cameraFor,
@@ -44,25 +38,24 @@ import { createOilProps } from './oil-props.ts';
 import type { FilterProp } from './oil-props.ts';
 import { createOilUi } from './oil-ui.ts';
 import type { OilUi } from './oil-ui.ts';
+import { createSession } from './task-kit/session.ts';
+import { advance, mainButtonPlan } from './task-kit/steps.ts';
+import { createView } from './task-kit/view.ts';
+import { createHints } from './task-kit/hints.ts';
+import { createTurner, turnCfg } from './task-kit/turn.ts';
+import type { TurnDef } from './task-kit/turn.ts';
+import { createFlights, createTray } from './task-kit/tray.ts';
+import type { Drag } from './task-kit/tray.ts';
 
 const DRAIN_TOTAL = 1.5 * Math.PI;
 const POUR_RATE = 0.34;
 const POUR_RATE_AUTO = 0.5;
 /** View zoom while working on the engine. */
 const ZOOM = 1.4;
-
-interface TurnDef {
-  cfg: TurnConfig;
-  ticks: number;
-  hand: boolean;
-}
-
-const turnCfg = (dir: 1 | -1, total: number): TurnConfig => ({
-  dir,
-  total,
-  deadZone: 14,
-  maxStep: 1.6,
-});
+/** Side view: camera offset from the middle of the work places (metres), and where it looks. */
+const SIDE_OFFSET = new THREE.Vector3(-0.95, 0.26, -0.3);
+const SIDE_LOOK_DZ = 0.0;
+const SIDE_LOOK_DY = 0.0;
 
 /** Counter clockwise (dir -1) opens or removes, clockwise (dir 1) closes or tightens. */
 const TURNS: Partial<Record<GestureId, TurnDef>> = {
@@ -73,8 +66,6 @@ const TURNS: Partial<Record<GestureId, TurnDef>> = {
   open_cap: { cfg: turnCfg(-1, Math.PI), ticks: 6, hand: false },
   turn_cap_close: { cfg: turnCfg(1, Math.PI), ticks: 6, hand: false },
 };
-
-type Anim = { kill(): unknown };
 
 interface SavedNode {
   node: THREE.Object3D;
@@ -196,25 +187,13 @@ export const oilFeature: Feature = (ctx) => {
   /* ---------- session state ---------- */
   let live = false;
   let ui: OilUi | null = null;
-  let ac: AbortController | null = null;
   let substep = 0;
-  let busy = 0;
   let chain = false;
-  let view: CameraView = 'side';
   let misses = 0;
   let matchShown = false;
-  let hintLeft = 0;
-  let idle = 0;
-  let idleLevel = 0;
   let toastAt = -99;
   let now = 0;
-  const anims = new Set<Anim>();
-  const prog: Partial<Record<GestureId, number>> = {};
-  let turnRt: {
-    g: GestureId;
-    st: TurnState;
-    pointer: number | null;
-  } | null = null;
+  let view: CameraView = 'side';
   let equipped = false;
   let handDeg = 0;
   let handWanted = false;
@@ -222,6 +201,28 @@ export const oilFeature: Feature = (ctx) => {
     null;
   let afterLog = false;
   let needsSync = false;
+
+  const session = createSession(gsap, reduced);
+  const cam = createView(ctx, canvas, focusEl, ZOOM);
+  const tl = () => session.tl();
+  const run = (line: ReturnType<typeof gsap.timeline>) => session.run(line);
+  /** Weight on landing: a short squash against the contact axis, then a springy rebound to rest. */
+  const impact = (obj: THREE.Object3D, amp: number, axis: 'y' | 'z' = 'y') => {
+    if (reduced()) return;
+    const squash =
+      axis === 'y'
+        ? { x: 1 + amp * 0.5, y: 1 - amp, z: 1 + amp * 0.5 }
+        : { x: 1 + amp * 0.5, y: 1 + amp * 0.5, z: 1 - amp };
+    const line = tl();
+    line.to(obj.scale, { ...squash, duration: 0.05, ease: 'power2.out' });
+    line.to(obj.scale, {
+      x: 1,
+      y: 1,
+      z: 1,
+      duration: 0.24,
+      ease: 'elastic.out(1, 0.4)',
+    });
+  };
 
   /* pour */
   const pour = {
@@ -236,67 +237,14 @@ export const oilFeature: Feature = (ctx) => {
     done: false,
   };
 
-  const track = <T extends Anim>(a: T): T => {
-    anims.add(a);
-    return a;
-  };
-  const killAll = () => {
-    for (const a of anims) a.kill();
-    anims.clear();
-  };
-  const tl = () => track(gsap.timeline());
-  /** Reduced motion: no motion at all, jump to the end of the animation. */
-  const run = (line: ReturnType<typeof gsap.timeline>) => {
-    if (reduced()) line.progress(1);
-    return line;
-  };
-
   /* ---------- geometry helpers ---------- */
-  const tmp = new THREE.Vector3();
-  const rectOf = () => canvas.getBoundingClientRect();
-  const toClient = (w: THREE.Vector3) => {
-    const r = rectOf();
-    tmp.copy(w).project(camera);
-    return {
-      x: r.left + (tmp.x * 0.5 + 0.5) * r.width,
-      y: r.top + (-tmp.y * 0.5 + 0.5) * r.height,
-      behind: tmp.z > 1,
-    };
-  };
-  const ray = new THREE.Raycaster();
-  /** World point under a client position on the plane facing the camera through `ref`. */
-  const pointerWorld = (cx: number, cy: number, ref: THREE.Vector3) => {
-    const r = rectOf();
-    ray.setFromCamera(
-      new THREE.Vector2(
-        ((cx - r.left) / r.width) * 2 - 1,
-        -(((cy - r.top) / r.height) * 2 - 1),
-      ),
-      camera,
-    );
-    const n = camera.getWorldDirection(new THREE.Vector3());
-    const hit = rayPlane(
-      [ray.ray.origin.x, ray.ray.origin.y, ray.ray.origin.z],
-      [ray.ray.direction.x, ray.ray.direction.y, ray.ray.direction.z],
-      [ref.x, ref.y, ref.z],
-      [n.x, n.y, n.z],
-    );
-    return hit ? new THREE.Vector3(hit[0], hit[1], hit[2]) : ref.clone();
-  };
-  const camRight = () => {
-    const r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    r.y = 0;
-    return r.lengthSq() < 1e-6 ? new THREE.Vector3(1, 0, 0) : r.normalize();
-  };
+  const rectOf = () => cam.rect();
+  const toClient = (w: THREE.Vector3) => cam.toClient(w);
+  const pointerWorld = (cx: number, cy: number, ref: THREE.Vector3) =>
+    cam.pointerWorld(cx, cy, ref);
   const snapPx = (k = 1) => snapRadiusPx(rectOf().width, rectOf().height) * k;
-  const trayPoint = (ref: THREE.Vector3, part?: PartId) => {
-    const rc = part ? ui?.chipRect(part) : null;
-    const tr = ui?.trayRect();
-    const r = rc && rc.width > 0 ? rc : tr;
-    const cx = r ? r.left + r.width / 2 : rectOf().left + rectOf().width * 0.5;
-    const cy = r ? r.top + r.height / 2 : rectOf().bottom - 30;
-    return pointerWorld(cx, cy, ref);
-  };
+  const flights = createFlights(session, cam, () => ui);
+  const trayPoint = flights.trayPoint;
 
   /* ---------- bike part visuals (all pure functions of a number) ---------- */
   const filterAxisSpin = new THREE.Quaternion();
@@ -315,6 +263,9 @@ export const oilFeature: Feature = (ctx) => {
     props.drain.setOpen(open, turn);
   };
   const capAside = new THREE.Vector3(0.07, 0, 0);
+  const AXIS_Y = new THREE.Vector3(0, 1, 0);
+  const capQ = new THREE.Quaternion();
+  const capQ2 = new THREE.Quaternion();
   /** u 0 closed .. 1 open and lying beside the opening. Spin and lift first, then slide aside. */
   const setCapOpen = (u: number) => {
     const n = capNode;
@@ -324,16 +275,11 @@ export const oilFeature: Feature = (ctx) => {
     n.position.copy(savedCap.pos);
     n.position.y += 0.028 * (1 - slide) - 0.01 * slide;
     n.position.addScaledVector(capAside, slide);
-    const q = new THREE.Quaternion()
-      .setFromAxisAngle(new THREE.Vector3(0, 1, 0), spin * Math.PI * 1.5)
-      .multiply(
-        new THREE.Quaternion().setFromAxisAngle(
-          new THREE.Vector3(0, 0, 1),
-          -1.35 * slide,
-        ),
-      );
-    n.quaternion.copy(q).multiply(savedCap.quat);
-    props.cap.hole.position.copy(A.cap).setY(A.cap.y - 0.0);
+    capQ
+      .setFromAxisAngle(AXIS_Y, spin * Math.PI * 1.5)
+      .multiply(capQ2.setFromAxisAngle(AXIS_Z, -1.35 * slide));
+    n.quaternion.copy(capQ).multiply(savedCap.quat);
+    props.cap.hole.position.copy(A.cap);
     props.cap.hole.visible = u > 0.45;
   };
   const filterOf = (p: PartId): FilterProp | null =>
@@ -351,20 +297,21 @@ export const oilFeature: Feature = (ctx) => {
         ? props.bottles.gear
         : null;
 
+  const DOWN = new THREE.Vector3(0, -1, 0);
   /** Bottle with the opening at `at`, leaning `deg` degrees toward the screen right. */
   const setBottle = (b: THREE.Object3D, at: THREE.Vector3, deg: number) => {
     const a = (deg * Math.PI) / 180;
     // The body leans away from the engine, to the left of the screen, so it never hides the filler.
-    const d = camRight().multiplyScalar(-Math.sin(a));
+    const d = cam.camRight().multiplyScalar(-Math.sin(a));
     d.y -= Math.cos(a);
     b.position.copy(at);
-    b.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize());
+    b.quaternion.setFromUnitVectors(DOWN, d.normalize());
     b.visible = true;
   };
 
   /* ---------- derived visuals ---------- */
   const animating = () =>
-    busy > 0 || turnRt !== null || drag !== null || pour.holding;
+    session.busy > 0 || turner.active() || tray.drag() !== null || pour.holding;
   const syncBase = () => {
     if (animating()) {
       needsSync = true;
@@ -400,7 +347,7 @@ export const oilFeature: Feature = (ctx) => {
     props.bottles.gear.group.visible = false;
     props.drainStream.show(false);
     props.pourStream.show(false);
-    for (const g of Object.keys(prog) as GestureId[]) delete prog[g];
+    turner.reset();
     pour.level = 0;
     pour.holding = false;
     pour.auto = false;
@@ -414,6 +361,19 @@ export const oilFeature: Feature = (ctx) => {
     const s = nextStep();
     return s ? (GESTURES[s][substep] ?? null) : null;
   };
+  const hints = createHints(config.hintSeconds, {
+    glow: () => pulseHint(6),
+    words: () => {
+      const g = currentGesture();
+      if (g) ctx.ui.caption(t(`oil.how.${g}`), 6000);
+      pulseHint(6);
+    },
+    offer: () => ctx.ui.toast(t('oil.idleAssist')),
+    expire: () => {
+      ui?.marker.hint(false);
+      refresh();
+    },
+  });
 
   const worldTarget = (
     g: GestureId | null,
@@ -526,19 +486,23 @@ export const oilFeature: Feature = (ctx) => {
 
   /** The buttons of the panel: the next step (or, in assisted mode, the next single move), and a hint. */
   const mainButton = () => {
-    const next = nextStep();
-    const g = currentGesture();
-    if (!next) return [];
+    const plan = mainButtonPlan(
+      OIL_SPEC,
+      steps(),
+      substep,
+      ctx.settings().assisted,
+    );
+    if (plan.none || !plan.step) return [];
     const label =
-      ctx.settings().assisted && g
-        ? t(`oil.gestureDo.${g}`)
-        : t(`oil.stepDo.${next}`);
+      plan.perGesture && plan.gesture
+        ? t(`oil.gestureDo.${plan.gesture}`)
+        : t(`oil.stepDo.${plan.step}`);
     const out = [
       {
         id: 'do',
         label,
         primary: true,
-        soft: busy > 0 || pour.holding,
+        soft: session.busy > 0 || pour.holding,
         onSelect: doNext,
       },
     ];
@@ -567,8 +531,8 @@ export const oilFeature: Feature = (ctx) => {
     ui.render({
       parts: trayParts(st),
       next: needed,
-      hint: hintLeft > 0,
-      held: heldPart,
+      hint: hints.active(),
+      held: tray.held(),
       matchShown: matchShown && next === 'new_filter_seated',
       showHold: g === 'pour' && pour.docked && !pour.done,
       steps: stepRow(st),
@@ -605,7 +569,7 @@ export const oilFeature: Feature = (ctx) => {
     props.drain.ring.visible = false;
     props.cap.ring.visible = false;
     // The ratchet only stays in hand for the gestures that use it.
-    if (!(g && TURNS[g]?.hand) && !turnRt && !drag) {
+    if (!(g && TURNS[g]?.hand) && !turner.active() && !tray.drag()) {
       equipped = false;
       showHand(false);
     }
@@ -614,7 +578,14 @@ export const oilFeature: Feature = (ctx) => {
       return;
     }
     ui?.marker.show(target.turn, target.dir);
-    ui?.marker.progress(prog[g] ?? 0);
+    ui?.marker.progress(turner.prog[g] ?? 0);
+    // Put the ring on its target at once: waiting for the next frame left it at the corner of the view.
+    if (ui) {
+      camera.updateMatrixWorld(true);
+      const fr = cam.rectOf(ui.fx);
+      const p = toClient(target.world);
+      ui.marker.move(p.x - fr.left, p.y - fr.top);
+    }
     switch (g) {
       case 'place_pan':
         props.pan.ghost.position.copy(A.panSpot);
@@ -655,8 +626,7 @@ export const oilFeature: Feature = (ctx) => {
     const r = ctx.dispatch({ type: 'COMMIT_STEP', task: OIL_TASK, step });
     substep = 0;
     chain = false;
-    idle = 0;
-    idleLevel = 0;
+    hints.touch();
     if (!r.ok) {
       syncBase();
       refresh();
@@ -676,32 +646,29 @@ export const oilFeature: Feature = (ctx) => {
 
   /** A gesture finished: next gesture of the step, or commit the step. */
   const afterGesture = (g: GestureId) => {
-    const step = nextStep();
-    if (!step) return;
-    const list = GESTURES[step];
-    if (list[substep] !== g) return;
-    idle = 0;
-    idleLevel = 0;
-    if (substep < list.length - 1) {
-      substep++;
+    const move = advance(OIL_SPEC, steps(), substep, g);
+    if (move.kind === 'stale') return;
+    hints.touch();
+    if (move.kind === 'next') {
+      substep = move.substep;
       refresh();
       if (chain) queueAuto();
       return;
     }
     // Busy first: the state change below must not repaint the bike before the ending plays.
-    busy++;
-    if (!commit(step)) {
-      busy = Math.max(0, busy - 1);
+    session.hold();
+    if (!commit(move.step)) {
+      session.release();
       return;
     }
-    tail(step);
+    tail(move.step);
   };
 
   /** Cosmetic ending that plays after the commit, then the view is brought back in line with the state. */
   const tail = (step: OilStep) => {
     const done = () => {
-      busy = Math.max(0, busy - 1);
-      if (busy === 0) settle();
+      session.release();
+      if (session.busy === 0) settle();
     };
     switch (step) {
       case 'drained':
@@ -728,79 +695,40 @@ export const oilFeature: Feature = (ctx) => {
   const capCam = new THREE.Object3D();
   capCam.name = 'cam_oil_cap';
   const placeCapCam = () => {
-    const c = new THREE.PerspectiveCamera();
-    c.position.copy(A.cap).add(new THREE.Vector3(0.64, 0.24, -0.3));
-    c.lookAt(A.cap.x, A.cap.y - 0.02, A.cap.z);
-    capCam.position.copy(c.position);
-    capCam.quaternion.copy(c.quaternion);
+    const a = cam.anchor(
+      'cam_oil_cap',
+      A.cap,
+      new THREE.Vector3(0.64, 0.24, -0.3),
+      new THREE.Vector3(A.cap.x, A.cap.y - 0.02, A.cap.z),
+    );
+    capCam.position.copy(a.position);
+    capCam.quaternion.copy(a.quaternion);
     capCam.updateMatrixWorld(true);
+  };
+  /**
+   * The side view frames the three work places together (drain fastener, canister, pan). It is built
+   * from the anchors, not from cam_oil, so it follows any bike model; cam_oil stays the contract node.
+   */
+  const sideCam = new THREE.Object3D();
+  const sideLook = new THREE.Vector3();
+  const placeSideCam = () => {
+    sideLook
+      .copy(A.drain)
+      .add(A.panSpot)
+      .add(A.filterSocket)
+      .multiplyScalar(1 / 3);
+    sideLook.z -= SIDE_LOOK_DZ;
+    sideLook.y += SIDE_LOOK_DY;
+    const a = cam.anchor('cam_oil_side', sideLook, SIDE_OFFSET, sideLook);
+    sideCam.position.copy(a.position);
+    sideCam.quaternion.copy(a.quaternion);
+    sideCam.updateMatrixWorld(true);
   };
   const moveView = (v: CameraView) => {
     view = v;
-    ctx.focus.moveCamera(v === 'cap' ? capCam : camSide);
+    ctx.focus.moveCamera(v === 'cap' ? capCam : sideCam);
   };
-  let offKey = '';
-  const applyViewOffset = () => {
-    const r = rectOf();
-    const p = focusEl.getBoundingClientRect();
-    let dx = 0;
-    let dy = 0;
-    if (p.width > 0 && !focusEl.hidden) {
-      if (p.left > r.width * 0.4) dx = p.width * 0.5;
-      else dy = p.height * 0.5;
-    }
-    const key = `${r.width}|${r.height}|${dx}|${dy}`;
-    if (key === offKey) return;
-    offKey = key;
-    // A sub window of a larger virtual image: zooms in a little and keeps the work clear of the panel.
-    const fw = r.width * ZOOM;
-    const fh = r.height * ZOOM;
-    camera.setViewOffset(
-      fw,
-      fh,
-      (fw - r.width) / 2 + dx,
-      (fh - r.height) / 2 + dy,
-      r.width,
-      r.height,
-    );
-  };
-
-  /* ---------- flights and snaps ---------- */
-  const snapIn = (
-    obj: THREE.Object3D,
-    to: THREE.Vector3,
-    done: () => void,
-    dur = 0.15,
-  ) => {
-    const line = tl();
-    line.to(obj.position, {
-      x: to.x,
-      y: to.y,
-      z: to.z,
-      duration: dur,
-      ease: 'back.out(2.6)',
-    });
-    line.eventCallback('onComplete', done);
-    return run(line);
-  };
-  const backToTray = (obj: THREE.Object3D, part: PartId, done?: () => void) => {
-    const to = trayPoint(obj.position, part);
-    const line = tl();
-    line.to(obj.position, {
-      x: to.x,
-      y: to.y,
-      z: to.z,
-      duration: 0.18,
-      ease: 'power2.out',
-    });
-    line.to(obj.scale, { x: 0.3, y: 0.3, z: 0.3, duration: 0.06 }, '>-0.02');
-    line.eventCallback('onComplete', () => {
-      obj.visible = false;
-      obj.scale.setScalar(1);
-      done?.();
-    });
-    return run(line);
-  };
+  const { snapIn, backToTray } = flights;
 
   /* ---------- turn gestures ---------- */
   const applyTurn = (g: GestureId, p: number) => {
@@ -835,57 +763,79 @@ export const oilFeature: Feature = (ctx) => {
   const showHand = (on: boolean) => {
     handWanted = on;
     ui?.hand.show(on);
-  };
-
-  const setTurn = (g: GestureId, p: number) => {
-    const def = TURNS[g];
-    if (!def) return;
-    const prev = prog[g] ?? 0;
-    const v = clamp(p, 0, 1);
-    prog[g] = v;
-    applyTurn(g, v);
-    const n = Math.min(3, ticksCrossed(prev, v, def.ticks));
-    for (let i = 0; i < n; i++) audio.playFx('ratchet');
-    ui?.marker.progress(v);
-    if (v >= 1 && currentGesture() === g) completeTurn(g);
+    // The socket and ratchet head sit on the drain fastener while the hand turns it.
+    const g = currentGesture();
+    props.drain.tool.visible =
+      on && (g === 'turn_drain_open' || g === 'turn_drain_close');
   };
 
   const completeTurn = (g: GestureId) => {
-    turnRt = null;
     if (!equipped) showHand(false);
     finishGesture(g);
   };
+
+  const turner = createTurner<GestureId>({
+    defs: TURNS,
+    session,
+    current: currentGesture,
+    apply: applyTurn,
+    complete: completeTurn,
+    tick: () => audio.playFx('ratchet'),
+    progressUi: (p) => ui?.marker.progress(p),
+    showHand: (on) => showHand(on),
+    equipped: () => equipped,
+  });
+  const autoTurn = (g: GestureId) => turner.auto(g);
 
   /** What happens at the end of each gesture before the step logic moves on. */
   const finishGesture = (g: GestureId) => {
     const w = target?.world.clone() ?? A.drain.clone();
     switch (g) {
-      case 'turn_drain_open':
+      case 'turn_drain_open': {
         audio.playFx('clunk', { gain: 0.7, pitch: 1.2 });
+        // The loose fastener jumps out a little further and settles back on its thread.
+        if (!reduced()) {
+          const k = { v: 1 };
+          const line = tl();
+          line.to(k, {
+            v: 1.14,
+            duration: 0.07,
+            ease: 'power2.out',
+            onUpdate: () => setDrain(k.v, -DRAIN_TOTAL),
+          });
+          line.to(k, {
+            v: 1,
+            duration: 0.2,
+            ease: 'elastic.out(1, 0.45)',
+            onUpdate: () => setDrain(k.v, -DRAIN_TOTAL),
+          });
+        }
         afterGesture(g);
         break;
+      }
       case 'unscrew_old': {
         audio.playFx('clunk', { gain: 0.6, pitch: 1.1 });
-        busy++;
+        session.hold();
         const o = { k: 0 };
         const line = tl();
         line.to(o, {
           k: 1,
-          duration: 0.14,
+          duration: 0.16,
+          ease: 'sine.inOut',
           onUpdate: () => {
             filterNode.position.z =
-              savedFilter.pos.z - 0.03 - 0.006 * Math.sin(o.k * Math.PI);
+              savedFilter.pos.z - 0.03 - 0.008 * Math.sin(o.k * Math.PI);
           },
         });
         line.eventCallback('onComplete', () => {
-          busy--;
+          session.release();
           afterGesture(g);
         });
         run(line);
         break;
       }
       case 'turn_new': {
-        busy++;
+        session.hold();
         const nf = props.filters.neu;
         const line = tl();
         line.to(nf.group.position, {
@@ -899,7 +849,7 @@ export const oilFeature: Feature = (ctx) => {
           ease: 'bounce.out',
         });
         line.eventCallback('onComplete', () => {
-          busy--;
+          session.release();
           afterGesture(g);
         });
         audio.playFx('clunk');
@@ -915,82 +865,46 @@ export const oilFeature: Feature = (ctx) => {
         audio.playFx('cap');
         afterGesture(g);
         break;
-      case 'turn_cap_close':
+      case 'turn_cap_close': {
         audio.playFx('cap');
+        // Pressed home: a small dip into the neck and a rebound.
+        if (!reduced()) {
+          const k = { d: 0 };
+          const line = tl();
+          line.to(k, {
+            d: 1,
+            duration: 0.06,
+            ease: 'power2.out',
+            onUpdate: () => (capNode.position.y = savedCap.pos.y - 0.004 * k.d),
+          });
+          line.to(k, {
+            d: 0,
+            duration: 0.22,
+            ease: 'elastic.out(1, 0.4)',
+            onUpdate: () => (capNode.position.y = savedCap.pos.y - 0.004 * k.d),
+          });
+        }
         afterGesture(g);
         break;
+      }
       default:
         afterGesture(g);
     }
   };
 
-  const autoTurn = (g: GestureId) => {
-    const def = TURNS[g];
-    if (!def || busy) return;
-    busy++;
-    showHand(def.hand);
-    const p0 = prog[g] ?? 0;
-    const o = { p: p0 };
-    const line = tl();
-    line.to(o, {
-      p: 1,
-      duration: 0.45 + 0.45 * (1 - p0),
-      ease: 'power1.inOut',
-      onUpdate: () => {
-        setTurnQuiet(g, o.p);
-      },
-    });
-    line.eventCallback('onComplete', () => {
-      busy = Math.max(0, busy - 1);
-      if (!equipped) showHand(false);
-      setTurn(g, 1);
-    });
-    run(line);
-  };
-  /** Like setTurn but never completes: the auto animation completes it. */
-  const setTurnQuiet = (g: GestureId, p: number) => {
-    const def = TURNS[g];
-    if (!def) return;
-    const prev = prog[g] ?? 0;
-    const v = Math.min(0.9999, clamp(p, 0, 1));
-    prog[g] = v;
-    applyTurn(g, v);
-    const n = Math.min(2, ticksCrossed(prev, v, def.ticks));
-    for (let i = 0; i < n; i++) audio.playFx('ratchet');
-    ui?.marker.progress(v);
-  };
-  const strokeDeg = (g: GestureId, p: number) => {
-    const def = TURNS[g];
-    if (!def) return 0;
-    return def.cfg.dir * strokeAngleDeg(p * def.cfg.total, Math.PI / 3, 46);
-  };
-
   /* ---------- drags ---------- */
-  type DragKind = 'tray' | 'return_pan' | 'lift_old';
-  interface Drag {
-    kind: DragKind;
-    part: PartId;
-    obj: THREE.Object3D | null;
-    pointer: number;
-    offset: THREE.Vector3;
-    ref: THREE.Vector3;
-    ac: AbortController | null;
-    moved: boolean;
-    x0: number;
-    y0: number;
-    origin: THREE.Vector3;
-  }
-  let drag: Drag | null = null;
-  let heldPart: PartId | null = null;
+  type OilDrag = Drag<PartId>;
 
-  const endDrag = () => {
-    drag?.ac?.abort();
-    drag = null;
-    if (heldPart) {
-      heldPart = null;
-      if (live) refresh();
-    }
-  };
+  const tray = createTray<PartId>(session, {
+    canStart: () => live,
+    begin: (d) => beginTrayDrag(d),
+    move: (d, x, y) => moveHeld(d, x, y),
+    drop: (d, x, y) => drop(d, x, y),
+    tap: (part) => chipTap(part),
+    giveBack: (d) => giveBack(d),
+    changed: () => refresh(),
+  });
+  const chipDown = (part: PartId, e: PointerEvent) => tray.chipDown(part, e);
 
   const propFor = (part: PartId): THREE.Object3D | null => {
     if (part === 'pan') return props.pan.group;
@@ -1000,59 +914,14 @@ export const oilFeature: Feature = (ctx) => {
     return b ? b.group : null;
   };
 
-  const chipDown = (part: PartId, e: PointerEvent) => {
-    if (!live || busy > 0 || drag) return;
-    const a = new AbortController();
-    drag = {
-      kind: 'tray',
-      part,
-      obj: null,
-      pointer: e.pointerId,
-      offset: new THREE.Vector3(),
-      ref: new THREE.Vector3(),
-      ac: a,
-      moved: false,
-      x0: e.clientX,
-      y0: e.clientY,
-      origin: new THREE.Vector3(),
-    };
-    const opts = { signal: a.signal };
-    window.addEventListener('pointermove', trayMove, opts);
-    window.addEventListener('pointerup', trayUp, opts);
-    window.addEventListener('pointercancel', trayCancel, opts);
-    window.addEventListener('blur', trayCancel, opts);
-    // Escape or Q cancel the held part first; only the next press leaves the view.
-    window.addEventListener(
-      'keydown',
-      (k) => {
-        if (k.code !== 'Escape' && k.code !== 'KeyQ') return;
-        k.stopImmediatePropagation();
-        k.preventDefault();
-        trayCancel();
-      },
-      { signal: a.signal, capture: true },
-    );
-  };
-
   /** The reference point whose depth the held part keeps while it follows the pointer. */
   const depthRef = (part: PartId): THREE.Vector3 =>
     (naturalWorld(part) ?? A.filterSocket).clone();
 
-  const trayMove = (e: PointerEvent) => {
-    const d = drag;
-    if (!d || d.kind !== 'tray' || e.pointerId !== d.pointer) return;
-    if (!d.moved) {
-      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8) return;
-      d.moved = true;
-      if (!beginTrayDrag(d)) return;
-    }
-    moveHeld(d, e.clientX, e.clientY);
-  };
-
-  const beginTrayDrag = (d: Drag): boolean => {
+  const beginTrayDrag = (d: OilDrag): boolean => {
     const part = d.part;
     if (part === 'filter_old') return false;
-    heldPart = part;
+    tray.setHeld(part);
     d.ref = depthRef(part);
     if (part === 'ratchet') {
       showHand(true);
@@ -1076,7 +945,7 @@ export const oilFeature: Feature = (ctx) => {
     return true;
   };
 
-  const moveHeld = (d: Drag, x: number, y: number) => {
+  const moveHeld = (d: OilDrag, x: number, y: number) => {
     const w = pointerWorld(x, y, d.ref);
     if (d.part === 'ratchet') {
       const r = ui?.fx.getBoundingClientRect();
@@ -1095,15 +964,8 @@ export const oilFeature: Feature = (ctx) => {
     }
   };
 
-  const trayCancel = () => {
-    const d = drag;
-    if (!d) return;
-    if (d.kind === 'tray' && d.moved) giveBack(d);
-    endDrag();
-  };
-
   /** Return a held part to the tray in 180 ms. */
-  const giveBack = (d: Drag) => {
+  const giveBack = (d: OilDrag) => {
     if (d.part === 'ratchet') {
       if (!equipped) showHand(false);
       return;
@@ -1124,28 +986,8 @@ export const oilFeature: Feature = (ctx) => {
     }
   };
 
-  const trayUp = (e: PointerEvent) => {
-    const d = drag;
-    if (!d || d.kind !== 'tray' || e.pointerId !== d.pointer) return;
-    const moved = d.moved;
-    const part = d.part;
-    const x = e.clientX;
-    const y = e.clientY;
-    d.ac?.abort();
-    d.ac = null;
-    if (!moved) {
-      drag = null;
-      chipTap(part);
-      return;
-    }
-    drop(d, x, y);
-    drag = null;
-    heldPart = null;
-    if (live) refresh();
-  };
-
   /** A part was released over the view. */
-  const drop = (d: Drag, x: number, y: number) => {
+  const drop = (d: OilDrag, x: number, y: number) => {
     const part = d.part;
     const nat = naturalWorld(part);
     const near =
@@ -1204,15 +1046,30 @@ export const oilFeature: Feature = (ctx) => {
   const placePart = (part: PartId, g: GestureId) => {
     const o = propFor(part);
     if (!o) return;
-    busy++;
+    session.hold();
     if (g === 'place_pan') {
       audio.playFx('slide');
-      snapIn(o, A.panSpot, () => {
+      // Carry it over, lift a hair, set it down: the clunk and the squash happen at the contact.
+      const line = tl();
+      line.to(o.position, {
+        x: A.panSpot.x,
+        z: A.panSpot.z,
+        y: A.panSpot.y + 0.06,
+        duration: 0.17,
+        ease: 'power2.out',
+      });
+      line.to(o.position, { y: A.panSpot.y, duration: 0.1, ease: 'power3.in' });
+      line.call(() => {
         audio.playFx('clunk', { gain: 0.55 });
         props.pan.setFill(0);
-        busy--;
+        impact(o, 0.05);
+      });
+      line.to({}, { duration: 0.06 });
+      line.eventCallback('onComplete', () => {
+        session.release();
         afterGesture(g);
       });
+      run(line);
     } else if (g === 'place_new') {
       const f = props.filters.neu;
       const to = A.filterSocket.clone();
@@ -1220,32 +1077,47 @@ export const oilFeature: Feature = (ctx) => {
       f.spin.rotation.z = -1.25 * Math.PI;
       audio.playFx('clunk', { gain: 0.5 });
       snapIn(f.group, to, () => {
-        busy--;
+        impact(f.group, 0.035, 'z');
+        session.release();
         afterGesture(g);
       });
     } else if (g === 'place_bottle') {
       const at = A.cap.clone().add(new THREE.Vector3(0, 0.05, 0));
       setBottle(props.bottles.oil.group, o.position, 28);
+      tiltObj.d = 28;
       const line = tl();
       line.to(o.position, {
         x: at.x,
         y: at.y,
         z: at.z,
         duration: 0.16,
-        ease: 'back.out(2)',
+        ease: 'power2.in',
         onUpdate: () => setBottle(props.bottles.oil.group, o.position, 28),
       });
+      // Contact on the filler neck, then a small rock back to rest.
+      line.call(() => audio.playFx('clunk', { gain: 0.3, pitch: 1.6 }));
+      line.to(tiltObj, {
+        d: 21,
+        duration: 0.07,
+        ease: 'power2.out',
+        onUpdate: applyTilt,
+      });
+      line.to(tiltObj, {
+        d: 28,
+        duration: 0.22,
+        ease: 'elastic.out(1, 0.45)',
+        onUpdate: applyTilt,
+      });
       line.eventCallback('onComplete', () => {
-        audio.playFx('clunk', { gain: 0.3, pitch: 1.6 });
         pour.docked = true;
         pour.tilt = 28;
         tiltObj.d = 28;
-        busy--;
+        session.release();
         afterGesture(g);
       });
       run(line);
     } else {
-      busy--;
+      session.release();
     }
   };
 
@@ -1258,7 +1130,7 @@ export const oilFeature: Feature = (ctx) => {
     else refresh();
   };
   const pulseHint = (sec: number) => {
-    hintLeft = Math.max(hintLeft, sec);
+    hints.pulse(sec);
     ui?.marker.hint(true);
     refresh();
   };
@@ -1288,7 +1160,7 @@ export const oilFeature: Feature = (ctx) => {
 
   /* ---------- chip tap: the button path of a placement ---------- */
   const chipTap = (part: PartId) => {
-    if (!live || busy > 0) return;
+    if (!live || session.busy > 0) return;
     const v = classifyChip(part, steps());
     if (v.kind !== 'ok') {
       reject(part, v);
@@ -1306,7 +1178,7 @@ export const oilFeature: Feature = (ctx) => {
   };
 
   const doNext = () => {
-    if (!live || busy > 0 || pour.holding) return;
+    if (!live || session.busy > 0 || pour.holding) return;
     if (ctx.settings().assisted) autoGesture(currentGesture());
     else autoStep();
   };
@@ -1317,9 +1189,8 @@ export const oilFeature: Feature = (ctx) => {
   };
 
   const autoGesture = (g: GestureId | null) => {
-    if (!g || busy > 0 || !live) return;
-    idle = 0;
-    idleLevel = 0;
+    if (!g || session.busy > 0 || !live) return;
+    hints.touch();
     if (TURNS[g]) {
       autoTurn(g);
       return;
@@ -1373,11 +1244,18 @@ export const oilFeature: Feature = (ctx) => {
     ui?.chipPulse('filter_old');
   };
   const liftOldAuto = () => {
-    busy++;
+    session.hold();
     audio.playFx('slide', { gain: 0.8 });
     detachOld();
     const to = trayPoint(filterNode.position, 'filter_old');
     const line = tl();
+    // Anticipation: draw it a little up and out, then it goes.
+    line.to(filterNode.position, {
+      y: filterNode.position.y + 0.02,
+      z: filterNode.position.z - 0.015,
+      duration: 0.09,
+      ease: 'power2.out',
+    });
     line.to(filterNode.position, {
       x: to.x,
       y: to.y,
@@ -1393,14 +1271,14 @@ export const oilFeature: Feature = (ctx) => {
     });
     line.eventCallback('onComplete', () => {
       liftDone();
-      busy--;
+      session.release();
       afterGesture('lift_old');
     });
     run(line);
   };
 
   const returnPanAuto = () => {
-    busy++;
+    session.hold();
     audio.playFx('slide');
     const o = props.pan.group;
     const to = trayPoint(o.position, 'pan');
@@ -1419,7 +1297,7 @@ export const oilFeature: Feature = (ctx) => {
     });
     line.eventCallback('onComplete', () => {
       o.visible = false;
-      busy--;
+      session.release();
       afterGesture('return_pan');
     });
     run(line);
@@ -1494,6 +1372,22 @@ export const oilFeature: Feature = (ctx) => {
         i === 0 ? '>' : '>+0.16',
       );
     }
+    // The pan takes the weight of the oil: a short dip and a wobble that dies out.
+    if (!reduced()) {
+      const pg = props.pan.group;
+      line.to(
+        pg.scale,
+        { y: 0.965, x: 1.012, z: 1.012, duration: 0.07, ease: 'power2.out' },
+        '>-0.3',
+      );
+      line.to(pg.scale, {
+        x: 1,
+        y: 1,
+        z: 1,
+        duration: 0.4,
+        ease: 'elastic.out(1, 0.35)',
+      });
+    }
     line.to({}, { duration: 0.5 * dur });
     line.eventCallback('onComplete', () => {
       props.pan.setFill(v.panFill);
@@ -1527,12 +1421,12 @@ export const oilFeature: Feature = (ctx) => {
       onUpdate: applyTilt,
     });
   };
-  let pourLine: Anim | null = null;
+  let pourLine: { kill(): unknown } | null = null;
 
   const startPour = () => {
     if (pour.done || !pour.docked || pour.holding) return;
     pour.holding = true;
-    idle = 0;
+    hints.touch();
     tiltObj.d = pour.tilt;
     // Anticipation: lean back a touch, then tip forward.
     const b = tl();
@@ -1596,7 +1490,7 @@ export const oilFeature: Feature = (ctx) => {
     pour.streaming = false;
     ui?.setLevel(OIL_STOP);
     ui?.holdEl.classList.remove('is-down');
-    busy++;
+    session.hold();
     pourLine?.kill();
     pourLine = null;
     const line = tl();
@@ -1610,7 +1504,7 @@ export const oilFeature: Feature = (ctx) => {
     line.call(() => props.pourStream.show(false));
     tiltTo(line, 28, 0.18);
     line.eventCallback('onComplete', () => {
-      busy--;
+      session.release();
       afterGesture('pour');
     });
     run(line);
@@ -1656,7 +1550,7 @@ export const oilFeature: Feature = (ctx) => {
     const w = pointerWorld(x, y, ref);
     if (kind === 'lift_old') detachOld();
     gsap.killTweensOf(obj.position);
-    drag = {
+    tray.adopt({
       kind,
       part: kind === 'return_pan' ? 'pan' : 'filter_old',
       obj,
@@ -1668,12 +1562,12 @@ export const oilFeature: Feature = (ctx) => {
       x0: x,
       y0: y,
       origin: obj.position.clone(),
-    };
+    });
     audio.playFx('slide', { gain: 0.4 });
   };
 
   const sceneDragMove = (x: number, y: number) => {
-    const d = drag;
+    const d = tray.drag();
     if (!d || !d.obj) return;
     d.moved = true;
     const w = pointerWorld(x, y, d.ref).add(d.offset);
@@ -1690,12 +1584,12 @@ export const oilFeature: Feature = (ctx) => {
   };
 
   const sceneDragUp = (x: number, y: number) => {
-    const d = drag;
+    const d = tray.drag();
     if (!d || !d.obj) return;
-    drag = null;
+    tray.release();
     const obj = d.obj;
     if (overTray(x, y)) {
-      busy++;
+      session.hold();
       audio.playFx('slide', { gain: 0.7 });
       const to = trayPoint(
         obj.position,
@@ -1716,7 +1610,7 @@ export const oilFeature: Feature = (ctx) => {
         duration: 0.08,
       });
       line.eventCallback('onComplete', () => {
-        busy--;
+        session.release();
         if (d.kind === 'lift_old') {
           liftDone();
           afterGesture('lift_old');
@@ -1730,7 +1624,7 @@ export const oilFeature: Feature = (ctx) => {
       return;
     }
     // Not over the tray: spring back, 180 ms.
-    busy++;
+    session.hold();
     const line = tl();
     line.to(obj.position, {
       x: d.origin.x,
@@ -1740,10 +1634,10 @@ export const oilFeature: Feature = (ctx) => {
       ease: 'power2.out',
     });
     line.eventCallback('onComplete', () => {
-      busy--;
+      session.release();
       if (d.kind === 'lift_old') {
         savedFilter.parent.add(filterNode);
-        setOldFilterPose(prog.unscrew_old ?? 1);
+        setOldFilterPose(turner.prog.unscrew_old ?? 1);
       }
       refresh();
     });
@@ -1769,29 +1663,29 @@ export const oilFeature: Feature = (ctx) => {
 
   const sink = {
     down(x: number, y: number, pointerId: number) {
-      if (!live || busy > 0 || drag || turnRt) return;
-      idle = 0;
+      if (!live || session.busy > 0 || tray.drag() || turner.active()) return;
+      hints.touch();
       const g = currentGesture();
       if (!g) return;
+      const tw = worldTarget(g);
       if (ctx.settings().assisted) {
-        autoGesture(g);
+        // O02: only a tap on the glowing target plays a move. The pour has no marker: its target is the bottle neck.
+        const at = tw?.world ?? (g === 'pour' ? A.neck : null);
+        if (at) {
+          const p = toClient(at);
+          if (Math.hypot(x - p.x, y - p.y) <= grabRadius() * 1.3) {
+            autoGesture(g);
+            return;
+          }
+        }
+        nudge(t('oil.nudgeAssist'));
         return;
       }
-      const tw = worldTarget(g);
       const def = TURNS[g];
       if (def && tw) {
         const p = toClient(tw.world);
         if (Math.hypot(x - p.x, y - p.y) <= grabRadius()) {
-          const st = turnMove(
-            turnRegrab({ last: null, rad: (prog[g] ?? 0) * def.cfg.total }),
-            def.cfg,
-            x,
-            y,
-            p.x,
-            p.y,
-          );
-          turnRt = { g, st, pointer: pointerId };
-          showHand(def.hand);
+          turner.grab(g, pointerId, x, y, p.x, p.y);
           return;
         }
         nudge(t('oil.nudgeTurn'));
@@ -1816,38 +1710,37 @@ export const oilFeature: Feature = (ctx) => {
     move(x: number, y: number, _dx: number, _dy: number, pointerId: number) {
       void _dx;
       void _dy;
-      if (turnRt && turnRt.pointer === pointerId) {
-        const def = TURNS[turnRt.g];
-        const tw = worldTarget(turnRt.g);
-        if (!def || !tw) return;
-        const p = toClient(tw.world);
-        turnRt.st = turnMove(turnRt.st, def.cfg, x, y, p.x, p.y);
-        setTurn(turnRt.g, turnProgress(turnRt.st, def.cfg));
-      } else if (drag && drag.pointer === pointerId && drag.kind !== 'tray') {
-        sceneDragMove(x, y);
+      const rg = turner.gestureOf();
+      if (rg !== null && turner.pointerOf() === pointerId) {
+        const w = target?.world ?? worldTarget(rg)?.world;
+        if (!w) return;
+        const p = toClient(w);
+        turner.move(pointerId, x, y, p.x, p.y);
+      } else {
+        const d = tray.drag();
+        if (d && d.pointer === pointerId && d.kind !== 'tray')
+          sceneDragMove(x, y);
       }
     },
     up(x: number, y: number, pointerId: number) {
-      if (turnRt && turnRt.pointer === pointerId) {
-        turnRt = null;
-        if (!equipped) showHand(false);
-      } else if (drag && drag.pointer === pointerId && drag.kind !== 'tray') {
+      const d = tray.drag();
+      if (turner.active() && turner.pointerOf() === pointerId) {
+        turner.release(pointerId);
+      } else if (d && d.pointer === pointerId && d.kind !== 'tray') {
         sceneDragUp(x, y);
       } else if (pour.holding && !pour.auto) pausePour();
     },
     cancel() {
-      if (turnRt) {
-        turnRt = null;
-        if (!equipped) showHand(false);
-      }
-      if (drag && drag.kind !== 'tray') {
+      turner.release();
+      const dr = tray.drag();
+      if (dr && dr.kind !== 'tray') {
         // Cancelled mid drag: the part goes back where it was.
-        const d = drag;
-        drag = null;
+        const d = dr;
+        tray.release();
         if (d.obj) d.obj.position.copy(d.origin);
         if (d.kind === 'lift_old') {
           savedFilter.parent.add(filterNode);
-          setOldFilterPose(prog.unscrew_old ?? 1);
+          setOldFilterPose(turner.prog.unscrew_old ?? 1);
         }
       }
       if (pour.holding && !pour.auto) pausePour();
@@ -1856,7 +1749,7 @@ export const oilFeature: Feature = (ctx) => {
 
   /* ---------- hold to pour (button) ---------- */
   const holdDown = () => {
-    if (!live || busy > 0) return;
+    if (!live || session.busy > 0) return;
     if (ctx.settings().assisted) {
       autoGesture('pour');
       return;
@@ -1874,8 +1767,8 @@ export const oilFeature: Feature = (ctx) => {
     return {
       parts: trayParts(steps()),
       next: next ? requiredPartFor(next, g) : null,
-      hint: hintLeft > 0,
-      held: heldPart,
+      hint: hints.active(),
+      held: tray.held(),
       matchShown: matchShown && next === 'new_filter_seated',
       showHold: g === 'pour' && pour.docked && !pour.done,
       steps: stepRow(steps()),
@@ -1885,22 +1778,49 @@ export const oilFeature: Feature = (ctx) => {
   };
 
   /** Plain data attributes describing what is on screen, so a test can read the scene state. */
+  let flagKey = -1;
+  let flagDone = -1;
+  let flagBusy = -1;
   const paintFlags = () => {
-    const v = [
-      `pan:${props.pan.group.visible ? 1 : 0}`,
-      `old:${filterNode.visible && filterNode.parent === savedFilter.parent ? 1 : 0}`,
-      `new:${props.filters.neu.group.visible ? 1 : 0}`,
-      `drain:${props.drain.open() > 0.5 ? 'open' : 'closed'}`,
-      `cap:${capNode.position.distanceTo(savedCap.pos) > 0.03 ? 'open' : 'closed'}`,
-    ].join(' ');
-    if (rootEl.dataset.oilVisual !== v) rootEl.dataset.oilVisual = v;
-    const n = String(steps().length);
-    if (rootEl.dataset.oilDone !== n) rootEl.dataset.oilDone = n;
-    const b = animating() ? '1' : '0';
-    if (rootEl.dataset.oilBusy !== b) rootEl.dataset.oilBusy = b;
+    // Cheap numeric key each frame; the strings are only built when something changed.
+    const pan = props.pan.group.visible ? 1 : 0;
+    const old =
+      filterNode.visible && filterNode.parent === savedFilter.parent ? 1 : 0;
+    const neu = props.filters.neu.group.visible ? 1 : 0;
+    const drainOpen = props.drain.open() > 0.5 ? 1 : 0;
+    const capOpen = capNode.position.distanceTo(savedCap.pos) > 0.03 ? 1 : 0;
+    const key =
+      pan | (old << 1) | (neu << 2) | (drainOpen << 3) | (capOpen << 4);
+    if (key !== flagKey) {
+      flagKey = key;
+      rootEl.dataset.oilVisual = `pan:${pan} old:${old} new:${neu} drain:${drainOpen ? 'open' : 'closed'} cap:${capOpen ? 'open' : 'closed'}`;
+    }
+    const n = steps().length;
+    if (n !== flagDone) {
+      flagDone = n;
+      rootEl.dataset.oilDone = String(n);
+    }
+    const b = animating() ? 1 : 0;
+    if (b !== flagBusy) {
+      flagBusy = b;
+      rootEl.dataset.oilBusy = String(b);
+    }
+  };
+
+  /* ---------- shader warm-up: the first drain or pour must not hitch on a compile ---------- */
+  let warmFrames = 0;
+  const warmStep = () => {
+    if (warmFrames > 2) return;
+    warmFrames++;
+    if (warmFrames === 1) props.warm(true);
+    else if (warmFrames === 2) {
+      props.warm(false);
+      if (!live) syncBase();
+    }
   };
 
   const off = ctx.onFrame((dt, time) => {
+    warmStep();
     now = time;
     props.setTime(time);
     props.pulse(reduced() ? 0.5 : 0.5 + 0.5 * Math.sin(time * 5));
@@ -1909,78 +1829,55 @@ export const oilFeature: Feature = (ctx) => {
     if (afterLog && ctx.focus.current() === null) flushAfterLog();
     if (!live || !ui) return;
     camera.updateMatrixWorld(true);
-    applyViewOffset();
+    // Reads first (rectangles are cached for the frame), writes after: no layout thrash.
+    cam.beginFrame([ui.fx]);
+    cam.applyOffset();
+    session.prune();
     // Idle hints: a glow after 12 s, the words after 25 s, the assist offer after 45 s.
-    if (!animating() && nextStep()) {
-      idle += dt;
-      const [a, b, c] = config.hintSeconds;
-      if (idleLevel < 1 && idle >= a) {
-        idleLevel = 1;
-        pulseHint(6);
-      } else if (idleLevel < 2 && idle >= b) {
-        idleLevel = 2;
-        const g = currentGesture();
-        if (g) ctx.ui.caption(t(`oil.how.${g}`), 6000);
-        pulseHint(6);
-      } else if (idleLevel < 3 && idle >= c) {
-        idleLevel = 3;
-        ctx.ui.toast(t('oil.idleAssist'));
-      }
-    }
-    if (hintLeft > 0) {
-      hintLeft -= dt;
-      if (hintLeft <= 0) {
-        hintLeft = 0;
-        ui.marker.hint(false);
-        refresh();
-      }
-    }
+    hints.tick(dt, !animating() && nextStep() !== null);
     updatePour(dt);
     // Marker and hand follow their world anchors through the moving camera.
-    const fr = ui.fx.getBoundingClientRect();
+    const fr = cam.rectOf(ui.fx);
     if (target) {
       const p = toClient(target.world);
       ui.marker.move(p.x - fr.left, p.y - fr.top);
-      if (handWanted && !(drag && drag.part === 'ratchet')) {
+      if (handWanted && tray.drag()?.part !== 'ratchet') {
         const g = currentGesture();
-        const want = g ? strokeDeg(g, prog[g] ?? 0) : 0;
+        const want = g ? turner.strokeDeg(g, turner.prog[g] ?? 0) : 0;
         handDeg = approach(handDeg, want, dt, 24);
         ui.hand.move(p.x - fr.left, p.y - fr.top, handDeg, handWidth());
       }
     }
     if (needsSync && !animating()) settle();
+    ui.flush();
+    cam.endFrame();
   });
   ctx.disposer.add(off);
 
   /* ---------- focus session ---------- */
   const startSession = () => {
-    ac = new AbortController();
+    session.start();
     live = true;
     substep = 0;
-    busy = 0;
     chain = false;
     misses = 0;
     matchShown = false;
-    hintLeft = 0;
-    idle = 0;
-    idleLevel = 0;
+    hints.reset();
     equipped = false;
     handWanted = false;
     handDeg = 0;
-    turnRt = null;
-    drag = null;
-    heldPart = null;
-    offKey = '';
-    for (const g of Object.keys(prog) as GestureId[]) delete prog[g];
+    turner.reset();
+    cam.clear();
     props.refresh();
     refreshBeacon();
-    ui = createOilUi(ctx, rootEl, ac.signal, {
+    ui = createOilUi(ctx, rootEl, session.signal() as AbortSignal, {
       chipDown,
       chipClick: (p) => chipTap(p),
       holdDown,
       holdUp,
     });
     ui.setLevel(visualFor(steps()).level);
+    ui.flush();
     pour.level = 0;
     pour.holding = false;
     pour.auto = false;
@@ -1993,14 +1890,9 @@ export const oilFeature: Feature = (ctx) => {
   const endSession = () => {
     if (!live) return;
     live = false;
-    ac?.abort();
-    ac = null;
-    killAll();
-    // A held part goes back: everything is rebuilt from the committed steps.
-    turnRt = null;
-    drag = null;
-    heldPart = null;
-    busy = 0;
+    turner.release();
+    // Aborts the listeners, kills the timelines and lets go of a held part (tray cleanup is tied to the session).
+    session.end();
     pour.holding = false;
     pour.streaming = false;
     gsap.killTweensOf(props.pan.group.position);
@@ -2017,8 +1909,7 @@ export const oilFeature: Feature = (ctx) => {
     props.hideAll();
     ui?.destroy();
     ui = null;
-    camera.clearViewOffset();
-    offKey = '';
+    cam.clear();
     target = null;
     restore(savedFilter);
     restore(savedCap);
@@ -2029,12 +1920,10 @@ export const oilFeature: Feature = (ctx) => {
     refreshBeacon();
   };
   ctx.disposer.add(() => {
-    drag?.ac?.abort();
     if (live) {
       live = false;
-      ac?.abort();
-      killAll();
-      camera.clearViewOffset();
+      session.end();
+      cam.clear();
     }
   });
 
@@ -2048,10 +1937,11 @@ export const oilFeature: Feature = (ctx) => {
     }
     props.refresh();
     placeCapCam();
+    placeSideCam();
     view = cameraFor(nextStep());
     ctx.focus.begin({
       id: OIL_TASK,
-      cam: view === 'cap' ? capCam : camSide,
+      cam: view === 'cap' ? capCam : sideCam,
       panel: {
         title: t('oil.title'),
         instruction: gestureText(currentGesture(), nextStep()),
@@ -2062,7 +1952,7 @@ export const oilFeature: Feature = (ctx) => {
       gestures: sink,
       onRotate() {
         const g = currentGesture();
-        if (g && TURNS[g] && !busy) autoTurn(g);
+        if (g && TURNS[g] && !session.busy) autoTurn(g);
       },
       onLeave: endSession,
     });
@@ -2098,8 +1988,7 @@ export const oilFeature: Feature = (ctx) => {
     if (e?.type === 'HINT_SHOWN' && e.objective === OIL_TASK && live)
       pulseHint(4);
     if (e?.type === 'RESET') {
-      killAll();
-      busy = 0;
+      session.killAll();
     }
     void s;
     // Hints and discoveries change nothing the bike shows: never touch a gesture in flight for those.

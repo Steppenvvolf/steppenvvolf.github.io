@@ -103,7 +103,8 @@ export function createWashLayer(o: LayerOptions): WashLayer {
     const p = o.panelEl;
     if (p && !p.hidden) {
       const r = p.getBoundingClientRect();
-      if (r.width < rootRect.width * 0.8) pr = Math.max(0, rootRect.right - r.left);
+      if (r.width < rootRect.width * 0.8)
+        pr = Math.max(0, rootRect.right - r.left);
       else pb = Math.max(0, rootRect.bottom - r.top);
     }
     const top = root.querySelector<HTMLElement>('.cth-top');
@@ -111,11 +112,27 @@ export function createWashLayer(o: LayerOptions): WashLayer {
     el.style.setProperty('--wash-pb', `${Math.round(pb)}px`);
     el.style.setProperty('--wash-pr', `${Math.round(pr)}px`);
   };
-  relayout();
-  window.addEventListener('resize', relayout, { signal });
+  // The lance tip follows the hand's own transform, so it is measured once per layout, not per frame.
+  let handX = 0;
+  let handY = 0;
+  const tipPos = { x: 0, y: 0 };
+  let tipBaseX = 0;
+  let tipBaseY = 0;
+  const measureTip = () => {
+    const r = img.getBoundingClientRect();
+    tipBaseX = r.left + r.width * TIP.x - handX;
+    tipBaseY = r.top + r.height * TIP.y - handY;
+  };
+  const relayoutAll = () => {
+    relayout();
+    measureTip();
+  };
+  relayoutAll();
+  img.addEventListener('load', measureTip, { signal });
+  window.addEventListener('resize', relayoutAll, { signal });
   let ro: ResizeObserver | null = null;
   if (typeof ResizeObserver !== 'undefined' && o.panelEl) {
-    ro = new ResizeObserver(relayout);
+    ro = new ResizeObserver(relayoutAll);
     ro.observe(o.panelEl);
   }
 
@@ -128,11 +145,14 @@ export function createWashLayer(o: LayerOptions): WashLayer {
       if (ring.dataset.state !== s) ring.dataset.state = s;
     },
     setHand(x, y, rot, scale) {
+      handX = x;
+      handY = y;
       hand.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
     },
     tip() {
-      const r = img.getBoundingClientRect();
-      return { x: r.left + r.width * TIP.x, y: r.top + r.height * TIP.y };
+      tipPos.x = tipBaseX + handX;
+      tipPos.y = tipBaseY + handY;
+      return tipPos;
     },
     visibleRect() {
       return {
@@ -142,7 +162,7 @@ export function createWashLayer(o: LayerOptions): WashLayer {
         bottom: rootRect.bottom - pb - 8,
       };
     },
-    relayout,
+    relayout: relayoutAll,
     setSprayEnabled(on) {
       spray.disabled = !on;
     },
@@ -186,6 +206,8 @@ export interface ZoneListOptions {
   zones: readonly string[];
   name(zone: string): string;
   cleanLabel(name: string): string;
+  /** Accessible name of a zone that is already clean. */
+  doneLabel(name: string): string;
   signal: AbortSignal;
   onClean(zone: string): void;
 }
@@ -229,18 +251,37 @@ export function createZoneList(o: ZoneListOptions): ZoneList {
         if (li.dataset.state !== state) li.dataset.state = state;
         if (d) done.add(zone);
         else done.delete(zone);
+        const hadFocus = btn.ownerDocument.activeElement === btn;
         btn.disabled = d || !actions;
-        btn.setAttribute('aria-label', d ? `${name}: clean` : `${o.cleanLabel(name)}, ${Math.round(p)}%`);
+        btn.setAttribute(
+          'aria-label',
+          d ? o.doneLabel(name) : `${o.cleanLabel(name)}, ${Math.round(p)}%`,
+        );
+        // A disabled button drops keyboard focus to the page: hand it to the next control.
+        if (hadFocus && btn.disabled) moveFocusFrom(btn);
       },
     });
   }
+  const moveFocusFrom = (from: HTMLButtonElement) => {
+    const i = buttons.indexOf(from);
+    const order = [...buttons.slice(i + 1), ...buttons.slice(0, i)];
+    const next =
+      order.find((b) => !b.disabled) ??
+      o.host
+        .closest('.cth-focus')
+        ?.querySelector<HTMLElement>(
+          '[data-step="done"]:not(:disabled), button:not(:disabled)',
+        );
+    next?.focus({ preventScroll: true });
+  };
   o.host.replaceChildren(ul);
   return {
     el: ul,
     rows,
     setActionsEnabled(on) {
       actions = on;
-      for (const b of buttons) b.disabled = !on || done.has(b.dataset.clean ?? '');
+      for (const b of buttons)
+        b.disabled = !on || done.has(b.dataset.clean ?? '');
     },
     destroy() {
       ul.remove();

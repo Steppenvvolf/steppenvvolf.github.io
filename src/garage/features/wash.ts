@@ -25,18 +25,21 @@ import {
   brushRadiusUv,
   classifySurface,
   createBatcher,
+  createDepthMap,
   createSampler,
   createThrottle,
   foldUnreachable,
   orMask,
-  uncoveredCells,
+  rasterDepth,
   rasterizeCells,
-  reachableCells,
+  reachWithOcclusion,
   setCells,
+  uncoveredCells,
   worldPerUv,
 } from './wash-math.ts';
-import type { Surface, SurfaceTags } from './wash-math.ts';
+import type { CellRaster, EyeView, Surface, SurfaceTags } from './wash-math.ts';
 import {
+  MASK_SIZE,
   createDirtZone,
   createJet,
   createParticlePool,
@@ -55,6 +58,16 @@ const BRUSH_M = 0.085;
 const MAX_RANGE = 6;
 const BATCH_SEC = 0.25;
 const NUDGE_PER_SEC = 0.5;
+/** How heavy the dirt is per zone: the chrome trim stays light so the metal shows through. */
+const DIRT_WEIGHT: Record<string, number> = {
+  front_fender: 1,
+  rear_fender: 1,
+  tank: 0.8,
+  left_body: 1,
+  right_body: 1,
+  exterior_trim: 0.6,
+};
+const OCCLUDER_W = 288;
 
 interface Killable {
   kill(): unknown;
@@ -67,6 +80,18 @@ interface ZoneRt {
   /** Logic grid: every cell the player has cleaned, local and monotonic. */
   grid: Uint8Array;
   reach: Uint8Array;
+  /** Cells each wash camera alone can see, in side order (front, right, rear, left). */
+  reachBySide: number[];
+  /** Coarse (logic grid) raster of the zone surface, read once. */
+  raster: CellRaster | null;
+  /** Cached progress, recomputed only when the grid changed. */
+  pct: number;
+  pctDirty: boolean;
+  /**
+   * Share of the cells a camera can see that must be clean for the zone to pass the state threshold, once
+   * the hidden ones (and the free ones) are counted clean. At that point the hidden cells fold in.
+   */
+  need: number;
   /** 1 = no triangle touches the cell: clean from the start, sent with the first batch. */
   base: Uint8Array;
   coveredCount: number;
@@ -75,6 +100,42 @@ interface ZoneRt {
   shownClean: boolean;
   reveal: { v: number };
   tween: Killable | null;
+}
+
+interface ZoneGeometry {
+  world: Float32Array;
+  uvs: Float32Array;
+  idx: Uint32Array | null;
+}
+
+/** World space positions, UVs and indices of a mesh, read through the accessors (GLB data is quantized). */
+function readGeometry(
+  mesh: THREE.Mesh,
+  tmp: THREE.Vector3,
+): ZoneGeometry | null {
+  const geo = mesh.geometry;
+  const pos = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  if (!pos || !uv) return null;
+  mesh.updateWorldMatrix(true, false);
+  const world = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    tmp.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+    world[i * 3] = tmp.x;
+    world[i * 3 + 1] = tmp.y;
+    world[i * 3 + 2] = tmp.z;
+  }
+  const uvs = new Float32Array(uv.count * 2);
+  for (let i = 0; i < uv.count; i++) {
+    uvs[i * 2] = uv.getX(i);
+    uvs[i * 2 + 1] = uv.getY(i);
+  }
+  let idx: Uint32Array | null = null;
+  if (geo.index) {
+    idx = new Uint32Array(geo.index.count);
+    for (let i = 0; i < idx.length; i++) idx[i] = geo.index.getX(i);
+  }
+  return { world, uvs, idx };
 }
 
 interface Probe {
@@ -101,13 +162,27 @@ export const washFeature: Feature = (ctx) => {
   const disposer = ctx.disposer;
 
   /* ---------- dirt overlays, one per zone ---------- */
+  const initTmp = new THREE.Vector3();
+  bike.root.updateMatrixWorld(true);
   zones.forEach((z, i) => {
     const mesh = bike.washZone(z as WashZoneId);
     if (!mesh) return;
+    // The surface is rasterised once: finely for the look of the dirt, on the logic grid for the rules.
+    const g = readGeometry(mesh, initTmp);
+    const fine = g ? rasterizeCells(MASK_SIZE, g.uvs, g.world, g.idx) : null;
+    const coarse = g ? rasterizeCells(res, g.uvs, g.world, g.idx) : null;
     rts.set(z, {
       id: z,
       mesh,
-      dirt: createDirtZone(z, mesh, 11 + i * 17, disposer),
+      dirt: createDirtZone(z, mesh, 11 + i * 17, disposer, {
+        weight: DIRT_WEIGHT[z] ?? 1,
+        raster: fine,
+      }),
+      raster: coarse,
+      reachBySide: [0, 0, 0, 0],
+      pct: 0,
+      pctDirty: true,
+      need: 1,
       grid: emptyBytes(res),
       reach: new Uint8Array(totalCells).fill(1),
       base: new Uint8Array(totalCells),
@@ -120,6 +195,14 @@ export const washFeature: Feature = (ctx) => {
     });
   });
   if (rts.size === 0) return;
+  for (const rt of rts.values()) {
+    if (!rt.raster) continue;
+    rt.base = uncoveredCells(rt.raster);
+    rt.baseCount = rt.base.reduce((a, b) => a + b, 0);
+    rt.coveredCount = totalCells - rt.baseCount;
+    rt.reachCount = rt.coveredCount;
+    rt.need = neededShare(rt);
+  }
 
   /* ---------- spray VFX objects (allocated once) ---------- */
   const jet = createJet(scene, disposer);
@@ -169,7 +252,12 @@ export const washFeature: Feature = (ctx) => {
       [-0.2, -0.055, 0],
       Math.PI / 2,
     ),
-    gunPart(new THREE.BoxGeometry(0.04, 0.13, 0.045), coal, [0.0, -0.15, 0], 0.2),
+    gunPart(
+      new THREE.BoxGeometry(0.04, 0.13, 0.045),
+      coal,
+      [0.0, -0.15, 0],
+      0.2,
+    ),
   ];
   gun.position.set(-0.03, 0, 0);
   hook.add(gun);
@@ -199,7 +287,9 @@ export const washFeature: Feature = (ctx) => {
   let lastPointerType = 'mouse';
   const arrows = new Set<string>();
   let wasSpraying = false;
-  let sweepFrom: { x: number; y: number } | null = null;
+  let hasSweep = false;
+  let sweepX = 0;
+  let sweepY = 0;
   let jetK = 0;
   let dripLeft = 0;
   let dripAcc = 0;
@@ -211,6 +301,8 @@ export const washFeature: Feature = (ctx) => {
   let progressClock = 0;
   let pendingAnnounce: string | null = null;
   const tweens: Killable[] = [];
+  /** Spray voices of zone reveals: stopped when the session ends, whatever the timers did. */
+  const revealVoices = new Set<SprayVoice>();
 
   const aim = { x: 0, y: 0 };
   const batcher = createBatcher(BATCH_SEC);
@@ -257,20 +349,36 @@ export const washFeature: Feature = (ctx) => {
 
   const isFull = (bytes: Uint8Array) => popcount(bytes) >= totalCells;
 
+  function neededShare(rt: ZoneRt) {
+    const hidden = Math.max(0, rt.coveredCount - rt.reachCount);
+    const needCells =
+      Math.ceil(cfgW.threshold * totalCells - 1e-9) - rt.baseCount - hidden;
+    return Math.min(1, Math.max(0.05, needCells / Math.max(1, rt.reachCount)));
+  }
+
+  function recomputePct(rt: ZoneRt) {
+    rt.pctDirty = false;
+    // Only cells a camera can really see count: hidden and free cells fold in or start clean.
+    let clean = 0;
+    let reachable = 0;
+    for (let c = 0; c < totalCells; c++) {
+      if (rt.base[c] || !rt.reach[c]) continue;
+      reachable++;
+      if (((rt.grid[c >> 3] as number) >> (c & 7)) & 1) clean++;
+    }
+    rt.pct = Math.min(
+      99,
+      Math.floor((clean / Math.max(1, reachable * rt.need)) * 100),
+    );
+  }
+
   const zonePercent = (rt: ZoneRt) => {
     if (rt.shownClean) return { pct: 100, done: true };
-    // Only cells a triangle can show count: the free ones start clean and do not inflate the bar.
-    let clean = 0;
-    for (let c = 0; c < totalCells; c++)
-      if (!rt.base[c] && ((rt.grid[c >> 3] as number) >> (c & 7)) & 1) clean++;
-    const goal = Math.min(
-      1,
-      Math.max(0.05, (cfgW.threshold * totalCells - rt.baseCount) / Math.max(1, rt.coveredCount)),
-    );
-    const frac = clean / Math.max(1, rt.coveredCount);
-    return { pct: Math.min(99, Math.floor((frac / goal) * 100)), done: false };
+    if (rt.pctDirty) recomputePct(rt);
+    return { pct: rt.pct, done: false };
   };
 
+  /** Cheap: reads cached per zone values, never scans a grid unless one changed. */
   const overallAmount = () => {
     let sum = 0;
     for (const rt of rts.values()) sum += zonePercent(rt).pct / 100;
@@ -281,7 +389,10 @@ export const washFeature: Feature = (ctx) => {
     for (const z of list) {
       const rt = rts.get(z);
       if (!rt || rt.shownClean) continue;
-      ctx.dispatch({ type: 'WASH_SAMPLE', zone: z, bits: encodeBase64(orMask(rt.grid, rt.base)),
+      ctx.dispatch({
+        type: 'WASH_SAMPLE',
+        zone: z,
+        bits: encodeBase64(orMask(rt.grid, rt.base)),
       });
     }
   }
@@ -293,7 +404,15 @@ export const washFeature: Feature = (ctx) => {
       : s.dry.activated
         ? 1 - s.dry.elapsed / Math.max(1, config.dry.activeSeconds)
         : 1;
-    for (const rt of rts.values()) rt.dirt.setWet(wetK);
+    for (const rt of rts.values()) {
+      rt.dirt.setWet(wetK);
+      syncOverlay(rt);
+    }
+  }
+
+  /** A clean, dry zone draws nothing: its overlay is hidden (it still shows the wet sheen while wet). */
+  function syncOverlay(rt: ZoneRt) {
+    rt.dirt.setShown(!(rt.shownClean && !rt.tween && wetK <= 0.001));
   }
 
   /* ---------- reveal of a whole zone (tap path, normalizing, load) ---------- */
@@ -304,10 +423,13 @@ export const washFeature: Feature = (ctx) => {
     rt.grid = fullBytes(res);
     rt.dirt.rebuild(rt.grid, res);
     rt.dirt.commit();
+    rt.pctDirty = true;
+    syncOverlay(rt);
   }
 
   function revealZone(rt: ZoneRt, animate: boolean) {
     rt.shownClean = true;
+    rt.dirt.setShown(true);
     rt.tween?.kill();
     if (!animate || reduced()) {
       finishReveal(rt);
@@ -335,14 +457,28 @@ export const washFeature: Feature = (ctx) => {
           tmpA.y + rand(-0.3, 0.5) * tmpB.y,
           tmpA.z + rand(-0.5, 0.5) * tmpB.z,
         );
-        mist.emit('mist', tmpC, rand(-0.3, 0.3), rand(0.2, 0.8), rand(-0.3, 0.3), rand(0.5, 0.9), rand(0.1, 0.17));
+        mist.emit(
+          'mist',
+          tmpC,
+          rand(-0.3, 0.3),
+          rand(0.2, 0.8),
+          rand(-0.3, 0.3),
+          rand(0.5, 0.9),
+          rand(0.1, 0.17),
+        );
       }
     }
     if (active) {
       const v = ctx.audio.startSpray();
       if (v) {
         v.setSurface('dirt');
-        tweens.push(ctx.gsap.delayedCall(0.6, () => v.stop()));
+        revealVoices.add(v);
+        tweens.push(
+          ctx.gsap.delayedCall(0.6, () => {
+            v.stop();
+            revealVoices.delete(v);
+          }),
+        );
       }
     }
   }
@@ -372,6 +508,7 @@ export const washFeature: Feature = (ctx) => {
         rt.dirt.setReveal(0);
         rt.dirt.rebuild(b, res);
         rt.dirt.commit();
+        rt.pctDirty = true;
       }
       wasComplete = complete(s);
       puddleAmt = overallAmount();
@@ -394,8 +531,18 @@ export const washFeature: Feature = (ctx) => {
   }
 
   /* ---------- aim, probe, spray ---------- */
-  const canvasRect = () =>
-    canvasEl ? canvasEl.getBoundingClientRect() : root.getBoundingClientRect();
+  // The canvas rectangle changes only on resize: re-read twice a second, not on every probe.
+  let rectCache: DOMRect | null = null;
+  let rectAt = -1;
+  const canvasRect = () => {
+    if (!rectCache || simTime - rectAt > 0.5) {
+      rectCache = canvasEl
+        ? canvasEl.getBoundingClientRect()
+        : root.getBoundingClientRect();
+      rectAt = simTime;
+    }
+    return rectCache;
+  };
 
   function setAimClient(x: number, y: number) {
     aim.x = x;
@@ -480,7 +627,9 @@ export const washFeature: Feature = (ctx) => {
     probe.surface = surfaceOf(first.object);
     hitPoint.copy(first.point);
     if (first.face) {
-      hitNormal.copy(first.face.normal).transformDirection(first.object.matrixWorld);
+      hitNormal
+        .copy(first.face.normal)
+        .transformDirection(first.object.matrixWorld);
       if (hitNormal.dot(raycaster.ray.direction) > 0) hitNormal.negate();
     } else hitNormal.set(0, 1, 0);
     probe.hasUv = !!first.uv;
@@ -510,12 +659,15 @@ export const washFeature: Feature = (ctx) => {
     rt.dirt.paint(probe.uvU, probe.uvV, ru, rv);
     const cells = brushCells(res, probe.uvU, probe.uvV, ru, rv);
     let added = setCells(rt.grid, cells);
-    const folded = foldUnreachable(rt.grid, rt.reach, res);
+    const folded = foldUnreachable(rt.grid, rt.reach, res, rt.need);
     if (folded !== rt.grid) {
       added += popcount(folded) - popcount(rt.grid);
       rt.grid = folded;
     }
-    if (added > 0) batcher.mark(rt.id);
+    if (added > 0) {
+      batcher.mark(rt.id);
+      rt.pctDirty = true;
+    }
   }
 
   function voiceSurfaceNow(): 'air' | 'dirt' | 'metal' {
@@ -578,7 +730,8 @@ export const washFeature: Feature = (ctx) => {
   }
 
   /* ---------- spray start and stop ---------- */
-  const spraying = () => active && !ending && (ptrSpray || keySpray || btnSpray);
+  const spraying = () =>
+    active && !ending && (ptrSpray || keySpray || btnSpray);
 
   function stopAllSpray() {
     ptrSpray = false;
@@ -593,7 +746,8 @@ export const washFeature: Feature = (ctx) => {
   function cleanZone(zone: string) {
     const rt = rts.get(zone);
     if (!rt || rt.shownClean || ending) return;
-    batcher.reset();
+    // Everything sprayed so far (every zone) goes out first, then this zone is cleaned whole.
+    flushAll();
     ctx.dispatch({ type: 'CLEAN_ZONE', zone });
   }
 
@@ -607,6 +761,51 @@ export const washFeature: Feature = (ctx) => {
     }
   }
 
+  /* ---------- the clean bike catches the light ---------- */
+  const shine = { k: 0 };
+  let shineMats: { mat: THREE.MeshStandardMaterial; base: number }[] | null =
+    null;
+  function setShine(k: number) {
+    if (!shineMats) {
+      shineMats = [];
+      const seen = new Set<THREE.Material>();
+      bike.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.userData.isOutline || m.userData.isOverlay) return;
+        for (const mat of Array.isArray(m.material)
+          ? m.material
+          : [m.material]) {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (!std.isMeshStandardMaterial || seen.has(mat)) continue;
+          seen.add(mat);
+          shineMats!.push({ mat: std, base: std.envMapIntensity });
+        }
+      });
+    }
+    shine.k = k;
+    for (const e of shineMats) e.mat.envMapIntensity = e.base * (1 + 1.8 * k);
+  }
+  /** A short flash of reflection over the paint and chrome: the payoff of a finished wash. */
+  function shinePulse() {
+    if (reduced()) return;
+    const tl = ctx.gsap.timeline({
+      onComplete: () => setShine(0),
+    });
+    tl.to(shine, {
+      k: 1,
+      duration: 0.28,
+      ease: 'power2.out',
+      onUpdate: () => setShine(shine.k),
+    }).to(shine, {
+      k: 0,
+      duration: 0.9,
+      ease: 'sine.inOut',
+      onUpdate: () => setShine(shine.k),
+    });
+    shineTl = tl;
+  }
+  let shineTl: Killable | null = null;
+
   /* ---------- completion beat ---------- */
   function completionBeat() {
     ending = true;
@@ -619,7 +818,9 @@ export const washFeature: Feature = (ctx) => {
     const pop = layer?.pop(t('wash.pop'));
     if (pop) {
       if (reduced()) {
-        tweens.push(ctx.gsap.to(pop, { opacity: 0, duration: 0.3, delay: 1.2 }));
+        tweens.push(
+          ctx.gsap.to(pop, { opacity: 0, duration: 0.3, delay: 1.2 }),
+        );
       } else {
         ctx.gsap.set(pop, { opacity: 0, scale: 0.3, rotation: -10 });
         tweens.push(
@@ -630,16 +831,28 @@ export const washFeature: Feature = (ctx) => {
             duration: 0.26,
             ease: 'back.out(2.4)',
           }),
-          ctx.gsap.to(pop, { scale: 1, duration: 0.18, delay: 0.26, ease: 'sine.out' }),
-          ctx.gsap.to(pop, { opacity: 0, y: -26, duration: 0.35, delay: 1.2, ease: 'sine.in' }),
+          ctx.gsap.to(pop, {
+            scale: 1,
+            duration: 0.18,
+            delay: 0.26,
+            ease: 'sine.out',
+          }),
+          ctx.gsap.to(pop, {
+            opacity: 0,
+            y: -26,
+            duration: 0.35,
+            delay: 1.2,
+            ease: 'sine.in',
+          }),
         );
       }
     }
-    if (particlesOn() && ctx.tier() === 'high') {
+    shinePulse();
+    if (particlesOn()) {
       const trim = rts.get('exterior_trim')?.mesh ?? [...rts.values()][0]?.mesh;
       const spots: THREE.Object3D[] = [];
       if (trim) spots.push(trim);
-      for (const name of ['front_wheel', 'rear_wheel']) {
+      for (const name of ['wheel_front', 'wheel_rear']) {
         const o = bike.find(name);
         if (o) spots.push(o);
       }
@@ -651,13 +864,22 @@ export const washFeature: Feature = (ctx) => {
               if (box.isEmpty()) continue;
               box.getCenter(tmpA);
               box.getSize(tmpB);
-              for (let i = 0; i < 4; i++) {
+              const per = ctx.tier() === 'high' ? 4 : 2;
+              for (let i = 0; i < per; i++) {
                 tmpC.set(
                   tmpA.x + rand(-0.5, 0.5) * tmpB.x,
                   tmpA.y + rand(-0.2, 0.5) * tmpB.y,
                   tmpA.z + rand(-0.5, 0.5) * tmpB.z,
                 );
-                sparkles.emit('spark', tmpC, rand(-0.15, 0.15), rand(0.1, 0.45), rand(-0.15, 0.15), rand(0.7, 1.1), rand(0.07, 0.13));
+                sparkles.emit(
+                  'spark',
+                  tmpC,
+                  rand(-0.15, 0.15),
+                  rand(0.1, 0.45),
+                  rand(-0.15, 0.15),
+                  rand(0.7, 1.1),
+                  rand(0.07, 0.13),
+                );
               }
             }
           }),
@@ -678,6 +900,10 @@ export const washFeature: Feature = (ctx) => {
     const anchor = bike.find(`cam_wash_${SIDES[side] as Side}`);
     if (anchor) ctx.focus.moveCamera(anchor);
     updatePanelText();
+    if (layer) {
+      layer.relayout();
+      computeReach();
+    }
     if (!silent) ctx.ui.announce(t('wash.sideNow', { side: sideName(side) }));
   }
 
@@ -703,47 +929,106 @@ export const washFeature: Feature = (ctx) => {
   }
 
   /* ---------- begin ---------- */
-  function computeReach() {
-    const eyes: [number, number, number][] = [];
-    for (const s of SIDES) {
-      const a = bike.find(`cam_wash_${s}`);
-      if (a) {
-        a.getWorldPosition(tmpA);
-        eyes.push([tmpA.x, tmpA.y, tmpA.z]);
-      }
+  /*
+   * What can really be sprayed: a small CPU depth buffer is drawn from each of
+   * the four wash cameras (every visible bike mesh, double sided), and a cell
+   * counts when some camera sees it, nothing nearer in the way, inside the area
+   * the aim can reach. The buffers depend on which accessories are fitted and
+   * on the aspect, so they are cached by that; the per cell test is cheap.
+   */
+  let occluders: { key: string; views: EyeView[] } | null = null;
+  let reachKey = '';
+  const probeCam = new THREE.PerspectiveCamera();
+
+  function buildOccluders(key: string): EyeView[] {
+    const views: EyeView[] = [];
+    const aspect = Math.max(0.5, camera.aspect);
+    const w = OCCLUDER_W;
+    const h = Math.max(96, Math.round(w / aspect));
+    for (const sd of SIDES) {
+      const a = bike.find(`cam_wash_${sd}`);
+      if (!a) continue;
+      a.getWorldPosition(probeCam.position);
+      const tg = a.userData.target as number[] | undefined;
+      if (tg)
+        probeCam.lookAt(
+          tmpA.set(tg[0] as number, tg[1] as number, tg[2] as number),
+        );
+      else a.getWorldQuaternion(probeCam.quaternion);
+      probeCam.fov = camera.fov;
+      probeCam.aspect = aspect;
+      probeCam.near = 0.05;
+      probeCam.far = 40;
+      probeCam.updateProjectionMatrix();
+      probeCam.updateMatrixWorld(true);
+      const vp = new THREE.Matrix4()
+        .multiplyMatrices(
+          probeCam.projectionMatrix,
+          probeCam.matrixWorldInverse,
+        )
+        .elements.slice();
+      views.push({
+        vp,
+        map: createDepthMap(w, h),
+        eye: [probeCam.position.x, probeCam.position.y, probeCam.position.z],
+      });
     }
+    const visibleUp = (o: THREE.Object3D) => {
+      for (let n: THREE.Object3D | null = o; n; n = n.parent)
+        if (!n.visible) return false;
+      return true;
+    };
+    bike.root.updateMatrixWorld(true);
+    bike.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.userData.isOutline || m.userData.isOverlay) return;
+      if (!visibleUp(m)) return;
+      const g = readGeometry(m, tmpA);
+      if (!g) return;
+      for (const v of views) rasterDepth(v.map, v.vp, g.world, g.idx);
+    });
+    occluders = { key, views };
+    return views;
+  }
+
+  function computeReach() {
+    const accessories = (bike.root.userData.accessories ?? []) as {
+      node: THREE.Object3D;
+    }[];
+    const key = `${accessories.map((x) => (x.node.visible ? 1 : 0)).join('')}|${camera.aspect.toFixed(2)}|${camera.fov}`;
+    const views =
+      occluders && occluders.key === key
+        ? occluders.views
+        : buildOccluders(key);
+    // The aimable area of the screen as normalised device coordinates.
+    const r = canvasRect();
+    const v = layer ? layer.visibleRect() : null;
+    const ndcRect: [number, number, number, number] =
+      v && r.width > 0 && r.height > 0
+        ? [
+            ((v.left - r.left) / r.width) * 2 - 1,
+            ((v.right - r.left) / r.width) * 2 - 1,
+            -(((v.bottom - r.top) / r.height) * 2 - 1),
+            -(((v.top - r.top) / r.height) * 2 - 1),
+          ]
+        : [-1, 1, -1, 1];
+    const rectKey = `${key}|${ndcRect.map((n) => n.toFixed(2)).join(',')}`;
+    if (rectKey === reachKey) return;
+    reachKey = rectKey;
     for (const rt of rts.values()) {
-      const geo = rt.mesh.geometry;
-      const pos = geo.getAttribute('position');
-      const uv = geo.getAttribute('uv');
-      if (!pos || !uv || eyes.length === 0) continue;
-      rt.mesh.updateWorldMatrix(true, false);
-      const world = new Float32Array(pos.count * 3);
-      for (let i = 0; i < pos.count; i++) {
-        tmpA.fromBufferAttribute(pos, i).applyMatrix4(rt.mesh.matrixWorld);
-        world[i * 3] = tmpA.x;
-        world[i * 3 + 1] = tmpA.y;
-        world[i * 3 + 2] = tmpA.z;
-      }
-      // Read through the accessors: GLB attributes may be interleaved or quantized.
-      const uvs = new Float32Array(uv.count * 2);
-      for (let i = 0; i < uv.count; i++) {
-        uvs[i * 2] = uv.getX(i);
-        uvs[i * 2 + 1] = uv.getY(i);
-      }
-      let idx: Uint32Array | null = null;
-      if (geo.index) {
-        idx = new Uint32Array(geo.index.count);
-        for (let i = 0; i < idx.length; i++) idx[i] = geo.index.getX(i);
-      }
-      const raster = rasterizeCells(res, uvs, world, idx);
-      rt.reach = reachableCells(raster, eyes);
-      rt.base = uncoveredCells(raster);
-      rt.baseCount = rt.base.reduce((a, b) => a + b, 0);
-      rt.coveredCount = totalCells - rt.baseCount;
-      rt.reachCount = rt.reach.reduce((a, b) => a + b, 0);
+      if (!rt.raster) continue;
+      const out = reachWithOcclusion(rt.raster, views, ndcRect);
+      rt.reach = out.reach;
+      rt.reachBySide = out.bySide;
+      rt.reachCount = out.reach.reduce((a, b) => a + b, 0);
+      rt.need = neededShare(rt);
+      rt.pctDirty = true;
     }
   }
+
+  const isControl = (t: EventTarget | null) =>
+    t instanceof HTMLElement &&
+    !!t.closest('button, input, select, textarea, a[href], [role="button"]');
 
   function modalOpen() {
     const m = root.querySelector('.cth-modals');
@@ -775,9 +1060,12 @@ export const washFeature: Feature = (ctx) => {
       cam: startCam,
       panel: {
         title: t('wash.title'),
-        instruction: t(cosmetic ? 'wash.instructionAgain' : 'wash.instruction', {
-          side: sideName(side),
-        }),
+        instruction: t(
+          cosmetic ? 'wash.instructionAgain' : 'wash.instruction',
+          {
+            side: sideName(side),
+          },
+        ),
         steps: steps(),
         help: t('wash.help'),
         onBack: leaveSession,
@@ -791,8 +1079,9 @@ export const washFeature: Feature = (ctx) => {
       return;
     }
     active = true;
+    // Space sprays, so the view (not the first panel button) holds the keyboard focus. Tab reaches the panel.
+    canvasEl?.focus({ preventScroll: true });
     lastWall = performance.now();
-    computeReach();
     targets = [...bike.solids, ...room.statics];
     gun.visible = false;
     layer = createWashLayer({
@@ -821,15 +1110,26 @@ export const washFeature: Feature = (ctx) => {
       zones: [...rts.keys()],
       name: zoneName,
       cleanLabel: (name) => t('wash.clean', { name }),
+      doneLabel: (name) => t('wash.zoneClean', { name }),
       signal,
       onClean: cleanZone,
     });
     for (const rt of rts.values()) {
-      const li = zoneList.el.querySelector<HTMLElement>(`li[data-zone="${rt.id}"]`);
+      const li = zoneList.el.querySelector<HTMLElement>(
+        `li[data-zone="${rt.id}"]`,
+      );
       if (!li) continue;
       li.dataset.covered = String(rt.coveredCount);
-      li.dataset.reach = String(rt.reachCount);
       li.dataset.free = String(rt.baseCount);
+    }
+    computeReach();
+    for (const rt of rts.values()) {
+      const li = zoneList.el.querySelector<HTMLElement>(
+        `li[data-zone="${rt.id}"]`,
+      );
+      if (!li) continue;
+      li.dataset.reach = String(rt.reachCount);
+      li.dataset.reachSides = rt.reachBySide.join('/');
     }
     centreAim();
     layer.setRing(aim.x, aim.y);
@@ -852,7 +1152,8 @@ export const washFeature: Feature = (ctx) => {
       cv.addEventListener(
         'pointermove',
         (e) => {
-          if (e.pointerType === 'mouse' && !ending) setAimClient(e.clientX, e.clientY);
+          if (e.pointerType === 'mouse' && !ending)
+            setAimClient(e.clientX, e.clientY);
         },
         { signal },
       );
@@ -862,12 +1163,16 @@ export const washFeature: Feature = (ctx) => {
       (e) => {
         if (!active || ending || modalOpen()) return;
         if (e.code === 'Space') {
+          // Space belongs to a focused button or field: it presses it instead of spraying.
+          if (isControl(e.target)) return;
           e.preventDefault();
           if (e.repeat) return;
           if (ctx.settings().assisted) assistTap();
           else keySpray = true;
-        } else if (e.code === 'Comma' || e.code === 'BracketLeft') setSide(side - 1);
-        else if (e.code === 'Period' || e.code === 'BracketRight') setSide(side + 1);
+        } else if (e.code === 'Comma' || e.code === 'BracketLeft')
+          setSide(side - 1);
+        else if (e.code === 'Period' || e.code === 'BracketRight')
+          setSide(side + 1);
         else if (
           e.code === 'ArrowUp' ||
           e.code === 'ArrowDown' ||
@@ -884,6 +1189,7 @@ export const washFeature: Feature = (ctx) => {
       'keyup',
       (e) => {
         if (e.code === 'Space') {
+          if (!keySpray && isControl(e.target)) return;
           e.preventDefault();
           keySpray = false;
         } else arrows.delete(e.code);
@@ -891,6 +1197,7 @@ export const washFeature: Feature = (ctx) => {
       { signal },
     );
     const drop = () => {
+      flushAll();
       keySpray = false;
       btnSpray = false;
       ptrSpray = false;
@@ -939,14 +1246,27 @@ export const washFeature: Feature = (ctx) => {
   };
 
   /* ---------- leave ---------- */
+  function stopRevealVoices() {
+    for (const v of revealVoices) v.stop();
+    revealVoices.clear();
+  }
+
   function onLeave() {
     if (!active) return;
     active = false;
     stopAllSpray();
     wasSpraying = false;
     if (batcher.pending() > 0) flushAll();
+    // A zone reveal in flight is a state that is already true (the zone is clean): finish it, never freeze it half way.
+    for (const rt of rts.values()) {
+      const tw = rt.tween as
+        (Killable & { progress?: (v: number) => unknown }) | null;
+      if (tw?.progress) tw.progress(1);
+      else if (tw) finishReveal(rt);
+    }
     for (const tw of tweens) tw.kill();
     tweens.length = 0;
+    stopRevealVoices();
     voice?.stop();
     voice = null;
     voiceSurface = '';
@@ -967,7 +1287,11 @@ export const washFeature: Feature = (ctx) => {
     if (reduced()) gun.rotation.z = 0;
     else {
       gun.rotation.z = 0.5;
-      ctx.gsap.to(gun.rotation, { z: 0, duration: 0.7, ease: 'elastic.out(1, 0.35)' });
+      ctx.gsap.to(gun.rotation, {
+        z: 0,
+        duration: 0.7,
+        ease: 'elastic.out(1, 0.35)',
+      });
     }
     ctx.audio.play('tick');
   }
@@ -1012,7 +1336,8 @@ export const washFeature: Feature = (ctx) => {
     // Keyboard nudge.
     if (arrows.size > 0 && !ending) {
       const r = lay.visibleRect();
-      const speed = NUDGE_PER_SEC * Math.min(r.right - r.left, r.bottom - r.top);
+      const speed =
+        NUDGE_PER_SEC * Math.min(r.right - r.left, r.bottom - r.top);
       let dx = 0;
       let dy = 0;
       if (arrows.has('ArrowLeft')) dx -= 1;
@@ -1038,16 +1363,16 @@ export const washFeature: Feature = (ctx) => {
 
     // Fixed rate ray. Also runs while not spraying so the ring can warn about delicate parts.
     if (sampler.step(dt)) {
-      if (on && sweepFrom) {
+      if (on && hasSweep) {
         // A fast swipe on a slow frame must not leave gaps: walk the path in a few steps.
-        const dx = aim.x - sweepFrom.x;
-        const dy = aim.y - sweepFrom.y;
+        const dx = aim.x - sweepX;
+        const dy = aim.y - sweepY;
         const n = Math.min(5, Math.floor(Math.hypot(dx, dy) / 36));
         const ax = aim.x;
         const ay = aim.y;
         for (let k = 1; k <= n; k++) {
-          aim.x = sweepFrom.x + (dx * k) / (n + 1);
-          aim.y = sweepFrom.y + (dy * k) / (n + 1);
+          aim.x = sweepX + (dx * k) / (n + 1);
+          aim.y = sweepY + (dy * k) / (n + 1);
           doProbe();
           applyProbe();
         }
@@ -1057,9 +1382,11 @@ export const washFeature: Feature = (ctx) => {
       doProbe();
       if (on) {
         applyProbe();
-        sweepFrom = { x: aim.x, y: aim.y };
+        sweepX = aim.x;
+        sweepY = aim.y;
+        hasSweep = true;
         for (const rt of rts.values()) rt.dirt.commit();
-      } else sweepFrom = null;
+      } else hasSweep = false;
     }
     lay.setRing(aim.x, aim.y);
     lay.setRingState(
@@ -1114,13 +1441,20 @@ export const washFeature: Feature = (ctx) => {
           0.5,
         )
         .unproject(camera);
-      jetTip.copy(tmpA).sub(camera.position).normalize().multiplyScalar(0.55).add(camera.position);
+      jetTip
+        .copy(tmpA)
+        .sub(camera.position)
+        .normalize()
+        .multiplyScalar(0.55)
+        .add(camera.position);
       jet.update(jetTip, jetEnd, jetK, reduced() ? 0 : -simTime * 2.6);
     } else jet.update(jetTip, jetEnd, 0, 0);
 
     // Particles: update with the right pixel scale.
     if (canvasEl) {
-      const px = canvasEl.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+      const px =
+        canvasEl.height /
+        (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
       mist.setScale(px);
       sparkles.setScale(px);
     }
@@ -1149,14 +1483,18 @@ export const washFeature: Feature = (ctx) => {
   disposer.add(() => {
     sessionAbort?.abort();
     for (const tw of tweens) tw.kill();
+    shineTl?.kill();
+    if (shineMats) setShine(0);
     for (const rt of rts.values()) rt.tween?.kill();
+    stopRevealVoices();
     voice?.stop();
     layer?.destroy();
     zoneList?.destroy();
     active = false;
     gun.removeFromParent();
     for (const rt of rts.values()) rt.dirt.overlay.removeFromParent();
-    for (const m of [jet.mesh, puddle.mesh, mist.points, sparkles.points]) m.removeFromParent();
+    for (const m of [jet.mesh, puddle.mesh, mist.points, sparkles.points])
+      m.removeFromParent();
   });
 
   ctx.onFrame((dt) => frame(dt));

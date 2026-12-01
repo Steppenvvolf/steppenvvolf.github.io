@@ -21,20 +21,76 @@ import type {
   ProtectedPart,
 } from './bike.ts';
 import type { RunState } from '../state/types.ts';
+import { disposeGltf } from './room-glb.ts';
 
 export const BIKE_GLB_BYTES = 605428;
 
-/** Fetch and decode the GLB. `onProgress` gets 0..1 (bytes received while the download runs). */
-export function loadBikeGltf(
+/**
+ * Fetch and decode the GLB. `onProgress` gets 0..1 (bytes received while the
+ * download runs). The fetch stops with `signal`; a result that arrives after
+ * the abort is disposed and the promise rejects.
+ */
+export async function loadBikeGltf(
   url: string,
   onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
 ): Promise<GLTF> {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`${url} ${res.status}`);
+  const total = Number(res.headers.get('content-length')) || BIKE_GLB_BYTES;
+  let data: ArrayBuffer;
+  if (res.body) {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      onProgress(Math.min(0.99, got / total));
+    }
+    const all = new Uint8Array(got);
+    let at = 0;
+    for (const c of chunks) {
+      all.set(c, at);
+      at += c.length;
+    }
+    data = all.buffer;
+  } else {
+    data = await res.arrayBuffer();
+  }
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  return loader.loadAsync(url, (e) => {
-    const total = e.lengthComputable && e.total > 0 ? e.total : BIKE_GLB_BYTES;
-    onProgress(Math.min(0.99, e.loaded / total));
+  const base = url.slice(0, url.lastIndexOf('/') + 1);
+  const gltf = await loader.parseAsync(data, base);
+  if (signal?.aborted) {
+    disposeGltf(gltf);
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  return gltf;
+}
+
+/** Override the GLB leather by name: near black, a soft sheen, the studs (chrome) keep their shine. */
+function blackLeather(
+  old: THREE.Material,
+  shared: Map<THREE.Material, THREE.Material>,
+): THREE.Material {
+  const known = shared.get(old);
+  if (known) return known;
+  // Physical so the specular can be turned down: a warm pendant on glossy dark leather reads brown.
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: old.name,
+    color: new THREE.Color().setRGB(0.012, 0.011, 0.012),
+    roughness: 0.55,
+    metalness: 0,
+    specularIntensity: 0.05,
+    side: old.side,
   });
+  mat.userData.leatherBlack = true;
+  shared.set(old, mat);
+  old.dispose();
+  return mat;
 }
 
 /** Socket empty -> the INSTALL objective that makes the accessory appear. */
@@ -144,6 +200,7 @@ export function buildBikeFromGltf(
   const named = new Map<string, THREE.Object3D>();
   const accessories: { node: THREE.Object3D; objective: string }[] = [];
   let triangles = 0;
+  const leather = new Map<THREE.Material, THREE.Material>();
 
   root.updateMatrixWorld(true);
   root.traverse((o) => {
@@ -159,6 +216,9 @@ export function buildBikeFromGltf(
     m.receiveShadow = true;
     solids.push(m);
     disposer.track(m.geometry);
+    // The saddle leather is black in the concept and on the real bike (the file ships it dark brown).
+    if (!Array.isArray(m.material) && m.material.name === 'leather_dark_brown')
+      m.material = blackLeather(m.material, leather);
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     for (const mat of mats) {
       disposer.track(mat);
@@ -258,7 +318,13 @@ export function buildBikeFromGltf(
     const m = o as THREE.Mesh;
     if (!m.isMesh || m.userData.isOutline) return;
     for (let n: THREE.Object3D | null = m; n && n !== root; n = n.parent)
-      if (LOW_KEEP.has(n.name) || n.userData.accessory || n.userData.washZone)
+      if (
+        LOW_KEEP.has(n.name) ||
+        n.userData.accessory ||
+        n.userData.washZone ||
+        // Hiding a protected part would leave the wash ring warning over nothing (raycasts ignore .visible).
+        typeof n.userData.protected === 'string'
+      )
         return;
     bx.setFromObject(m).getSize(sz);
     if (Math.max(sz.x, sz.y, sz.z) < 0.2) small.push(m);

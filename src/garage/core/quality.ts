@@ -25,9 +25,26 @@ export function clampDt(dt: number, max = MAX_DT): number {
   return Math.min(dt, max);
 }
 
-export function effectiveDpr(deviceDpr: number, tier: QualityTier): number {
+/**
+ * Render scale on a software rasteriser (SwiftShader, llvmpipe) while the quality
+ * setting is `auto`. Nobody plays on one by choice, and it is fill bound, so a
+ * smaller backbuffer buys 2x frame rate. An explicit Low or High is never scaled.
+ */
+export const SOFTWARE_SCALE = 0.6;
+
+export function effectiveDpr(
+  deviceDpr: number,
+  tier: QualityTier,
+  software = false,
+): number {
   const d = Number.isFinite(deviceDpr) && deviceDpr > 0 ? deviceDpr : 1;
-  return Math.min(d, TIERS[tier].maxDpr);
+  const dpr = Math.min(d, TIERS[tier].maxDpr);
+  return software ? dpr * SOFTWARE_SCALE : dpr;
+}
+
+/** True for the renderer names of CPU rasterisers. */
+export function isSoftwareRendererName(name: string): boolean {
+  return /swiftshader|llvmpipe|software|softpipe/i.test(name);
 }
 
 export interface CapabilityHints {
@@ -35,6 +52,8 @@ export interface CapabilityHints {
   cores?: number;
   memoryGb?: number;
   maxTextureSize?: number;
+  /** A CPU rasteriser (SwiftShader, llvmpipe) was detected. */
+  software?: boolean;
 }
 
 /** First guess before any frame is measured. Never the user agent string. */
@@ -43,6 +62,7 @@ export function initialTier(
   hints: CapabilityHints,
 ): QualityTier {
   if (setting !== 'auto') return setting;
+  if (hints.software) return 'low';
   if (hints.maxTextureSize !== undefined && hints.maxTextureSize < 4096)
     return 'low';
   if (hints.memoryGb !== undefined && hints.memoryGb <= 2) return 'low';

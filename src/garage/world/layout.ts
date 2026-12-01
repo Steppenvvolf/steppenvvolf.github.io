@@ -42,7 +42,8 @@ const box = (
 export const COLLIDERS: readonly NamedAabb[] = [
   box('col_design_desk', -5, -3.9, -3.6, -1.8, 0.78),
   box('col_mech_bench', -5, -3.95, -0.6, 1.6, 0.9),
-  box('col_music_corner', -5, -4.1, 2.0, 3.8, 1.1),
+  box('col_tool_chest', -5, -4.42, -1.62, -0.78, 1.05),
+  box('col_music_corner', -5, -4.1, 2.0, 4.5, 1.1),
   box('col_washer', 4.05, 4.85, -1.45, -0.65, 0.7),
   box('col_bucket', 4.2, 4.65, -2.5, -2.05, 0.35),
   box('col_packing_bench', 3.95, 5, 0.7, 2.6, 0.9),

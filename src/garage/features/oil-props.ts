@@ -7,10 +7,19 @@
  * model with the same node names just works.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { FeatureContext } from './api.ts';
 import { PAL } from '../world/palette.ts';
+import {
+  buildBoxFilter,
+  buildCanister,
+  buildGearBottle,
+  buildOilBottle,
+  buildPan,
+  buildRatchet,
+  buildSlimFilter,
+} from './oil-models.ts';
+import type { ModelKit } from './oil-models.ts';
 
 const HALF_PI = Math.PI / 2;
 
@@ -86,6 +95,8 @@ export interface OilProps {
     open(): number;
     ring: THREE.Mesh;
     hole: THREE.Mesh;
+    /** Socket and ratchet head seated on the fastener (shown while it turns). */
+    tool: THREE.Object3D;
   };
   filters: {
     neu: FilterProp;
@@ -107,6 +118,11 @@ export interface OilProps {
   setTime(t: number): void;
   /** Hide everything that is only a prop (nothing of the bike is touched). */
   hideAll(): void;
+  /**
+   * Shader warm-up. warm(true) makes every prop drawable (tiny, never culled) so the next
+   * render compiles all programs; warm(false) puts everything back and hides the props.
+   */
+  warm(on: boolean): void;
 }
 
 /* ---------- builders ---------- */
@@ -323,61 +339,29 @@ export function createOilProps(ctx: FeatureContext): OilProps {
   };
   refresh();
 
+  /* ---------- models (built in oil-models.ts) ---------- */
+  const mk: ModelKit = {
+    std,
+    add: (parent, g, m, o) => mesh(parent, g, m, o),
+  };
+
   /* ---------- pan ---------- */
   const panGroup = new THREE.Group();
   panGroup.name = 'oil_pan';
   panGroup.visible = false;
   root.add(panGroup);
-  {
-    const { x, y, z } = PAN_SIZE;
-    const t = 0.014;
-    const parts: THREE.BufferGeometry[] = [
-      new THREE.BoxGeometry(x, t, z).translate(0, t / 2, 0),
-      new THREE.BoxGeometry(x, y, t).translate(0, y / 2, z / 2 - t / 2),
-      new THREE.BoxGeometry(x, y, t).translate(0, y / 2, -z / 2 + t / 2),
-      new THREE.BoxGeometry(t, y, z - 2 * t).translate(x / 2 - t / 2, y / 2, 0),
-      new THREE.BoxGeometry(t, y, z - 2 * t).translate(
-        -x / 2 + t / 2,
-        y / 2,
-        0,
-      ),
-    ];
-    const merged = mergeGeometries(parts, false);
-    for (const p of parts) p.dispose();
-    if (merged)
-      mesh(panGroup, merged, std(0x4d5a63, 0.5, 0.45), {
-        ink: true,
-        name: 'pan_body',
-      });
-    // A rim lip and a carry handle make the silhouette read as a pan from any angle.
-    mesh(
-      panGroup,
-      new THREE.BoxGeometry(0.1, 0.012, 0.03),
-      std(0x2f3a41, 0.6, 0.3),
-      { pos: [0, y - 0.006, -z / 2 - 0.012], ink: true },
-    );
-  }
-  const oilMat = std(OIL_COLOR, 0.25, 0.1);
-  const panOil = mesh(
-    panGroup,
-    new THREE.BoxGeometry(PAN_SIZE.x - 0.04, 0.004, PAN_SIZE.z - 0.04),
-    oilMat,
-    { name: 'pan_oil' },
-  );
-  panOil.castShadow = false;
-  panOil.visible = false;
+  const panModel = buildPan(mk, panGroup, PAN_SIZE, OIL_COLOR);
+  const panOil = panModel.oil;
   const setPanFill = (f: number) => {
     const v = Math.min(1, Math.max(0, f));
     panOil.visible = v > 0.01;
-    panOil.position.set(0, 0.014 + v * (PAN_SIZE.y - 0.03), 0);
+    panOil.position.set(
+      0,
+      panModel.fillLo + v * (panModel.fillHi - panModel.fillLo),
+      0,
+    );
   };
-  const panGhost = ghostOf(
-    new THREE.BoxGeometry(PAN_SIZE.x, PAN_SIZE.y, PAN_SIZE.z).translate(
-      0,
-      PAN_SIZE.y / 2,
-      0,
-    ),
-  );
+  const panGhost = ghostOf(geo(panModel.ghostGeo));
   root.add(panGhost);
 
   /* ---------- drain fastener ---------- */
@@ -404,6 +388,9 @@ export function createOilProps(ctx: FeatureContext): OilProps {
   mesh(head, new THREE.BoxGeometry(0.004, 0.006, 0.034), std(0x2a2118, 0.9), {
     pos: [-0.021, 0, 0],
   });
+  // The socket and ratchet head ride on the fastener while it is turned (axis +Y turned onto -X).
+  const ratchet = buildRatchet(mk, head);
+  ratchet.group.rotation.z = HALF_PI;
   const drainHole = mesh(
     drainGroup,
     new THREE.CylinderGeometry(0.02, 0.02, 0.004, 16),
@@ -422,8 +409,9 @@ export function createOilProps(ctx: FeatureContext): OilProps {
   drainGroup.add(drainRing);
   let drainOpenAmount = 0;
   const setDrainOpen = (f: number, turnRad: number) => {
-    const v = Math.min(1, Math.max(0, f));
-    drainOpenAmount = v;
+    // Above 1 is allowed: the fastener pops out a little further before it settles.
+    const v = Math.min(1.25, Math.max(0, f));
+    drainOpenAmount = Math.min(1, v);
     head.position.x = -0.04 * v;
     head.rotation.x = turnRad;
     drainHole.visible = v > 0.02;
@@ -442,81 +430,16 @@ export function createOilProps(ctx: FeatureContext): OilProps {
     return { group, spin };
   };
   const newF = filterGroup('oil_filter_new');
-  {
-    const { r, len } = FILTER;
-    const body = std(0xdb6a2c, 0.45, 0.15);
-    const dark = std(0x24201d, 0.7, 0.2);
-    const cream = std(0xe9d8b7, 0.7);
-    mesh(newF.spin, new THREE.CylinderGeometry(r, r, len, 24), body, {
-      rot: [HALF_PI, 0, 0],
-      pos: [0, 0, -len / 2],
-      ink: true,
-    });
-    mesh(
-      newF.spin,
-      new THREE.CylinderGeometry(r + 0.004, r + 0.004, 0.012, 24),
-      dark,
-      { rot: [HALF_PI, 0, 0], pos: [0, 0, -0.006] },
-    );
-    mesh(
-      newF.spin,
-      new THREE.CylinderGeometry(r * 0.7, r * 0.82, 0.014, 24),
-      body,
-      { rot: [HALF_PI, 0, 0], pos: [0, 0, -len - 0.005] },
-    );
-    // Stripe plus a grip tab: the stripe shows the spin.
-    mesh(
-      newF.spin,
-      new THREE.CylinderGeometry(r + 0.001, r + 0.001, 0.018, 24),
-      cream,
-      { rot: [HALF_PI, 0, 0], pos: [0, 0, -len * 0.62] },
-    );
-    mesh(newF.spin, new THREE.BoxGeometry(0.012, 0.012, 0.03), dark, {
-      pos: [0, r + 0.004, -len * 0.3],
-    });
-  }
+  buildCanister(mk, newF.spin, FILTER.r, FILTER.len, {
+    body: 0xdb6a2c,
+    band: 0xe9d8b7,
+    mark: 0x24201d,
+    dark: 0x24201d,
+  });
   const boxF = filterGroup('oil_filter_box');
-  {
-    mesh(
-      boxF.spin,
-      new RoundedBoxGeometry(0.092, 0.092, 0.1, 2, 0.012),
-      std(0x55583d, 0.6, 0.1),
-      { pos: [0, 0, -0.05], ink: true },
-    );
-    mesh(
-      boxF.spin,
-      new THREE.BoxGeometry(0.1, 0.1, 0.012),
-      std(0x24201d, 0.7),
-      { pos: [0, 0, -0.006] },
-    );
-    mesh(
-      boxF.spin,
-      new THREE.BoxGeometry(0.04, 0.012, 0.03),
-      std(0xe9d8b7, 0.7),
-      { pos: [0, 0.047, -0.07] },
-    );
-  }
+  buildBoxFilter(mk, boxF.spin);
   const slimF = filterGroup('oil_filter_slim');
-  {
-    mesh(
-      slimF.spin,
-      new THREE.CylinderGeometry(0.028, 0.028, 0.17, 6),
-      std(0x4c6a7a, 0.45, 0.2),
-      { rot: [HALF_PI, 0, 0], pos: [0, 0, -0.085], ink: true },
-    );
-    mesh(
-      slimF.spin,
-      new THREE.CylinderGeometry(0.036, 0.036, 0.012, 6),
-      std(0x24201d, 0.7),
-      { rot: [HALF_PI, 0, 0], pos: [0, 0, -0.006] },
-    );
-    mesh(
-      slimF.spin,
-      new THREE.CylinderGeometry(0.02, 0.02, 0.02, 6),
-      std(0xcf9f3c, 0.4, 0.6),
-      { rot: [HALF_PI, 0, 0], pos: [0, 0, -0.18] },
-    );
-  }
+  buildSlimFilter(mk, slimF.spin);
   const filterGhost = ghostOf(
     new THREE.CylinderGeometry(FILTER.r, FILTER.r, FILTER.len, 20)
       .rotateX(HALF_PI)
@@ -533,67 +456,10 @@ export function createOilProps(ctx: FeatureContext): OilProps {
     return g;
   };
   const oilB = bottleGroup('bottle_oil');
-  {
-    const body = std(0xd9a449, 0.35, 0.1);
-    mesh(oilB, new THREE.CylinderGeometry(0.04, 0.042, 0.15, 20), body, {
-      pos: [0, -0.115, 0],
-      ink: true,
-    });
-    mesh(oilB, new THREE.CylinderGeometry(0.018, 0.04, 0.03, 20), body, {
-      pos: [0, -0.025, 0],
-      ink: true,
-    });
-    mesh(oilB, new THREE.CylinderGeometry(0.016, 0.016, 0.032, 14), body, {
-      pos: [0, 0.016, 0],
-    });
-    mesh(
-      oilB,
-      new THREE.CylinderGeometry(0.02, 0.02, 0.014, 14),
-      std(0x24201d, 0.6),
-      { pos: [0, 0.036, 0] },
-    );
-    mesh(
-      oilB,
-      new THREE.CylinderGeometry(0.0425, 0.0425, 0.07, 20),
-      std(0xe9d8b7, 0.7),
-      { pos: [0, -0.115, 0] },
-    );
-    mesh(
-      oilB,
-      new THREE.CylinderGeometry(0.0432, 0.0432, 0.016, 20),
-      std(0xb64230, 0.6),
-      { pos: [0, -0.115, 0] },
-    );
-  }
+  const oilModel = buildOilBottle(mk, oilB);
   const gearB = bottleGroup('bottle_gear');
-  {
-    const body = std(0x4c6a7a, 0.4, 0.15);
-    mesh(gearB, new RoundedBoxGeometry(0.1, 0.13, 0.06, 2, 0.014), body, {
-      pos: [0, -0.095, 0],
-      ink: true,
-    });
-    mesh(gearB, new THREE.CylinderGeometry(0.016, 0.02, 0.03, 14), body, {
-      pos: [0, -0.015, 0.012],
-    });
-    mesh(
-      gearB,
-      new THREE.CylinderGeometry(0.02, 0.02, 0.014, 14),
-      std(0x24201d, 0.6),
-      { pos: [0, 0.006, 0.012] },
-    );
-    mesh(
-      gearB,
-      new THREE.TorusGeometry(0.022, 0.006, 8, 16, Math.PI * 1.4),
-      std(0x2f3a41, 0.6),
-      { pos: [0.03, -0.03, -0.012], rot: [0, 0, 0.5] },
-    );
-    mesh(gearB, new THREE.BoxGeometry(0.072, 0.05, 0.062), std(0xe9d8b7, 0.7), {
-      pos: [0, -0.105, 0],
-    });
-  }
-  const bottleGhost = ghostOf(
-    new THREE.CylinderGeometry(0.04, 0.042, 0.18, 16).translate(0, -0.1, 0),
-  );
+  buildGearBottle(mk, gearB);
+  const bottleGhost = ghostOf(geo(oilModel.ghostGeo));
   root.add(bottleGhost);
 
   /* ---------- filler cap ---------- */
@@ -687,6 +553,8 @@ export function createOilProps(ctx: FeatureContext): OilProps {
     });
   };
 
+  const warmCulled = new Map<THREE.Object3D, boolean>();
+
   return {
     root,
     anchors,
@@ -698,6 +566,7 @@ export function createOilProps(ctx: FeatureContext): OilProps {
       open: () => drainOpenAmount,
       ring: drainRing,
       hole: drainHole,
+      tool: ratchet.group,
     },
     filters: {
       neu: { group: newF.group, spin: newF.spin, len: FILTER.len },
@@ -723,6 +592,21 @@ export function createOilProps(ctx: FeatureContext): OilProps {
       drainStream.update(t);
       pourStream.update(t);
     },
+    warm(on) {
+      if (on) {
+        root.traverse((o) => {
+          warmCulled.set(o, o.frustumCulled);
+          o.frustumCulled = false;
+          o.visible = true;
+        });
+        root.scale.setScalar(1e-4);
+      } else {
+        root.scale.setScalar(1);
+        for (const [o, c] of warmCulled) o.frustumCulled = c;
+        warmCulled.clear();
+        this.hideAll();
+      }
+    },
     hideAll() {
       for (const o of [
         panGroup,
@@ -736,6 +620,7 @@ export function createOilProps(ctx: FeatureContext): OilProps {
         bottleGhost,
         drainRing,
         drainHole,
+        ratchet.group,
         capRing,
         capHole,
         splashMesh,

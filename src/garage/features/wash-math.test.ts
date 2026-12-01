@@ -7,6 +7,7 @@ import {
   classifySurface,
   coverage,
   createBatcher,
+  createDepthMap,
   createSampler,
   createThrottle,
   dirtLeft,
@@ -14,6 +15,12 @@ import {
   hasCell,
   makeDirtTemplate,
   paintClean,
+  pointVisibility,
+  rasterDepth,
+  reachWithOcclusion,
+  VIS_HIDDEN,
+  VIS_OUT,
+  VIS_VISIBLE,
   rasterizeCells,
   reachableCells,
   rebuildMask,
@@ -69,11 +76,21 @@ test('setCells counts each cell once and coverage follows', () => {
 
 test('worldPerUv recovers the metric of a stretched triangle', () => {
   // 2 m by 0.5 m quad mapped to the unit square.
-  const s = worldPerUv([0, 0, 0], [2, 0, 0], [0, 0.5, 0], [0, 0], [1, 0], [0, 1]);
+  const s = worldPerUv(
+    [0, 0, 0],
+    [2, 0, 0],
+    [0, 0.5, 0],
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  );
   assert.ok(s);
   assert.ok(Math.abs(s.du - 2) < 1e-9);
   assert.ok(Math.abs(s.dv - 0.5) < 1e-9);
-  assert.equal(worldPerUv([0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 0], [1, 0], [2, 0]), null);
+  assert.equal(
+    worldPerUv([0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 0], [1, 0], [2, 0]),
+    null,
+  );
 });
 
 test('brushRadiusUv keeps a round world footprint and clamps', () => {
@@ -141,10 +158,16 @@ test('foldUnreachable waits for 90 percent of what can be reached', () => {
   const reach = new Uint8Array(1024);
   for (let i = 0; i < 600; i++) reach[i] = 1;
   const local = emptyBytes(RES);
-  setCells(local, Array.from({ length: 500 }, (_, i) => i));
+  setCells(
+    local,
+    Array.from({ length: 500 }, (_, i) => i),
+  );
   // 500 of 600 = 83 percent: not yet.
   assert.equal(foldUnreachable(local, reach, RES, 0.9), local);
-  setCells(local, Array.from({ length: 50 }, (_, i) => 500 + i));
+  setCells(
+    local,
+    Array.from({ length: 50 }, (_, i) => 500 + i),
+  );
   const folded = foldUnreachable(local, reach, RES, 0.9);
   assert.notEqual(folded, local);
   // 550 reachable plus 424 hidden is more than the 85 percent threshold.
@@ -240,7 +263,10 @@ test('state integration: batches count cells once, normalize at the threshold, h
   setCells(bytes, brushCells(RES, 0.5, 0.5, 0.75, 0.75));
   s = apply(s, { type: 'WASH_SAMPLE', zone, bits: send() });
   assert.equal(zoneClean(s, cfg, zone), true);
-  assert.equal(popcount(decodeBits(s.wash[zone] as string, RES) as Uint8Array), 1024);
+  assert.equal(
+    popcount(decodeBits(s.wash[zone] as string, RES) as Uint8Array),
+    1024,
+  );
   // Spraying a clean zone again is harmless.
   s = apply(s, { type: 'WASH_SAMPLE', zone, bits: send() });
   assert.equal(zoneClean(s, cfg, zone), true);
@@ -263,7 +289,10 @@ test('sparse UV islands: uncovered cells start clean, the zone is still finishab
   const un = uncoveredCells(r);
   const unCount = un.reduce((a, b) => a + b, 0);
   const coveredCount = 1024 - unCount;
-  assert.ok(coveredCount > 100 && coveredCount < 250, `covered ${coveredCount}`);
+  assert.ok(
+    coveredCount > 100 && coveredCount < 250,
+    `covered ${coveredCount}`,
+  );
   // Without help the islands alone cannot reach the state threshold.
   const grid = emptyBytes(RES);
   for (let c = 0; c < 1024; c++) if (!un[c]) setCells(grid, [c]);
@@ -276,7 +305,10 @@ test('sparse UV islands: uncovered cells start clean, the zone is still finishab
   assert.equal(zoneClean(s, cfg, 'tank'), true);
   // Half of one island is not enough to hide behind the free cells.
   const partial = emptyBytes(RES);
-  setCells(partial, Array.from({ length: 30 }, (_, i) => i));
+  setCells(
+    partial,
+    Array.from({ length: 30 }, (_, i) => i),
+  );
   const mixed = orMask(partial, un);
   assert.ok(coverage(mixed, RES) < 1);
 });
@@ -289,4 +321,118 @@ test('conservative coverage counts a cell any triangle overlaps', () => {
   const r = rasterizeCells(RES, uv, pos, [0, 1, 2]);
   const n = r.covered.reduce((a, b) => a + b, 0);
   assert.ok(n > 10, `sliver touched ${n} cells`);
+});
+
+/* A camera at (0, 0, d) looking down -z with a 90 degree view: vp maps x/z, y/z. */
+const lookDownZ = (d: number): number[] => {
+  // column major: clip.x = x, clip.y = y, clip.w = d - z (distance in front of the camera)
+  const m = new Array(16).fill(0);
+  m[0] = 1;
+  m[5] = 1;
+  m[10] = 1;
+  m[11] = -1; // w = -z + d
+  m[15] = d;
+  return m;
+};
+
+test('depth map: a wall hides what is behind it, what is beside it stays visible', () => {
+  const vp = lookDownZ(5);
+  const map = createDepthMap(64, 64);
+  // A wall at z = 1 spanning x, y in [-1, 1].
+  const wall = [-1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1];
+  rasterDepth(map, vp, wall, [0, 1, 2, 0, 2, 3]);
+  assert.equal(
+    pointVisibility(map, vp, 0, 0, 1),
+    VIS_VISIBLE,
+    'the wall itself',
+  );
+  assert.equal(
+    pointVisibility(map, vp, 0, 0, -1),
+    VIS_HIDDEN,
+    'behind the wall',
+  );
+  assert.equal(
+    pointVisibility(map, vp, 3, 0, -1),
+    VIS_VISIBLE,
+    'beside the wall, nothing in front',
+  );
+  assert.equal(pointVisibility(map, vp, 0, 0, 9), VIS_OUT, 'behind the camera');
+  assert.equal(
+    pointVisibility(map, vp, 0, 0, 1, [-1, 1, -1, -0.5]),
+    VIS_OUT,
+    'outside the aimable area',
+  );
+});
+
+test('reachWithOcclusion: a hidden half is not reachable, the visible half is', () => {
+  // Floor quad at z = -1 (x, y in 0..1), facing the camera, UV = xy.
+  const pos = [0, 0, -1, 1, 0, -1, 1, 1, -1, 0, 1, -1];
+  const uv = [0, 0, 1, 0, 1, 1, 0, 1];
+  const idx = [0, 1, 2, 0, 2, 3];
+  const r = rasterizeCells(RES, uv, pos, idx);
+  const vp = lookDownZ(5);
+  const map = createDepthMap(96, 96);
+  // A blocker in front of the lower half (y from -0.1 to 0.5) at z = 0.
+  rasterDepth(
+    map,
+    vp,
+    [-0.2, -0.1, 0, 1.2, -0.1, 0, 1.2, 0.5, 0, -0.2, 0.5, 0],
+    idx,
+  );
+  const { reach, bySide } = reachWithOcclusion(r, [
+    { vp, map, eye: [0.5, 0.5, 5] },
+  ]);
+  let n = 0;
+  for (const c of reach) n += c;
+  assert.ok(n > 380 && n < 560, `about half reachable, got ${n}`);
+  assert.equal(bySide[0], n);
+  // Row 2 (y about 0.08) is hidden, row 28 (y about 0.9) is visible.
+  assert.equal(reach[2 * RES + 16], 0);
+  assert.equal(reach[28 * RES + 16], 1);
+});
+
+test('dirt template with a world raster: patchy, mud low, dust on top, deterministic, clean gaps', () => {
+  const size = 32;
+  // A vertical panel in the XY plane, x 0..0.4 and y 0.05..1.0 (v up), plus a horizontal top (y = 1).
+  const total = size * size;
+  const point = new Float32Array(total * 3);
+  const normal = new Float32Array(total * 3);
+  const covered = new Uint8Array(total).fill(1);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const c = y * size + x;
+      point[c * 3] = (x / size) * 0.4;
+      point[c * 3 + 1] = 0.05 + (y / size) * 0.95;
+      point[c * 3 + 2] = 0;
+      normal[c * 3 + 2] = 1;
+    }
+  covered[5] = 0;
+  const look = { weight: 1, raster: { res: size, point, normal, covered } };
+  const a = makeDirtTemplate(size, 9, look);
+  assert.deepEqual(makeDirtTemplate(size, 9, look), a);
+  assert.notDeepEqual(makeDirtTemplate(size, 10, look), a);
+  assert.equal(a[5 * 4], 0, 'an uncovered pixel carries no dirt');
+  let low = 0;
+  let high = 0;
+  let clearLow = 0;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const v = a[(y * size + x) * 4] as number;
+      if (y < 8) low += v;
+      if (y >= 24) high += v;
+      if (y < 16 && v < 120) clearLow++;
+    }
+  assert.ok(low > high * 1.15, `heavier low (${low}) than high (${high})`);
+  assert.ok(
+    clearLow > 40,
+    'patchy: light film only, with the gloss showing, between the mud',
+  );
+  const light = makeDirtTemplate(size, 9, { weight: 0.5, raster: look.raster });
+  let sum = 0;
+  let sumLight = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    sum += a[i] as number;
+    sumLight += light[i] as number;
+  }
+  assert.ok(sumLight < sum * 0.7, 'a lighter zone weight shows more metal');
 });

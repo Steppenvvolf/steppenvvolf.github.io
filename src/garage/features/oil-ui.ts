@@ -64,7 +64,9 @@ export interface OilUi {
   fx: HTMLElement;
   tray: HTMLElement;
   render(r: TrayRender): void;
+  /** Records the level; the DOM write happens in flush() (end of the frame), so reads stay before writes. */
   setLevel(level: number): void;
+  flush(): void;
   chipRect(part: PartId): DOMRect | null;
   trayRect(): DOMRect;
   holdEl: HTMLButtonElement;
@@ -273,6 +275,14 @@ export function createOilUi(
       for (const [p, c] of chips) if (!seen.has(p)) c.hidden = true;
     }
     matchEl.hidden = !r.matchShown;
+    // A hidden button cannot keep focus: hand it to the main button (or Back) before hiding.
+    if (!holdEl.hidden && !r.showHold && document.activeElement === holdEl) {
+      const panel = host.querySelector('.cth-focus');
+      const next =
+        panel?.querySelector<HTMLElement>('[data-step="do"]') ??
+        panel?.querySelector<HTMLElement>('[data-focus="back"]');
+      next?.focus({ preventScroll: true });
+    }
     holdEl.hidden = !r.showHold;
     stepsEl.replaceChildren(
       ...r.steps.map((s) => {
@@ -287,8 +297,15 @@ export function createOilUi(
     stepsEl.setAttribute('role', 'img');
   };
 
+  let pending = -1;
+  let shown = -1;
   const setLevel = (level: number) => {
-    const v = Math.min(1, Math.max(0, level));
+    pending = Math.min(1, Math.max(0, level));
+  };
+  const flush = () => {
+    if (pending < 0 || pending === shown) return;
+    const v = pending;
+    shown = v;
     fill.style.width = `${v * 100}%`;
     gauge.classList.toggle('is-full', v >= OIL_BAND.lo);
     // The spoken value changes in steps of five so a pour does not chatter.
@@ -419,6 +436,7 @@ export function createOilUi(
     hand,
     pop,
     chipPulse,
+    flush,
     destroy() {
       ctx.gsap.killTweensOf(fx.querySelectorAll('.oil-pop'));
       fx.remove();

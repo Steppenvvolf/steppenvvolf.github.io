@@ -34,7 +34,9 @@ export async function seed(
 ) {
   const payload = {
     run: JSON.stringify(run),
-    settings: settings ? JSON.stringify({ ...defaultSettings, ...settings }) : null,
+    settings: settings
+      ? JSON.stringify({ ...defaultSettings, ...settings })
+      : null,
     runKey: RUN_KEY,
     settingsKey: SETTINGS_KEY,
   };

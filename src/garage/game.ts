@@ -171,18 +171,28 @@ function buildGame(
   let roomRef: RoomHandle | null = null;
   let bikeRef: BikeHandle | null = null;
   let uiRef: Ui | null = null;
+  let environmentRef: { rebuild(): void } | null = null;
+  /** Asks the renderer to compile every program in the scene (set once the scene is built). */
+  let warmUp: (() => void) | null = null;
   const frameSubs = new Set<(dt: number, time: number) => void>();
+  /** Game frames simulated and drawn so far (read only through __cthFrames, used by E2E). */
+  let framesDrawn = 0;
   const runtime = createRuntime({
     container: root,
     signal,
     disposer,
     quality: settings.quality,
-    onFrame: (dt, time) => frame(dt, time),
+    onFrame: (dt, time) => {
+      framesDrawn++;
+      frame(dt, time);
+    },
     onResize: (w, h, dpr) => kit.setResolution(w * dpr, h * dpr),
     onTierChange: (tier, automatic) => {
       roomRef?.lights.setShadows(TIERS[tier].shadows);
       kit.setInkReduced(tier === 'low');
       if (bikeRef) setLowDetail(bikeRef.root, tier === 'low');
+      // Shadows on or off change the lit programs: compile them now, not on the next frame that needs them.
+      warmUp?.();
       if (automatic) uiRef?.toast(t('ui.quality.lowered'));
     },
     onHidden: () => {
@@ -198,6 +208,8 @@ function buildGame(
       if (playing) pause(t('ui.pause.contextLost'));
     },
     onContextRestored: () => {
+      // The reflection map lived in the lost context: render it again before the first frame back.
+      environmentRef?.rebuild();
       syncVisuals(store.getState());
       uiRef?.toast(t('ui.pause.contextRestored'));
     },
@@ -207,22 +219,19 @@ function buildGame(
   const { scene, camera, canvas } = runtime;
   canvas.setAttribute('aria-label', t('ui.canvas'));
 
-  // A software rasteriser (SwiftShader, llvmpipe) cannot afford the high tier: start on low when quality is auto.
-  if (settings.quality === 'auto') {
-    const gl = runtime.renderer.getContext();
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = info
-      ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
-      : '';
-    if (/swiftshader|llvmpipe|software/i.test(name)) runtime.setQuality('low');
-  }
-
   // Art bible look: ACES tone mapping, a static PMREM environment for the reflections.
   runtime.renderer.toneMapping = THREE.ACESFilmicToneMapping;
   runtime.renderer.toneMappingExposure = 1;
-  const envMap = applyEnvironment(runtime.renderer, scene, disposer);
+  const environment = applyEnvironment(runtime.renderer, scene, disposer);
+  const envMap = environment.texture();
+  environmentRef = environment;
 
-  const room = buildRoom(kit, disposer);
+  const room = buildRoom(kit, disposer, {
+    gltf: assets.room,
+    error: assets.roomError,
+    env: envMap,
+  });
+  root.dataset.room = room.root.userData.proxy ? 'proxy' : 'glb';
   roomRef = room;
   let glbBike: BikeHandle | null = null;
   let bikeNote = '';
@@ -657,6 +666,9 @@ function buildGame(
   function resume() {
     if (!paused) return;
     ui.modals.closeAll();
+    // closeAll also closed the end card that sat under the pause menu: a finished run shows it again.
+    if (store.getState().finaleCommitted && playing && !disposed && !endCard.isOpen())
+      showEndCard();
   }
 
   /* ---------- run lifecycle ---------- */
@@ -885,6 +897,19 @@ function buildGame(
     if (m.isMesh && !bike.root.getObjectById(m.id)) m.castShadow = false;
   });
 
+  // Shader warm-up. renderer.compile walks every material in the scene, hidden ones included (jet,
+  // puddle, mist and sparkle points, dirt overlays, oil stream), and the parallel compile extension
+  // keeps the main thread free, so the first spray or the first pour does not hitch on a compile.
+  warmUp = () => {
+    if (disposed) return;
+    try {
+      void runtime.renderer.compileAsync(scene, camera).catch(() => undefined);
+    } catch {
+      /* a failed warm-up only costs the first-use compile it was meant to avoid */
+    }
+  };
+  warmUp();
+
   /* ---------- art: accessories follow the INSTALL objectives ---------- */
   ctx.onState((s) => syncAccessories(bike.root, s));
 
@@ -920,6 +945,16 @@ function buildGame(
     });
     ui.announce(`${t('captions.end')} ${t(`routes.${s.route}.caption`)}`);
   };
+  // Near the end of the run, fetch the end panel art so the card is complete the moment it opens.
+  let endPreloaded = false;
+  ctx.onState((s) => {
+    if (endPreloaded) return;
+    const left = checklist(s, config).filter((r) => r.status !== 'done').length;
+    if (left <= 2) {
+      endPreloaded = true;
+      endCard.preload();
+    }
+  });
   ctx.onState((s) => {
     if (s.finaleCommitted && playing && !disposed) {
       if (!endCard.isOpen()) showEndCard();
@@ -941,13 +976,19 @@ function buildGame(
     delete root.dataset.mode;
   }
   function exit(reason: 'user' | 'complete' | 'error') {
+    // Leave a running focus session properly first, so a feature can send what it still holds.
+    if (session) endFocus(true);
     store.flush();
     dispose();
     opts.onExit(reason);
   }
 
   /* ---------- read-only render statistics (budgets are measured, not promised) ---------- */
-  const statsHost = root as HTMLElement & { __cthStats?: () => unknown };
+  const statsHost = root as HTMLElement & {
+    __cthStats?: () => unknown;
+    __cthFrames?: () => number;
+  };
+  statsHost.__cthFrames = () => framesDrawn;
   statsHost.__cthStats = () => {
     const info = runtime.renderer.info;
     const box = new THREE.Box3().setFromObject(bike.root);
@@ -1016,6 +1057,14 @@ function buildGame(
         .node('wheel_rear')
         .getWorldPosition(new THREE.Vector3())
         .z.toFixed(3),
+      seat: (() => {
+        const m = bike.find('seat') as THREE.Mesh | null;
+        const mesh = m && m.isMesh ? m : (m?.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined);
+        const mat = mesh?.material as THREE.MeshStandardMaterial | undefined;
+        return mat
+          ? { color: mat.color.getHexString(), roughness: mat.roughness, name: mat.name }
+          : null;
+      })(),
       accessories: (
         (bike.root.userData.accessories ?? []) as { node: THREE.Object3D }[]
       ).map((a) => ({ name: a.node.name, visible: a.node.visible })),
@@ -1023,6 +1072,7 @@ function buildGame(
   };
   disposer.add(() => {
     delete statsHost.__cthStats;
+    delete statsHost.__cthFrames;
   });
 
   /* ---------- go ---------- */

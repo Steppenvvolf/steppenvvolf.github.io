@@ -1,8 +1,12 @@
 /*
- * PROXY room: 10 x 9 x 3.8 m greybox with the nine zones as readable blockout
- * furniture. Everything here is placeholder geometry (listed in the asset
- * register). Static blocks are merged per material. Interactive and named
- * pieces stay separate so features can find them by name.
+ * The garage room. buildRoom() returns the art directed interior from
+ * room.glb (see room-glb.ts) when that file loaded and carries the node
+ * contract, and the procedural room below otherwise.
+ *
+ * Procedural room: 10 x 9 x 3.8 m greybox with the nine zones as readable
+ * blockout furniture, built from primitives. It is the fallback, so it keeps
+ * every node name. Static blocks are merged per material. Interactive and
+ * named pieces stay separate so features can find them by name.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -12,6 +16,8 @@ import { StaticBatch, createPartFactory, projectUvs } from './build.ts';
 import type { V3 } from './build.ts';
 import { PAL } from './palette.ts';
 import { POIS, ROOM, SHUTTER } from './layout.ts';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { buildRoomFromGltf } from './room-glb.ts';
 
 export interface PoiNode {
   id: string;
@@ -37,7 +43,49 @@ export interface RoomHandle {
 
 const HALF_PI = Math.PI / 2;
 
-export function buildRoom(kit: MaterialKit, disposer: Disposer): RoomHandle {
+export interface RoomSource {
+  /** The decoded room.glb, or null when it failed to load. */
+  gltf: GLTF | null;
+  /** Why it is null, for the console. */
+  error?: unknown;
+  /** Reflection map for polished metal props. */
+  env?: THREE.Texture | null;
+}
+
+/**
+ * The room the game uses. `root.userData.proxy` tells which one was built:
+ * false for the GLB interior, true for the procedural fallback.
+ */
+export function buildRoom(
+  kit: MaterialKit,
+  disposer: Disposer,
+  source?: RoomSource,
+): RoomHandle {
+  // The tiling texture sets are shared by both rooms and owned by this game instance.
+  for (const set of Object.values(kit.getTextures()))
+    for (const tex of [set.diff, set.nor, set.arm]) disposer.track(tex);
+  if (source?.gltf) {
+    try {
+      return buildRoomFromGltf(source.gltf, kit, disposer, { env: source.env });
+    } catch (err) {
+      console.warn(
+        '[garage] room.glb could not be used, building the procedural room.',
+        err,
+      );
+    }
+  } else if (source) {
+    console.warn(
+      '[garage] room.glb failed to load, building the procedural room.',
+      source.error,
+    );
+  }
+  return buildProceduralRoom(kit, disposer);
+}
+
+export function buildProceduralRoom(
+  kit: MaterialKit,
+  disposer: Disposer,
+): RoomHandle {
   const root = new THREE.Group();
   root.name = 'room';
   root.userData.proxy = true;

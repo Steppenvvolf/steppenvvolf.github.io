@@ -6,7 +6,9 @@ import {
   MAX_DT,
   TIERS,
   clampDt,
+  SOFTWARE_SCALE,
   effectiveDpr,
+  isSoftwareRendererName,
   initialTier,
 } from './quality.ts';
 
@@ -68,4 +70,14 @@ test('fault guard skips one bad frame but stops a repeating exception', () => {
   assert.equal(g.fail(), true, 'third in a row: stop, do not spin');
   g.reset();
   assert.equal(g.fail(), false);
+});
+
+test('a software rasteriser starts on low and renders at a reduced scale', () => {
+  assert.equal(initialTier('auto', { coarsePointer: false, software: true }), 'low');
+  assert.equal(initialTier('high', { coarsePointer: false, software: true }), 'high');
+  assert.equal(effectiveDpr(2, 'low', true), SOFTWARE_SCALE);
+  assert.equal(effectiveDpr(2, 'low', false), 1);
+  assert.ok(isSoftwareRendererName('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))'));
+  assert.ok(isSoftwareRendererName('llvmpipe (LLVM 15)'));
+  assert.ok(!isSoftwareRendererName('ANGLE (NVIDIA, NVIDIA GeForce RTX 3090 Direct3D11)'));
 });

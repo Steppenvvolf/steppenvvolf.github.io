@@ -16,8 +16,6 @@ import {
 } from './wash-helpers.ts';
 
 const SHOT = 'docs/garage/qa/m2';
-const anyDone = async (page: Page) =>
-  (await page.locator('[data-wash="zones"] li[data-state="done"]').count()) > 0;
 const maxPct = async (page: Page) =>
   Math.max(0, ...Object.values(await percents(page)));
 
@@ -142,7 +140,9 @@ test.describe('wash', () => {
     // Cosmetic re-spray is offered but never undoes anything.
     await expect(hud(page, 'prompt')).toHaveText(/Spray the bike again/);
     await takeGun(page, touch);
-    await expect(page.locator('[data-wash="zones"] li[data-state="done"]')).toHaveCount(6);
+    await expect(
+      page.locator('[data-wash="zones"] li[data-state="done"]'),
+    ).toHaveCount(6);
     await page.locator('[data-focus="back"]').click();
     expect((await savedWash(page))?.completed).toContain('wash');
   });
@@ -160,16 +160,38 @@ test.describe('wash', () => {
           covered: Number(li.dataset.covered),
           reach: Number(li.dataset.reach),
           free: Number(li.dataset.free),
+          // Cells each wash camera alone sees with real occlusion: front/right/rear/left.
+          sides: (li.dataset.reachSides ?? '').split('/').map(Number),
         }),
       ),
     );
-    console.log('wash cells (of 1024):', JSON.stringify(counts));
+    console.log(
+      'wash cells (of 1024, reach = seen by a camera with occlusion, sides = front/right/rear/left):',
+      JSON.stringify(counts),
+    );
     expect(counts).toHaveLength(6);
     for (const c of counts) {
       expect(c.covered + c.free).toBe(1024);
+      expect(c.sides).toHaveLength(4);
       expect(c.reach, `${c.zone} has reachable cells`).toBeGreaterThan(40);
-      // What can be sprayed plus the free cells must be able to pass the 85 percent bar.
-      expect((c.reach + c.free) / 1024).toBeGreaterThan(0.85);
+      expect(c.reach).toBeLessThanOrEqual(c.covered);
+      // A camera sees at most what the union sees, and the union is at least the best single side.
+      expect(Math.max(...c.sides)).toBeLessThanOrEqual(c.reach);
+      expect(c.sides.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(
+        c.reach,
+      );
+    }
+    // Spraying is completable without the tap path: the cells no camera can see fold in as soon as
+    // enough visible ones are clean, so the zone always reaches the 85 percent bar. `need` is that share.
+    for (const c of counts) {
+      const need =
+        (Math.ceil(0.85 * 1024) - c.free - (c.covered - c.reach)) / c.reach;
+      console.log(
+        `${c.zone}: ${((100 * c.reach) / c.covered).toFixed(0)} percent of covered cells seen by a camera, ${(
+          need * 100
+        ).toFixed(0)} percent of those must be sprayed`,
+      );
+      expect(need).toBeLessThanOrEqual(0.9);
     }
   });
 
@@ -213,18 +235,28 @@ test.describe('wash', () => {
       async () => {
         if (!shot && (await maxPct(page)) > 10) {
           shot = true;
-          await page.screenshot({ path: `${SHOT}/wash-desktop-6-spraying.png` });
+          await page.screenshot({
+            path: `${SHOT}/wash-desktop-6-spraying.png`,
+          });
         }
         return (await tankPct()) >= 35;
       },
       70_000,
     );
     expect(await tankPct()).toBeGreaterThanOrEqual(20);
-    // Sweep the whole bike too: the far side is behind the bike and must stay dirty.
+    // Sweep the whole bike too. The far side is behind the bike: its outer face cannot be reached from
+    // here, only the top surfaces of the left half that the right camera really sees (see the reach
+    // numbers). The game now runs 3x faster on software GL, so the sweep lays down many more samples.
     await mouseSweep(page, AREA.bike, async () => false, 25_000);
     const p = await percents(page);
-    expect(p.left_body).toBe(0);
-    expect(await anyDone(page)).toBe(false);
+    expect(
+      p.left_body,
+      'the hidden face of the left side stays dirty',
+    ).toBeLessThanOrEqual(25);
+    await expect(row(page, 'left_body')).not.toHaveAttribute(
+      'data-state',
+      'done',
+    );
     // Walk round to the left side and finish the tank there.
     await page.locator('[data-step="next"]').click();
     await page.locator('[data-step="next"]').click();
@@ -232,7 +264,10 @@ test.describe('wash', () => {
     const done = await mouseSweep(
       page,
       AREA.tankLeft,
-      () => row(page, 'tank').getAttribute('data-state').then((v) => v === 'done'),
+      () =>
+        row(page, 'tank')
+          .getAttribute('data-state')
+          .then((v) => v === 'done'),
       90_000,
     );
     expect(done, 'the tank reached 100 percent by spraying').toBe(true);
@@ -271,7 +306,9 @@ test.describe('wash', () => {
     const before = await percents(page);
     await page.mouse.down();
     await page.waitForTimeout(2500);
-    await expect(page.locator('.cth-caption')).toContainText('Use a cloth here.');
+    await expect(page.locator('.cth-caption')).toContainText(
+      'Use a cloth here.',
+    );
     await page.screenshot({ path: `${SHOT}/wash-desktop-8-blocked.png` });
     await page.mouse.up();
     expect(await percents(page)).toEqual(before);
@@ -324,7 +361,8 @@ test.describe('wash', () => {
       for (let pass = 0; Date.now() - t0 < 60_000 && !ok; pass++) {
         const y = y0 + ((pass * 18) % (vp.height * 0.3));
         for (let k = 0; k <= 12; k++) {
-          const x = dir > 0 ? x0 + ((x1 - x0) * k) / 12 : x1 - ((x1 - x0) * k) / 12;
+          const x =
+            dir > 0 ? x0 + ((x1 - x0) * k) / 12 : x1 - ((x1 - x0) * k) / 12;
           await touch('touchMove', [hold, pt(2, x, y)]);
           await page.waitForTimeout(45);
         }
@@ -339,7 +377,9 @@ test.describe('wash', () => {
       await touch('touchEnd', []);
     }
     // One side reaches the near half of a zone; the mouse test finishes a zone over two sides.
-    expect(ok, 'the hold button and a scene drag cleaned part of a zone').toBe(true);
+    expect(ok, 'the hold button and a scene drag cleaned part of a zone').toBe(
+      true,
+    );
     await page.screenshot({ path: `${SHOT}/wash-touch-7-zone-clean.png` });
   });
 
@@ -392,7 +432,8 @@ test.describe('wash', () => {
       await page.waitForTimeout(200);
       await page.mouse.up();
       await page.waitForTimeout(1500);
-      if ((await row(page, 'tank').getAttribute('data-state')) === 'done') break;
+      if ((await row(page, 'tank').getAttribute('data-state')) === 'done')
+        break;
     }
     await expect(row(page, 'tank')).toHaveAttribute('data-state', 'done');
   });

@@ -73,7 +73,10 @@ export function turnMove(
   cx: number,
   cy: number,
 ): TurnState {
-  if (Math.hypot(px - cx, py - cy) < cfg.deadZone) return s;
+  // Inside the dead zone the angle is meaningless. Forget the reference angle, so a swipe straight
+  // through the pivot cannot count as a half turn when the pointer comes out on the other side.
+  if (Math.hypot(px - cx, py - cy) < cfg.deadZone)
+    return s.last === null ? s : { last: null, rad: s.rad };
   const a = angleAround(px, py, cx, cy);
   if (s.last === null) return { last: a, rad: s.rad };
   const raw = wrapAngle(a - s.last);
