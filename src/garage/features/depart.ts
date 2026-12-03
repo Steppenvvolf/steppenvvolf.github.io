@@ -207,7 +207,6 @@ export const departFeature: Feature = (ctx) => {
     arc: false,
   };
   const ARC = new THREE.Vector3(-1.05, 1.95, 1.0);
-  let baseFov = camera.fov;
   const restPos = bike.root.position.clone();
   const restQuat = bike.root.quaternion.clone();
   const restOrder = bike.root.rotation.order;
@@ -318,17 +317,15 @@ export const departFeature: Feature = (ctx) => {
       ? t('preflight.instructionSigned')
       : r.ready
         ? t('preflight.instruction')
-        : // In the narrow column the page itself is the list: keep the line short so the page stays in view.
-          columnQuery.matches
-          ? t(
-              r.missing.length === 1
-                ? 'preflight.blockedShortOne'
-                : 'preflight.blockedShort',
-              {
-                count: r.missing.length,
-              },
-            )
-          : t('preflight.blocked', { list: card.missingText(r) });
+        : // The page itself is the list on every layout: the line only counts what is missing.
+          t(
+            r.missing.length === 1
+              ? 'preflight.blockedShortOne'
+              : 'preflight.blockedShort',
+            {
+              count: r.missing.length,
+            },
+          );
 
   /* ---------- clips ---------- */
   const clip = (
@@ -355,7 +352,8 @@ export const departFeature: Feature = (ctx) => {
     const stand = { p: 0 };
     const hands = { reach: 0 };
     own = true;
-    baseFov = camera.fov;
+    // The cockpit was authored at the framing FOV: the player's FOV setting does not apply here.
+    ctx.fov.framing(1);
     view.from = walkCam;
     view.to = camStand;
     view.k = 0;
@@ -418,7 +416,8 @@ export const departFeature: Feature = (ctx) => {
             [],
             1.25,
           )
-          .to(view, { k: 1, duration: 1.2, ease: 'power2.inOut' }, 1.25)
+          // About 114 degrees of view swing: 1.7 s sine (was 1.2 s power2.inOut, about 285 deg/s at the peak).
+          .to(view, { k: 1, duration: 1.7, ease: 'sine.inOut' }, 1.25)
           // Hands come up onto the grips as the rider settles, not before there is a rider.
           .call(
             () => {
@@ -428,7 +427,7 @@ export const departFeature: Feature = (ctx) => {
               cockpit.setSeated(true);
             },
             [],
-            2.15,
+            2.55,
           )
           .to(
             hands,
@@ -438,18 +437,18 @@ export const departFeature: Feature = (ctx) => {
               ease: 'back.out(1.6)',
               onUpdate: () => cockpit.setReach(hands.reach),
             },
-            2.15,
+            2.55,
           )
           .call(
             () => ctx.audio.playFx('slide', { pitch: 0.7, gain: 0.9 }),
             [],
-            2.3,
+            2.75,
           )
-          .to(view, { dip: 1, duration: 0.12, ease: 'power2.out' }, 2.4)
+          .to(view, { dip: 1, duration: 0.12, ease: 'power2.out' }, 2.85)
           .to(
             view,
             { dip: 0, duration: 0.5, ease: 'elastic.out(1, 0.5)' },
-            2.52,
+            2.97,
           );
       },
       () => {
@@ -515,8 +514,8 @@ export const departFeature: Feature = (ctx) => {
             k,
             {
               needle: 1,
-              duration: 0.5,
-              ease: 'power2.inOut',
+              duration: 0.7,
+              ease: 'sine.inOut',
               onUpdate: () => cockpit.setNeedle(k.needle),
             },
             0.2,
@@ -529,7 +528,7 @@ export const departFeature: Feature = (ctx) => {
               ease: 'power2.out',
               onUpdate: () => cockpit.setNeedle(k.needle),
             },
-            0.72,
+            0.92,
           )
           .to(
             k,
@@ -886,8 +885,8 @@ export const departFeature: Feature = (ctx) => {
         0;
     crank.shake = 0;
     if (own) {
-      camera.fov = baseFov;
-      camera.updateProjectionMatrix();
+      ctx.fov.framing(0);
+      ctx.fov.boost(0);
     }
     own = false;
     engine = null;
@@ -918,7 +917,11 @@ export const departFeature: Feature = (ctx) => {
       ends++;
       ctx.finale.release();
     }
-    cine.cover(false);
+    // stop() above cleared the ink: after a finished ride put it back and fade it under the end card.
+    if (finished && !reduced()) {
+      cine.cover(true);
+      cine.cover(false, 0.6);
+    } else cine.cover(false);
     rideDone = false;
   }
 
@@ -936,6 +939,8 @@ export const departFeature: Feature = (ctx) => {
         title: t('preflight.title'),
         instruction: line,
         steps: [],
+        // The walk-around page, the seat and the ride have their own layout: no small card.
+        mini: false,
         help: t('preflight.help'),
         onBack: () => ctx.focus.leave(),
       },
@@ -1043,7 +1048,9 @@ export const departFeature: Feature = (ctx) => {
     const run = engineOn
       ? 0.55 + 0.45 * Math.min(1, Math.max(0, (rig.rpm - 900) / 2200))
       : 0;
-    const tremble = still ? 0 : Math.max(run, crank.shake * 1.6);
+    // Camera shake has its own setting; reduced motion switches it off as well (and the rest of the ride motion).
+    const shaky = !still && ctx.settings().cameraShake;
+    const tremble = shaky ? Math.max(run, crank.shake * 1.6) : 0;
     if (seated) cockpit.shiver(tremble, time);
 
     if (own) {
@@ -1063,24 +1070,23 @@ export const departFeature: Feature = (ctx) => {
       camera.quaternion.slerpQuaternions(qA, qB, view.k);
       camera.position.y -= view.dip * 0.035;
       if (!still) {
-        const amp =
-          run * 0.0011 +
-          crank.shake * 0.004 +
-          rig.shake * 0.0035 +
-          rig.kick * 0.011;
+        const amp = shaky
+          ? run * 0.0011 +
+            crank.shake * 0.004 +
+            rig.shake * 0.0035 +
+            rig.kick * 0.011
+          : 0;
         camera.position.x += Math.sin(time * 53.1) * amp;
-        camera.position.y += Math.sin(time * 71.7 + 1.1) * amp + rig.bump;
+        camera.position.y +=
+          Math.sin(time * 71.7 + 1.1) * amp + (shaky ? rig.bump : 0);
         qRoll.setFromAxisAngle(
           fwd,
           Math.sin(time * 39.3) * amp * 0.9 + rig.lean * 0.5,
         );
         camera.quaternion.multiply(qRoll);
       }
-      const fov = baseFov + (still ? 0 : rig.fov);
-      if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov = fov;
-        camera.updateProjectionMatrix();
-      }
+      // The runtime owns the FOV (it follows resize, rotation and the setting); the speed kick is added on top.
+      ctx.fov.boost(still ? 0 : rig.fov);
     }
   });
 

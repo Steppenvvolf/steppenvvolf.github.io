@@ -216,6 +216,15 @@ export function createDepartWorld(ctx: FeatureContext): DepartWorld {
           float uc = clamp(uv.x, 0.04, 0.96);
           float u = mix(uc, um, smoothstep(0.24, 0.33, uv.y));
           vec3 c = texture2D(map, vec2(u, clamp(uv.y, 0.006, 0.994))).rgb;
+          // The painting ends its road in a hard straight edge against a sunlit concrete apron. On the
+          // ground that edge runs straight across the road the rider is on. The asphalt just above it is
+          // carried down over the apron, fading in over about a metre, so the road runs on to the
+          // drain at the door and reads as one surface (the verges at either side keep the apron).
+          // A blurred read (LOD bias): the one painted row is stretched down the apron, so the yellow line
+          // and the cracks must not smear into vertical streaks.
+          vec3 road = texture2D(map, vec2(u, 0.318), 4.0).rgb;
+          float onRoad = smoothstep(0.1, 0.15, u) * (1.0 - smoothstep(0.8, 0.86, u));
+          c = mix(c, road, smoothstep(0.215, 0.285, uv.y) * (1.0 - smoothstep(0.30, 0.318, uv.y)) * onRoad);
           // Nearer than the foot of the painting: the same concrete, without stretching one row of pixels.
           c = mix(uFoot, c, smoothstep(0.0, 0.06, uv.y));
           // Its top edge melts into the colour of the sky there, then a deep dusk overhead.

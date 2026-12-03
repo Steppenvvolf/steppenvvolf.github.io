@@ -1,12 +1,19 @@
 /*
  * The tool tray: dragging a chip out of the tray, the move threshold that
  * tells a drag from a tap, Escape / Q cancelling the held part before the
- * view is left, the 180 ms give-back, and the shared flights (snap in with a
- * small overshoot, back to the tray). All listeners hang on one
+ * view is left, the give-back, and the shared flights (snap in with a mild
+ * overshoot, glide back to the tray). All listeners hang on one
  * AbortController that is aborted when the drag ends AND when the session
  * ends, so nothing can outlive the focus view.
+ *
+ * Feedback (FEEDBACK-PLAN.md): a press on a chip clicks, a pick up lifts (shadow, sound, buzz),
+ * the target glows while a part that fits is near it (blocked cursor for one that does not), a
+ * drop that places snaps, a drop that does not glides home. Flight timings live in motion.ts:
+ * never faster than 0.5 m/s, a 0.42 s snap and a 0.4 s glide at least.
  */
 import * as THREE from 'three';
+import { feedback } from '../../feedback/hub.ts';
+import { MOTION, flightSeconds } from './motion.ts';
 import type { TaskSession } from './session.ts';
 import type { TaskView } from './view.ts';
 
@@ -39,6 +46,12 @@ export interface TrayHandlers<P extends string> {
   giveBack(d: Drag<P>): void;
   /** The held part changed: repaint the tray. */
   changed(): void;
+  /**
+   * Optional: true when `part` goes on the target of the move that is due now. With it the target
+   * glows as the part comes near (and refuses with a blocked cursor when it does not fit);
+   * without it no promise is made.
+   */
+  fits?(part: P): boolean;
 }
 
 export interface Tray<P extends string> {
@@ -56,26 +69,39 @@ export interface Tray<P extends string> {
   end(): void;
 }
 
+/** Flights started back to the tray, ever: a drop that started one did not place its part. */
+let homeFlights = 0;
+
 export function createTray<P extends string>(
   session: TaskSession,
   h: TrayHandlers<P>,
 ): Tray<P> {
   let drag: Drag<P> | null = null;
   let held: P | null = null;
+  let lifted = false;
+
+  const unlift = (placed: boolean) => {
+    if (!lifted) return;
+    lifted = false;
+    feedback().drop(placed);
+  };
 
   const end = () => {
     drag?.ac?.abort();
     drag = null;
+    unlift(false);
     if (held) {
       held = null;
       if (session.alive()) h.changed();
     }
   };
-  // The session ending aborts the listeners and forgets the drag without repainting a dead UI.
+  // Registered at set up, so it runs at the end of every session: the listeners are aborted and
+  // the drag is forgotten without repainting a dead UI.
   session.onEnd(() => {
     drag?.ac?.abort();
     drag = null;
     held = null;
+    unlift(false);
   });
 
   const cancel = () => {
@@ -85,6 +111,8 @@ export function createTray<P extends string>(
     end();
   };
 
+  const fitsNow = (part: P): boolean | null => (h.fits ? h.fits(part) : null);
+
   const onMove = (e: PointerEvent) => {
     const d = drag;
     if (!d || d.kind !== 'tray' || e.pointerId !== d.pointer) return;
@@ -92,8 +120,11 @@ export function createTray<P extends string>(
       if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8) return;
       d.moved = true;
       if (!h.begin(d)) return;
+      lifted = true;
+      feedback().lift(e.clientX, e.clientY);
     }
     h.move(d, e.clientX, e.clientY);
+    if (lifted) feedback().carry(e.clientX, e.clientY, fitsNow(d.part));
   };
 
   const onUp = (e: PointerEvent) => {
@@ -109,7 +140,9 @@ export function createTray<P extends string>(
       h.tap(part);
       return;
     }
+    const before = homeFlights;
     h.drop(d, x, y);
+    unlift(homeFlights === before);
     drag = null;
     held = null;
     if (session.alive()) h.changed();
@@ -128,7 +161,13 @@ export function createTray<P extends string>(
       drag = null;
     },
     chipDown(part, e) {
-      if (!session.alive() || session.busy > 0 || drag) return;
+      const chip = e.currentTarget instanceof Element ? e.currentTarget : null;
+      if (!session.alive() || drag) return;
+      if (session.busy > 0) {
+        // Something is still playing: a gentle "not now" on the chip, nothing is picked up.
+        feedback().wrong({ el: chip });
+        return;
+      }
       const a = new AbortController();
       drag = {
         kind: 'tray',
@@ -147,6 +186,7 @@ export function createTray<P extends string>(
         drag = null;
         return;
       }
+      feedback().press(e.clientX, e.clientY, { sound: true, el: chip });
       const opts = { signal: a.signal };
       window.addEventListener('pointermove', onMove, opts);
       window.addEventListener('pointerup', onUp, opts);
@@ -172,17 +212,20 @@ export function createTray<P extends string>(
 /* ---------- shared flights ---------- */
 
 export interface FlightKit {
-  /** Fly a prop to `to` with a small overshoot. */
+  /** Fly a prop to `to` with a mild overshoot. `dur` is a floor: the shared carry speed may make it longer. */
   snapIn(
     obj: THREE.Object3D,
     to: THREE.Vector3,
     done: () => void,
     dur?: number,
   ): ReturnType<TaskSession['tl']>;
-  /** Fly a prop back into its chip in 180 ms, then hide it. */
+  /**
+   * Glide a prop back into its chip, then hide it. The chip is tracked on every frame of the
+   * glide (the camera may still be moving), and the prop's own scale is restored at the end.
+   */
   backToTray(obj: THREE.Object3D, part: string, done?: () => void): void;
-  /** World point at a chip (or at the tray) at the depth of `ref`. */
-  trayPoint(ref: THREE.Vector3, part?: string): THREE.Vector3;
+  /** World point at a chip (or at the tray) at the depth of `ref`. Written into `out` when given. */
+  trayPoint(ref: THREE.Vector3, part?: string, out?: THREE.Vector3): THREE.Vector3;
 }
 
 export interface FlightSource {
@@ -195,7 +238,7 @@ export function createFlights(
   view: TaskView,
   src: () => FlightSource | null,
 ): FlightKit {
-  const trayPoint = (ref: THREE.Vector3, part?: string) => {
+  const trayPoint = (ref: THREE.Vector3, part?: string, out?: THREE.Vector3) => {
     const ui = src();
     const rc = part ? ui?.chipRect(part) : null;
     const tr = ui?.trayRect();
@@ -203,36 +246,51 @@ export function createFlights(
     const vr = view.rect();
     const cx = r ? r.left + r.width / 2 : vr.left + vr.width * 0.5;
     const cy = r ? r.top + r.height / 2 : vr.bottom - 30;
-    return view.pointerWorld(cx, cy, ref);
+    return view.pointerWorld(cx, cy, ref, out);
   };
   return {
     trayPoint,
-    snapIn(obj, to, done, dur = 0.15) {
+    snapIn(obj, to, done, dur = MOTION.snapS) {
       const line = session.tl();
       line.to(obj.position, {
         x: to.x,
         y: to.y,
         z: to.z,
-        duration: dur,
-        ease: 'back.out(2.6)',
+        duration: flightSeconds(obj.position.distanceTo(to), Math.max(dur, MOTION.snapS), 0.9),
+        ease: MOTION.snapEase,
       });
       line.eventCallback('onComplete', done);
       return session.run(line);
     },
     backToTray(obj, part, done) {
-      const to = trayPoint(obj.position, part);
+      homeFlights++;
+      const from = obj.position.clone();
+      const ref = obj.position.clone();
+      const to = trayPoint(ref, part, new THREE.Vector3());
+      const sx = obj.scale.x;
+      const sy = obj.scale.y;
+      const sz = obj.scale.z;
+      const dur = flightSeconds(from.distanceTo(to), MOTION.homeS, 1);
+      const shrinkFrom = Math.max(0, 1 - MOTION.homeShrinkS / dur);
+      const k = { t: 0 };
       const line = session.tl();
-      line.to(obj.position, {
-        x: to.x,
-        y: to.y,
-        z: to.z,
-        duration: 0.18,
-        ease: 'power2.out',
+      line.to(k, {
+        t: 1,
+        duration: dur,
+        ease: MOTION.homeEase,
+        onUpdate: () => {
+          // The chip is found again on every frame: the view may be moving under the glide.
+          trayPoint(ref, part, to);
+          obj.position.lerpVectors(from, to, k.t);
+          const u = line.time() / dur;
+          const s = u <= shrinkFrom ? 1 : 1 - 0.7 * ((u - shrinkFrom) / (1 - shrinkFrom));
+          obj.scale.set(sx * s, sy * s, sz * s);
+        },
       });
-      line.to(obj.scale, { x: 0.3, y: 0.3, z: 0.3, duration: 0.06 }, '>-0.02');
       line.eventCallback('onComplete', () => {
         obj.visible = false;
-        obj.scale.setScalar(1);
+        obj.scale.set(sx, sy, sz);
+        feedback().home();
         done?.();
       });
       session.run(line);

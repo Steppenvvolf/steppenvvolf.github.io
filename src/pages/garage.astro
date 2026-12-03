@@ -34,7 +34,7 @@ import facts from '../data/facts.json';
 
 <script>
   // Host side of the garage game. Nothing from the game (or the 3D engine) is
-  // requested until the visitor clicks the call to action.
+  // requested until the visitor punches through the wall or clicks the call to action.
   const cta = document.querySelector<HTMLButtonElement>('[data-garage-enter]');
   let open = false;
 
@@ -59,6 +59,12 @@ import facts from '../data/facts.json';
     }
     document.documentElement.classList.add('garage-lock', 'garage-open');
     document.body.appendChild(layer);
+    // Draw under the notch and the home bar while the game is up, so its safe-area insets mean something. Restored on close.
+    const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    const viewportBefore = viewportMeta?.getAttribute('content') ?? null;
+    if (viewportMeta && viewportBefore && !viewportBefore.includes('viewport-fit')) {
+      viewportMeta.setAttribute('content', viewportBefore + ', viewport-fit=cover');
+    }
 
     let handle: { dispose(): void } | null = null;
     let closed = false;
@@ -81,6 +87,7 @@ import facts from '../data/facts.json';
       layer.remove();
       for (const el of inerted) el.removeAttribute('inert');
       document.documentElement.classList.remove('garage-lock', 'garage-open');
+      if (viewportMeta && viewportBefore) viewportMeta.setAttribute('content', viewportBefore);
       life.abort();
       button.focus({ preventScroll: true });
     };
@@ -96,7 +103,7 @@ import facts from '../data/facts.json';
       const exit = document.createElement('button');
       exit.type = 'button';
       exit.className = 'btn btn--quiet';
-      exit.textContent = 'Back to the page';
+      exit.textContent = 'Exit to portfolio';
       exit.setAttribute('data-garage-host', 'exit');
       exit.addEventListener('click', close, { signal });
       if (failed) {
@@ -151,6 +158,10 @@ import facts from '../data/facts.json';
   }
 
   cta?.addEventListener('click', () => enterGarage(cta));
+  // Punching through the wall goes straight into the game; leaving it lands back on this page.
+  document.addEventListener('sv:wall-through', () => {
+    if (cta) enterGarage(cta);
+  });
 </script>
 
 <style is:global>

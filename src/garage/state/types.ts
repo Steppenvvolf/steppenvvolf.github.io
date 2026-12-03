@@ -222,11 +222,19 @@ export interface Settings {
   musicVolume: number;
   sfxVolume: number;
   lookSensitivity: number;
+  /** Look sensitivity of finger drags (touch), separate from the mouse. */
+  touchLookSensitivity: number;
   invertY: boolean;
   pointerLock: boolean;
   textScale: 1 | 1.15 | 1.3;
   reducedMotion: ReducedMotion;
+  /** Horizontal field of view in degrees, measured at 16:9. */
+  fov: number;
+  /** Camera shake in the ride-out. Separate from reduced motion. */
+  cameraShake: boolean;
   quality: QualitySetting;
   hints: boolean;
   assisted: boolean;
+  /** Short vibrations on touch devices (presses, ticks, a part seated). Ignored without a touch screen. */
+  haptics: boolean;
 }

@@ -5,6 +5,8 @@
  * is rebuilt from the committed state anyway), 'finish' ones are run to their
  * end so a half played reveal can never leave a part in a wrong look.
  * Cleanups registered with onEnd (tray listeners, held parts) run at the end.
+ * A cleanup registered while no session is running (at feature set up) runs at the end of EVERY
+ * session; one registered during a session runs once, at the end of that session.
  */
 import type { FeatureContext } from '../api.ts';
 
@@ -24,15 +26,25 @@ export interface TaskSession {
   signal(): AbortSignal | undefined;
   /** Number of things that are playing and must not be interrupted by a repaint. */
   busy: number;
-  hold(): void;
+  /**
+   * Hold busy. Without a timeline, pair it with release() in the clip's onComplete; note that a
+   * 'kill' clip that is killed never completes, so killAll() and end() reset busy to 0. With a
+   * timeline the hold is bound to it and let go by itself when the clip completes (checked in
+   * prune) or is killed (onInterrupt); do not also call release() for a bound hold.
+   */
+  hold(line?: Timeline): void;
   release(): void;
   /** A new timeline owned by the session. */
   tl(kind?: TlKind): Timeline;
-  /** Reduced motion: jump straight to the end of the timeline. */
+  /**
+   * Reduced motion: jump straight to the end of the timeline. A clip that finishes inside another
+   * clip's jump (an onComplete that starts the next gesture) is queued and finished right after it,
+   * never recursively.
+   */
   run(line: Timeline): Timeline;
   /** Drop finished timelines from the registry (cheap, safe to call every frame). */
   prune(): void;
-  /** Cleanup that runs once when the session ends. */
+  /** Cleanup at the end: of every session when registered at set up, of this session when registered during one. */
   onEnd(fn: () => void): void;
   start(): void;
   /** Finish the 'finish' timelines, kill the rest, abort listeners, run cleanups. */
@@ -45,13 +57,27 @@ export interface TaskSession {
 export function createSession(gsap: Gsap, reduced: () => boolean): TaskSession {
   let ac: AbortController | null = null;
   let cleanups: (() => void)[] = [];
+  // Registered before any session ran (feature set up): they belong to every session.
+  const always: (() => void)[] = [];
   const anims = new Set<Tracked>();
+  // Holds bound to a timeline (hold(line)): let go when the line completes or is killed.
+  const bound = new Set<Timeline>();
+  const letGo = (line: Timeline) => {
+    if (!bound.delete(line)) return;
+    s.busy = Math.max(0, s.busy - 1);
+  };
+  // Reduced motion jumps: a clip finished inside another clip's jump waits in this queue.
+  const jumps: Timeline[] = [];
+  let jumping = false;
   const s: TaskSession = {
     busy: 0,
     alive: () => ac !== null,
     signal: () => ac?.signal,
-    hold() {
+    hold(line) {
       s.busy++;
+      if (!line) return;
+      bound.add(line);
+      line.eventCallback('onInterrupt', () => letGo(line));
     },
     release() {
       s.busy = Math.max(0, s.busy - 1);
@@ -62,14 +88,26 @@ export function createSession(gsap: Gsap, reduced: () => boolean): TaskSession {
       return line;
     },
     run(line) {
-      if (reduced()) line.progress(1);
+      if (!reduced()) return line;
+      jumps.push(line);
+      if (jumping) return line;
+      jumping = true;
+      try {
+        // A bounded loop: a chain of clips that keeps starting new ones cannot spin forever.
+        for (let i = 0; i < 64 && jumps.length > 0; i++) jumps.shift()?.progress(1);
+        jumps.length = 0;
+      } finally {
+        jumping = false;
+      }
       return line;
     },
     prune() {
       for (const a of anims) if (a.line.totalProgress() >= 1) anims.delete(a);
+      for (const line of bound) if (line.totalProgress() >= 1) letGo(line);
     },
     onEnd(fn) {
-      cleanups.push(fn);
+      if (ac) cleanups.push(fn);
+      else always.push(fn);
     },
     start() {
       ac = new AbortController();
@@ -80,6 +118,7 @@ export function createSession(gsap: Gsap, reduced: () => boolean): TaskSession {
       for (const a of [...anims]) if (a.kind === 'finish') a.line.progress(1);
       for (const a of anims) a.line.kill();
       anims.clear();
+      bound.clear();
       s.busy = 0;
     },
     end() {
@@ -90,7 +129,7 @@ export function createSession(gsap: Gsap, reduced: () => boolean): TaskSession {
       cleanups = [];
       a.abort();
       s.killAll();
-      for (const fn of list) {
+      for (const fn of [...list, ...always]) {
         try {
           fn();
         } catch {

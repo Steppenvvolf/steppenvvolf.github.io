@@ -15,6 +15,7 @@
     "validate": "node --experimental-strip-types --no-warnings scripts/validate.mjs src && node --experimental-strip-types --no-warnings scripts/validate.mjs dist",
     "test:garage": "node --test 'src/garage/**/*.test.ts'",
     "test:e2e": "playwright test",
+    "test:e2e:fov": "E2E_FOV=60 playwright test s1.spec.ts s2.spec.ts de.spec.ts pack.spec.ts oil.spec.ts && E2E_FOV=110 playwright test s1.spec.ts s2.spec.ts de.spec.ts pack.spec.ts oil.spec.ts",
     "test:toggles": "node --experimental-strip-types --no-warnings scripts/test-toggles.mjs",
     "format:check": "prettier --check .",
     "format": "prettier --write .",

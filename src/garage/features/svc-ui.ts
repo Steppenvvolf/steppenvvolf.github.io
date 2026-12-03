@@ -7,6 +7,8 @@
  * that is removed when focus ends.
  */
 import type { FeatureContext } from './api.ts';
+import { createRatchetHand } from './task-kit/hand.ts';
+import { feedback } from '../feedback/hub.ts';
 
 export interface SvcPartInfo {
   /** Inner markup of a 48 x 48 SVG, drawn in currentColor. */
@@ -23,6 +25,8 @@ export interface SvcUiConfig {
   parts: Readonly<Record<string, SvcPartInfo>>;
   trayLabel: string;
   stepCountLabel(n: number, total: number): string;
+  /** The word after the count on a cylinder button ("0/3 done"). */
+  doneWord?: string;
   /** Number of target markers (the air cleaner shows two latches at once). */
   markers?: number;
   chipDown(part: string, e: PointerEvent): void;
@@ -88,7 +92,7 @@ export interface SvcUi {
   markers: readonly SvcMarker[];
   hand: {
     show(on: boolean): void;
-    move(x: number, y: number, deg: number, widthPx: number): void;
+    move(x: number, y: number, deg: number): void;
     isOn(): boolean;
   };
   pop(text: string, clientX: number, clientY: number): void;
@@ -155,10 +159,12 @@ export function createSvcUi(
           a.setAttribute('transform', dir === 1 ? 'rotate(0)' : 'scale(-1 1)');
         markerEl.classList.add('is-on');
         on = true;
+        feedback().target(markerEl, turn ? 'turn' : 'tap');
       },
       hide() {
         markerEl.classList.remove('is-on', 'is-hint', 'is-nudge');
         on = false;
+        feedback().untarget(markerEl);
       },
       move(x, y) {
         const tr = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
@@ -179,6 +185,7 @@ export function createSvcUi(
         markerEl.classList.remove('is-nudge');
         void markerEl.offsetWidth;
         markerEl.classList.add('is-nudge');
+        feedback().miss();
       },
       isOn: () => on,
     };
@@ -186,14 +193,11 @@ export function createSvcUi(
   const markers: SvcMarker[] = [];
   for (let i = 0; i < (cfg.markers ?? 1); i++) markers.push(makeMarker());
 
-  const handEl = el('div', 'svc-hand', attr('hand'));
-  const handImg = el('img');
-  handImg.src = '/garage/ui/hand-ratchet.webp';
-  handImg.alt = '';
-  handImg.draggable = false;
-  handImg.decoding = 'async';
-  handEl.append(handImg);
-  fx.append(handEl);
+  const ratchetHand = createRatchetHand({
+    fx,
+    className: 'svc-hand',
+    attrs: attr('hand'),
+  });
 
   /* ---------- board in the focus panel ---------- */
   const board = el('div', 'svc-board', { 'data-svc-key': key });
@@ -213,7 +217,7 @@ export function createSvcUi(
   const chips = new Map<string, HTMLButtonElement>();
   const makeChip = (part: string) => {
     const info = cfg.parts[part];
-    const b = el('button', `svc-chip${info?.worn ? ' is-worn' : ''}`, {
+    const b = el('button', `cth-btn cth-btn--tile svc-chip${info?.worn ? ' is-worn' : ''}`, {
       type: 'button',
       'data-tray': part,
       'aria-label': info?.long ?? part,
@@ -288,7 +292,7 @@ export function createSvcUi(
     cylEl.hidden = list.length === 0;
     cylEl.replaceChildren(
       ...list.map((c) => {
-        const b = el('button', 'svc-cyl', {
+        const b = el('button', 'cth-btn svc-cyl', {
           type: 'button',
           'data-cyl': c.side,
           'aria-pressed': String(c.active),
@@ -298,7 +302,7 @@ export function createSvcUi(
         const name = el('span');
         name.textContent = c.label;
         const n = el('b');
-        n.textContent = c.done ? '✓' : `${c.count}/${c.total}`;
+        n.textContent = c.done ? '✓' : `${c.count}/${c.total}${cfg.doneWord ? ` ${cfg.doneWord}` : ''}`;
         b.append(name, n);
         b.addEventListener('click', () => cfg.onCylinder?.(c.side), { signal });
         return b;
@@ -315,18 +319,7 @@ export function createSvcUi(
   };
 
   /* ---------- hand ---------- */
-  const SOCKET = { x: 35, y: 40 }; // the socket centre in the 600 x 599 sprite
-  const hand: SvcUi['hand'] = {
-    show(on) {
-      handEl.classList.toggle('is-on', on);
-    },
-    move(x, y, deg, widthPx) {
-      const s = widthPx / 600;
-      handEl.style.width = `${widthPx}px`;
-      handEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${deg.toFixed(2)}deg) translate(${(-SOCKET.x * s).toFixed(1)}px, ${(-SOCKET.y * s).toFixed(1)}px)`;
-    },
-    isOn: () => handEl.classList.contains('is-on'),
-  };
+  const hand: SvcUi['hand'] = ratchetHand;
 
   /* ---------- pops ---------- */
   const pop = (text: string, cx: number, cy: number) => {
@@ -392,6 +385,7 @@ export function createSvcUi(
     chipPulse,
     destroy() {
       ctx.gsap.killTweensOf(fx.querySelectorAll('.svc-pop'));
+      ratchetHand.destroy();
       fx.remove();
       board.remove();
     },

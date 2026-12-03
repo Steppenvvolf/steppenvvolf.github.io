@@ -236,8 +236,8 @@ export function createPackOverlay(
   const btnRotate = button(t('pack.rotate'), () => rotate(), { attrs: { 'data-pack': 'rotate', 'aria-keyshortcuts': 'R' } });
   const btnUndo = button(t('pack.undo'), () => undoLast(), { attrs: { 'data-pack': 'undo', 'aria-keyshortcuts': 'Control+Z' } });
   const btnUnpack = button(t('pack.unpack'), () => unpackSel(), { attrs: { 'data-pack': 'unpack', 'aria-keyshortcuts': 'Delete' } });
-  const btnAuto = button(t('pack.autoFitShort'), () => autoFit(), { attrs: { 'data-pack': 'auto', 'aria-label': t('pack.autoFit'), title: t('pack.autoFit') } });
-  const btnSecure = button(t('pack.secureShort'), () => secure(), { class: 'cth-btn--primary', attrs: { 'data-pack': 'secure', 'aria-label': t('pack.secure'), title: t('pack.secure') } });
+  const btnAuto = button(t('pack.autoFitShort'), () => autoFit(), { attrs: { 'data-pack': 'auto', 'aria-label': t('pack.autoFit') } });
+  const btnSecure = button(t('pack.secureShort'), () => secure(), { class: 'cth-btn--primary', attrs: { 'data-pack': 'secure', 'aria-label': t('pack.secure') } });
   const btnView = button(t('pack.viewBags'), () => toggleView(), { attrs: { 'data-pack': 'view', 'aria-pressed': 'false' } });
   const bar = h(
     'div',
@@ -252,6 +252,11 @@ export function createPackOverlay(
 
   const countEl = h('span', { class: 'pk-count', attrs: { 'data-pack': 'count' } });
   const back = button(t('pack.back'), () => hooks.close(), { attrs: { 'data-pack': 'back' } });
+  // The board opens as a small card (count, the selected item's line, Auto-fit and Secure); the toggle shows the whole board.
+  const more = button(t('ui.more'), () => setMini(!isMini()), {
+    class: 'cth-focus-more',
+    attrs: { 'data-pack': 'more', 'aria-expanded': 'false', title: t('ui.more.hint') },
+  });
   const left = h('div', { class: 'pk-left' }, bagsRow, rackRow);
   const right = h('div', { class: 'pk-right' }, secEss, secOpt, bar, bal, noticeEl);
   const scroll = h('div', { class: 'pk-scroll' }, h('div', { class: 'pk-cols' }, left, right));
@@ -261,10 +266,44 @@ export function createPackOverlay(
       class: 'pk',
       attrs: { 'data-pack': 'overlay', 'aria-label': t('pack.title') },
     },
-    h('header', { class: 'pk-head' }, h('h2', { class: 'pk-title', text: t('pack.title') }), countEl, back),
+    h('header', { class: 'pk-head' }, h('h2', { class: 'pk-title', text: t('pack.title') }), countEl, more, back),
     scroll,
   );
   root.append(el);
+  const isMini = () => el.classList.contains('pk--mini');
+  function setMini(on: boolean) {
+    el.classList.toggle('pk--mini', on);
+    more.setAttribute('aria-expanded', String(!on));
+    more.title = t(on ? 'ui.more.hint' : 'ui.less.hint');
+    more.textContent = t(on ? 'ui.more' : 'ui.less');
+    // A control that went out of sight cannot keep focus: the toggle takes it.
+    const a = document.activeElement;
+    if (on && a instanceof HTMLElement && el.contains(a) && a.getClientRects().length === 0)
+      more.focus({ preventScroll: true });
+  }
+  setMini(true);
+  more.focus({ preventScroll: true });
+  // Back to the small card on the next action in the view, and on Escape before Escape leaves.
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      const tg = e.target;
+      if (isMini() || !(tg instanceof Element) || !root.contains(tg)) return;
+      if (tg.closest('.pk, .cth-top, .cth-modals, .pk-drag')) return;
+      setMini(true);
+    },
+    { signal: sig, capture: true },
+  );
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || isMini() || root.querySelector('.cth-modals > *')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) setMini(true);
+    },
+    { signal: sig, capture: true },
+  );
 
   /* ---------- helpers ---------- */
   const installed = () => state().installed;
@@ -313,7 +352,8 @@ export function createPackOverlay(
     sel = { id, rotation: placed?.rotation ?? 0, cursor, cursorOn: false };
     if (cursor) cursor = clampCursor(cfg, d, { ...cursor, rotation: sel.rotation });
     sel.cursor = cursor;
-    const msg = t(d.allowedZoneType === 'worn' ? 'pack.selectedWorn' : 'pack.selectedHint', { name: nameOf(id) });
+    const touch = root.closest('.cth')?.classList.contains('cth--touch') ?? false;
+    const msg = t(d.allowedZoneType === 'worn' ? (touch ? 'pack.selectedWornTouch' : 'pack.selectedWorn') : touch ? 'pack.selectedHintTouch' : 'pack.selectedHint', { name: nameOf(id) });
     say(msg);
     ctx.ui.announce(msg);
     hooks.changed({ kind: 'select', id });
@@ -1051,7 +1091,6 @@ export function createPackOverlay(
               'data-item': d.id,
               'data-kind': d.required ? 'essential' : 'optional',
               'data-done': String(done),
-              title: nameOf(d.id),
               'aria-label': `${t('pack.itemLabel', { name: nameOf(d.id), w: String(f.w), h: String(f.h) })}, ${t(done ? 'pack.itemPacked' : 'pack.itemOnBench')}${d.required ? '' : `, ${t('pack.optionalTag')}`}`,
               'aria-pressed': String(sel?.id === d.id),
             },

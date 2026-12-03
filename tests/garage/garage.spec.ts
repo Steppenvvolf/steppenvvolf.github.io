@@ -14,6 +14,7 @@ import {
   sample,
   startNew,
   travel,
+  readLog,
 } from './helpers.ts';
 
 const isTouch = (name: string) => name === 'touch-landscape';
@@ -91,9 +92,35 @@ test.describe('host integration', () => {
     expect(state.inertSiblings).toEqual([]);
     expect(state.locked).toBe('hidden');
     expect(state.h1).toBe(1);
-    await expect(
-      page.getByText('Prototype art', { exact: false }).first(),
-    ).toBeVisible();
+    // The start card no longer carries the "Prototype art" note (decision G04a).
+    await expect(page.getByText('Prototype art', { exact: false })).toHaveCount(0);
+  });
+
+  test('punching through the wall opens the game; leaving lands back on the garage page', async ({
+    page,
+  }) => {
+    await page.goto('/garage/');
+    const stage = page.locator('#brick-wall .bw-stage');
+    await expect(stage).toBeVisible();
+    // Three hits, keyboard route (Enter on the focused wall), one swing at a time.
+    await stage.focus();
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(450);
+    }
+    await expect(page.locator('#brick-wall')).toHaveCount(0, { timeout: 10_000 });
+    await expect(game(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+    await expect(panel(page, 'start')).toBeVisible();
+    await page.locator('[data-start="exit"]').click();
+    await expectPageRestored(page);
+  });
+
+  test('skipping the wall shows the garage page and loads no game', async ({
+    page,
+  }) => {
+    await openPage(page);
+    await page.waitForTimeout(500);
+    await expect(page.locator('.garage-layer')).toHaveCount(0);
   });
 
   test('exit from the start screen and from pause restores the page', async ({
@@ -452,7 +479,11 @@ test.describe('play', () => {
     await expect(hud(page, 'live')).toContainText(
       'Service tasks added to the notebook',
     );
-    await expect(page.locator('[data-step="read"]')).toBeDisabled();
+    // The one action also opens the page; Escape closes it and the focus returns to the action.
+    await expect(panel(page, 'servicelog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel(page, 'servicelog')).toHaveCount(0);
+    await expect(page.locator('[data-step="read"]')).toBeFocused();
     await expect(hud(page, 'notebook')).toHaveText('Notebook 1/17');
 
     // N opens the notebook from the keyboard, Tab stays native.
@@ -514,6 +545,7 @@ test.describe('play', () => {
     await expect(hud(page, 'stick')).toBeHidden();
     await press('[data-step="read"]');
     await expect(hud(page, 'notebook')).toHaveText('Notebook 1/17');
+    await press('[data-log-close]');
     await press('[data-focus="back"]');
     await expect(game(page)).toHaveAttribute('data-mode', 'explore');
     await press('[data-hud="notebook"]');
@@ -542,7 +574,7 @@ test.describe('play', () => {
     const lines: Record<string, string> = {
       design_desk:
         "If it feels harder than it should, there's probably a better way.",
-      family_drawing: "The best things I build aren't things.",
+      family_drawing: 'This is who all of it is for.',
       notebook: 'Take care of what is yours to do. Let the road be the road.',
       map: 'Three ways out. Pick the one that feels right.',
       shelf: 'Sealed bottles and a flask. For after the ride.',
@@ -613,10 +645,10 @@ test.describe('play', () => {
 test.describe('pause, settings, save', () => {
   test('Q21: settings persist across a reload, independent from the run', async ({
     page,
-  }) => {
+  }, info) => {
     await openAndStart(page);
     await hud(page, 'pause').click();
-    await expect(panel(page, 'pause')).toContainText('Prototype art');
+    await expect(panel(page, 'pause')).not.toContainText('Prototype art');
     await page.locator('[data-pause="settings"]').click();
     await expect(panel(page, 'settings')).toBeVisible();
     await page.locator('[data-setting="textScale"]').selectOption('1.3');
@@ -654,9 +686,13 @@ test.describe('pause, settings, save', () => {
       'on',
     );
     await expect(page.locator('[data-setting="quality"]')).toHaveValue('low');
-    await expect(
-      page.locator('[data-setting="pointerLock"]'),
-    ).not.toBeChecked();
+    // Mouse look with pointer lock is a mouse option: it is not offered on a touch screen.
+    if (isTouch(info.project.name))
+      await expect(page.locator('[data-setting="pointerLock"]')).toHaveCount(0);
+    else
+      await expect(
+        page.locator('[data-setting="pointerLock"]'),
+      ).not.toBeChecked();
   });
 
   test('Q21: progress resumes after exit, New run and Restart ask first', async ({
@@ -665,7 +701,7 @@ test.describe('pause, settings, save', () => {
     await openAndStart(page);
     await travel(page, 'poi', 'service_log');
     await hud(page, 'prompt').click();
-    await page.locator('[data-step="read"]').click();
+    await readLog(page);
     await expect(hud(page, 'notebook')).toHaveText('Notebook 1/17');
     await page.locator('[data-focus="back"]').click();
     await exitFromPause(page);
@@ -728,7 +764,7 @@ test.describe('pause, settings, save', () => {
     // A dispatch alone (debounced write not done yet) must not claim "Saved".
     await travel(page, 'poi', 'service_log');
     await hud(page, 'prompt').click();
-    await page.locator('[data-step="read"]').click();
+    await readLog(page);
     await expect(saved).toHaveClass(/is-on/);
     await page.locator('[data-focus="back"]').click();
     // Now storage starts refusing writes.

@@ -19,12 +19,15 @@ const SHOT = 'docs/garage/qa/m2';
 const maxPct = async (page: Page) =>
   Math.max(0, ...Object.values(await percents(page)));
 
-/** Fractions of the viewport where parts of the bike sit from the right hand camera (desktop). */
+/**
+ * Fractions of the viewport where parts of the bike sit from the right hand camera (desktop).
+ * Measured on the hybrid bike (its tank is shorter than the tank of the Blender v3 bike and sits further left).
+ */
 const AREA = {
   bike: { x0: 0.36, x1: 0.82, y0: 0.3, y1: 0.66 },
-  tank: { x0: 0.54, x1: 0.67, y0: 0.4, y1: 0.49 },
-  tankLeft: { x0: 0.3, x1: 0.5, y0: 0.37, y1: 0.52 },
-  frontFender: { x0: 0.67, x1: 0.8, y0: 0.55, y1: 0.63 },
+  tank: { x0: 0.49, x1: 0.58, y0: 0.38, y1: 0.465 },
+  tankLeft: { x0: 0.4, x1: 0.54, y0: 0.37, y1: 0.5 },
+  frontFender: { x0: 0.63, x1: 0.72, y0: 0.5, y1: 0.57 },
 };
 type Area = (typeof AREA)['bike'];
 const px = (page: Page, a: Area) => {

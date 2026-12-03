@@ -339,7 +339,7 @@ export const dryFeature: Feature = (ctx) => {
     hudTime.textContent = d.complete
       ? t('dry.hudDone')
       : t('dry.hudLeft', { s: left });
-    hudFill.style.width = `${pct}%`;
+    hudFill.style.transform = `scaleX(${pct / 100})`;
     hudBar.setAttribute('aria-valuenow', String(pct));
     hudBar.setAttribute('aria-label', t('dry.hudLabel', { pct }));
     finishBtn.hidden = !showClock;

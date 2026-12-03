@@ -124,7 +124,7 @@ test('required copy from the design docs', () => {
   );
   assert.equal(
     en.story.family_drawing.line,
-    "The best things I build aren't things.",
+    'This is who all of it is for.',
   );
   assert.equal(
     en.story.notebook.line,

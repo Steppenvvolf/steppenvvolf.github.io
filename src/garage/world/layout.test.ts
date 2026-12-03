@@ -6,6 +6,7 @@ import {
   moveAndSlide,
 } from '../player/collision.ts';
 import {
+  BIKE_COLLIDER_MARGIN,
   COLLIDERS,
   PLAYER,
   POIS,
@@ -13,6 +14,7 @@ import {
   ROOM_BOUNDS,
   SPAWN,
   STATIONS,
+  collidersForBike,
   pitchToward,
   yawToward,
 } from './layout.ts';
@@ -146,4 +148,30 @@ test('yaw and pitch helpers face the target', () => {
     pitchToward(0, 1, 1.65, [0, 0.9, 0]) < 0,
     'a low target means looking down',
   );
+});
+
+test('the bike collider follows the measured bike, the other boxes stay', () => {
+  const fitted = collidersForBike(-0.524, 0.534, -1.178, 1.347);
+  const bike = fitted.find((c) => c.id === 'col_bike');
+  assert.ok(bike);
+  assert.ok(Math.abs(bike.minX - (-0.524 - BIKE_COLLIDER_MARGIN)) < 1e-9);
+  assert.ok(Math.abs(bike.maxX - (0.534 + BIKE_COLLIDER_MARGIN)) < 1e-9);
+  assert.ok(Math.abs(bike.minZ - (-1.178 - BIKE_COLLIDER_MARGIN)) < 1e-9);
+  assert.ok(Math.abs(bike.maxZ - (1.347 + BIKE_COLLIDER_MARGIN)) < 1e-9);
+  assert.equal(bike.height, COLLIDERS.find((c) => c.id === 'col_bike')?.height);
+  assert.equal(fitted.length, COLLIDERS.length);
+  for (const c of COLLIDERS)
+    if (c.id !== 'col_bike') assert.ok(fitted.includes(c), c.id);
+  // Every stand point is still free with the fitted box.
+  assert.equal(isSpotFree(SPAWN, PLAYER.radius, fitted, ROOM_BOUNDS), true);
+  for (const s of STATIONS)
+    assert.equal(isSpotFree(s, PLAYER.radius, fitted, ROOM_BOUNDS), true, s.id);
+  for (const p of POIS)
+    assert.equal(
+      isSpotFree(p.stand, PLAYER.radius, fitted, ROOM_BOUNDS),
+      true,
+      p.id,
+    );
+  // A broken measurement keeps the typed box.
+  assert.deepEqual(collidersForBike(NaN, 1, 0, 1), [...COLLIDERS]);
 });

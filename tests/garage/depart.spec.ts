@@ -202,15 +202,14 @@ test.describe('walk-around', () => {
 
     // Explicit copy in the panel, and nothing to start the bike with.
     await expect(instruction(page)).toContainText('No ignition yet');
+    // The page itself is the list on every layout: the line only counts what is missing.
+    await expect(instruction(page)).toContainText('10 things are missing');
+    await expect(instruction(page)).not.toContainText('Helmet');
     if (touch(info)) {
-      // Short landscape: the page sits in the panel column, the line only counts.
-      await expect(instruction(page)).toContainText('10 things are missing');
+      // Short landscape: the page sits in the panel column.
       await expect(
         page.locator('.cth-focus [data-depart="card"]'),
       ).toBeVisible();
-    } else {
-      await expect(instruction(page)).toContainText('Helmet is not worn');
-      await expect(instruction(page)).toContainText('Gloves are not worn');
     }
     await expect(main(page)).toHaveCount(0);
     const p = await probe(page);
@@ -250,10 +249,8 @@ test.describe('walk-around', () => {
       'Helmet is not worn',
     );
     await expect(card(page).locator('[data-missing="gloves"]')).toHaveCount(0);
-    if (!touch(info)) {
-      await expect(instruction(page)).toContainText('Helmet is not worn');
-      await expect(instruction(page)).not.toContainText('Gloves');
-    }
+    await expect(instruction(page)).toContainText('the page');
+    await expect(instruction(page)).not.toContainText('Helmet is not worn');
     await expect(main(page)).toHaveCount(0);
   });
 

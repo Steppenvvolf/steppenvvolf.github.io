@@ -46,6 +46,10 @@ export async function travel(page: Page, kind: 'station' | 'poi', id: string) {
   await expect(panel(page, 'stations')).toBeVisible();
   await page.locator(`[data-${kind}="${id}"]`).click();
   await expect(panel(page, 'stations')).toHaveCount(0);
+  // With a mouse the aim is the pointer, and the stand point faces the object at the centre of the view:
+  // park the pointer there, so the result does not depend on where the list button happened to be.
+  const vp = page.viewportSize();
+  if (vp) await page.mouse.move(vp.width / 2, vp.height / 2);
 }
 
 export async function exitFromPause(page: Page) {
@@ -213,4 +217,33 @@ export async function gameFrames(page: Page): Promise<number | null> {
       (HTMLElement & { __cthFrames?: () => number }) | null;
     return el?.__cthFrames ? el.__cthFrames() : null;
   });
+}
+
+/**
+ * Wait until the focus camera has arrived (read only hook `.cth.__cthCamera`).
+ * Task gestures attach on arrival and no input is accepted while the camera
+ * moves, so a test that starts a pointer gesture right after opening a task
+ * waits here first.
+ */
+export async function cameraArrived(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const el = document.querySelector('.cth') as
+            (HTMLElement & { __cthCamera?: () => { moving: boolean } }) | null;
+          return el?.__cthCamera ? !el.__cthCamera().moving : false;
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  // One more beat: the arrival callback runs inside the frame that finishes the move.
+  await page.waitForTimeout(100);
+}
+
+/** Read the service log from the focus panel: the one action commits INSPECT and opens the page, which is closed again here. */
+export async function readLog(page: Page) {
+  await page.locator('[data-step="read"]').click();
+  await page.locator('[data-log-close]').click();
+  await expect(page.locator('[data-panel="servicelog"]')).toHaveCount(0);
 }

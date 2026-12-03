@@ -3,65 +3,74 @@ export const DP_CSS = /* css */ `
 .dp-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .dp-layer > * { pointer-events: none; }
 
-/* ---------- walk-around chip (explore mode) ---------- */
+/* ---------- walk-around chip (explore mode): a sticker ---------- */
 .dp-chip {
-  position: absolute; right: calc(12px + var(--safe-r)); top: calc(64px + var(--safe-t));
+  position: absolute; right: calc(var(--sp-3) + var(--safe-r)); top: calc(64px + var(--safe-t));
   pointer-events: auto;
-  display: flex; align-items: center; gap: 0.5em;
-  font: inherit; font-weight: 700; color: #1d1b19; cursor: pointer;
-  background: var(--c-gold); border: 3px solid #131211; border-radius: 3px;
-  padding: 0.45em 0.8em; min-height: 44px;
-  box-shadow: 4px 4px 0 #131211;
+  display: flex; align-items: center; gap: var(--sp-2);
+  font: 700 var(--t-body) / 1.2 var(--f-body); color: var(--c-ink-2); cursor: pointer;
+  background: var(--c-gold); border: 3px solid var(--c-ink); border-radius: var(--r-ctl);
+  padding: var(--sp-2) var(--sp-3); min-height: 44px;
+  box-shadow: 4px 4px 0 var(--c-ink);
   transform: rotate(-1.5deg);
+  transition: transform var(--m-fast) var(--ease-out), box-shadow var(--m-fast) var(--ease-out);
 }
-.dp-chip:hover { background: #ffd95e; }
+@media (hover: hover) {
+  .dp-chip:hover { transform: rotate(-1.5deg) translate(-1px, -1px); box-shadow: 5px 5px 0 var(--c-ink); }
+}
+.dp-chip:active { transform: rotate(-1.5deg) translate(3px, 3px); box-shadow: 0 0 0 var(--c-ink); transition-duration: 60ms; }
 .dp-chip:focus-visible { outline: 3px solid var(--c-cream); outline-offset: 3px; }
-.dp-chip small { font-weight: 600; font-size: 0.8em; opacity: 0.8; }
+.dp-chip small { font-weight: 600; font-size: var(--t-label); }
 .dp-chip[hidden] { display: none; }
 .cth[data-mode='focus'] .dp-chip, .cth[data-mode='menu'] .dp-chip { display: none; }
 
 /* ---------- walk-around card: a page of the notebook ---------- */
+/* One line pitch for the ruled paper and the rows, so the text sits on the lines. */
 .dp-card {
-  position: absolute; right: calc(16px + var(--safe-r)); top: calc(60px + var(--safe-t));
-  width: min(24em, calc(100% - 32px)); max-height: calc(100% - 190px - var(--safe-t) - var(--safe-b));
+  --dp-fs: var(--t-body);
+  --dp-pitch: calc(var(--dp-fs) * 2);
+  position: absolute; right: calc(var(--sp-4) + var(--safe-r)); top: calc(60px + var(--safe-t));
+  width: min(24em, calc(100% - 32px));
+  /* The focus panel reports its live height (--cth-focus-h): the page stops above it, and scrolls when it must. */
+  max-height: calc(100% - 60px - var(--safe-t) - var(--cth-focus-h, 190px) - var(--sp-3));
   overflow: auto; pointer-events: auto;
-  color: #23201c; background: #f0e7d5;
+  font-size: var(--dp-fs);
+  color: var(--c-paper-ink); background: var(--c-paper);
   background-image:
     linear-gradient(90deg, transparent 2.05em, rgb(184 53 37 / 0.55) 2.05em, rgb(184 53 37 / 0.55) 2.17em, transparent 2.17em),
-    repeating-linear-gradient(180deg, transparent 0, transparent calc(2em - 2px), rgb(60 90 130 / 0.2) calc(2em - 2px), rgb(60 90 130 / 0.2) 2em);
-  border: 3px solid #131211; border-radius: 2px;
+    repeating-linear-gradient(180deg, transparent 0, transparent calc(var(--dp-pitch) - 2px), rgb(60 90 130 / 0.2) calc(var(--dp-pitch) - 2px), rgb(60 90 130 / 0.2) var(--dp-pitch));
+  background-position: 0 0, 0 var(--sp-3);
+  border: 3px solid var(--c-ink); border-radius: var(--r-paper);
   box-shadow: 6px 7px 0 rgb(11 10 9 / 0.75);
-  padding: 0.7em 0.9em 0.8em 2.7em;
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) 2.7em;
   transform: rotate(0.6deg); transform-origin: 100% 0;
   user-select: text; -webkit-user-select: text;
 }
 .dp-card h3 {
-  font-family: var(--f-display); font-weight: 400; font-size: 1.55em; line-height: 1.26;
-  letter-spacing: 0.03em; text-transform: uppercase; color: #131211; margin: 0;
+  font-family: var(--f-display); font-weight: 400; font-size: var(--t-h3); line-height: var(--dp-pitch);
+  letter-spacing: 0.03em; text-transform: uppercase; color: var(--c-ink); margin: 0;
 }
-.dp-card-intro { line-height: 2em; font-size: 0.95em; color: #3a352e; margin: 0; }
-.dp-card-intro[data-state='missing'] { color: #8f2619; font-weight: 700; }
+.dp-card-intro { line-height: var(--dp-pitch); font-size: var(--t-small); color: var(--c-paper-soft); margin: 0; }
+.dp-card-intro[data-state='missing'] { color: var(--c-paper-red); font-weight: 700; }
 .dp-rows { display: grid; }
-.dp-row { display: grid; grid-template-columns: 1.5em 1fr auto; align-items: start; column-gap: 0.35em; min-height: 2em; line-height: 2em; }
-.dp-mark { font-weight: 900; font-size: 1.1em; text-align: center; display: inline-block; }
-.dp-row[data-ok='true'] .dp-mark { color: #2f6b34; }
-.dp-row[data-ok='false'] .dp-mark { color: #b83525; }
+.dp-row { display: grid; grid-template-columns: 1.5em 1fr auto; align-items: start; column-gap: var(--sp-2); min-height: var(--dp-pitch); line-height: var(--dp-pitch); }
+.dp-mark { font-weight: 700; font-size: var(--t-body); text-align: center; display: inline-block; }
+.dp-row[data-ok='true'] .dp-mark { color: var(--c-ok-paper); }
+.dp-row[data-ok='false'] .dp-mark { color: var(--c-paper-red); }
 .dp-row-name { font-weight: 600; }
-.dp-row[data-ok='true'] .dp-row-name { color: #3a352e; }
-.dp-row-count { font-size: 0.85em; color: #5b5448; padding-right: 0.2em; }
-.dp-row-missing { grid-column: 2 / -1; font-size: 0.9em; line-height: 2.22em; color: #8f2619; font-weight: 600; }
+.dp-row[data-ok='true'] .dp-row-name { color: var(--c-paper-soft); }
+.dp-row-count { font-size: var(--t-label); color: var(--c-paper-soft); padding-right: var(--sp-1); }
+.dp-row-missing { grid-column: 2 / -1; font-size: var(--t-small); line-height: var(--dp-pitch); color: var(--c-paper-red); font-weight: 600; }
+/* The Go button is a .cth-btn--paper button: two whole lines tall, so the next row stays on its ruled line. */
 .dp-go {
   grid-column: 2 / -1; justify-self: start;
-  font: inherit; font-size: 0.9em; font-weight: 700; line-height: 1.2; cursor: pointer;
-  min-height: 36px; padding: 0.3em 0.7em; margin: 0.15em 0 0.45em;
-  color: #f0e7d5; background: #131211; border: 2px solid #131211; border-radius: 3px;
+  margin: calc((var(--dp-pitch) * 2 - 44px) / 2) 0;
+  font-size: var(--t-small);
 }
-.dp-go:hover { background: #b83525; border-color: #b83525; }
-.dp-go:focus-visible { outline: 3px solid #b83525; outline-offset: 2px; }
 .dp-stamp {
   position: absolute; right: 0.6em; bottom: 0.7em;
-  font-family: var(--f-display); font-size: 2.1em; letter-spacing: 0.08em; line-height: 1;
-  color: #2f6b34; border: 4px solid #2f6b34; border-radius: 6px; padding: 0.08em 0.3em 0.02em;
+  font-family: var(--f-display); font-size: var(--t-h2); letter-spacing: 0.08em; line-height: 1;
+  color: var(--c-ok-paper); border: 4px solid var(--c-ok-paper); border-radius: var(--r-panel); padding: 0.08em 0.3em 0.02em;
   transform: rotate(-11deg); opacity: 0.88; mix-blend-mode: multiply; pointer-events: none;
 }
 .dp-stamp[hidden] { display: none; }
@@ -71,11 +80,11 @@ export const DP_CSS = /* css */ `
   position: absolute; left: 50%; top: 34%;
   font-family: var(--f-display); font-size: clamp(2.4rem, 9vw, 6.5rem); line-height: 1; letter-spacing: 0.02em;
   color: var(--c-gold); white-space: nowrap;
-  -webkit-text-stroke: 3px #131211; paint-order: stroke fill;
-  text-shadow: 5px 6px 0 #131211, 9px 11px 0 var(--c-red);
+  -webkit-text-stroke: 3px var(--c-ink); paint-order: stroke fill;
+  text-shadow: 5px 6px 0 var(--c-ink), 9px 11px 0 var(--c-red);
   will-change: transform, opacity;
 }
-.dp-pop--small { font-size: clamp(1.5rem, 4.5vw, 3rem); -webkit-text-stroke-width: 2px; text-shadow: 3px 4px 0 #131211; }
+.dp-pop--small { font-size: clamp(1.5rem, 4.5vw, 3rem); -webkit-text-stroke-width: 2px; text-shadow: 3px 4px 0 var(--c-ink); }
 
 /* ---------- the ride ---------- */
 .dp-lines {
@@ -114,29 +123,31 @@ export const DP_CSS = /* css */ `
 
 /* Seated: the panel shrinks to a strip so the bars and the door stay in view. */
 .cth[data-depart='seat'] .cth-focus { background: linear-gradient(180deg, transparent, rgb(11 10 9 / 0.82) 38%); border-top: 0; padding-top: 22px; }
-.cth[data-depart='seat'] .cth-focus-title { text-shadow: 2px 2px 0 #131211; }
+.cth[data-depart='seat'] .cth-focus-title { text-shadow: 2px 2px 0 var(--c-ink); }
+/* The finale action is the hero of the screen. */
+.cth[data-depart='seat'] .cth-focus .cth-btn--primary { min-height: 64px; padding: var(--sp-2) var(--sp-5); font-size: var(--t-h3); }
 
-/* Short landscape: the focus panel is a column on the right. The page sits inside it, the action stays in reach. */
+/* The page inside the column (short landscape): the action stays in reach (the step row is pinned by the focus panel rules). */
 .cth-focus .dp-card {
+  --dp-fs: var(--t-small);
   position: relative; right: auto; top: auto; width: auto; max-height: none; overflow: visible;
-  font-size: 0.82em; padding: 0.4em 0.6em 0.5em 2.5em; box-shadow: 3px 4px 0 rgb(11 10 9 / 0.75);
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 2.5em; box-shadow: 3px 4px 0 rgb(11 10 9 / 0.75);
 }
-.cth-focus .dp-stamp { font-size: 1.7em; }
-.cth-focus:has(.dp-card) .cth-focus-steps { position: sticky; bottom: 0; z-index: 2; background: var(--c-panel); padding: 4px 0 8px; overflow: visible; min-height: 56px; }
-.cth-focus:has(.dp-card) .cth-focus-steps:empty { display: none; }
-.cth-focus:has(.dp-card) .cth-focus-text { font-size: 0.875em; line-height: 1.3; }
+.cth-focus .dp-stamp { font-size: var(--t-h3); }
+/* The page names the task: the panel title would only repeat it. */
+.cth[data-depart='walk'] .cth-focus-title { display: none; }
 @media (max-height: 450px) and (orientation: landscape) {
-  .dp-chip { top: calc(54px + var(--safe-t)); padding: 0.3em 0.7em; }
+  .dp-chip { top: calc(62px + var(--safe-t)); padding: var(--sp-1) var(--sp-3); }
   /* In the saddle the column would hide the right hand and half the door: back to a strip along the bottom. */
   .cth[data-depart='seat'] .cth-focus {
     left: 0; right: 0; top: auto; bottom: 0; width: auto; border-left: 0; overflow: visible;
-    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
-    padding: 20px calc(12px + var(--safe-r)) calc(8px + var(--safe-b)) calc(12px + var(--safe-l));
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3);
+    padding: 20px calc(var(--sp-3) + var(--safe-r)) calc(var(--sp-2) + var(--safe-b)) calc(var(--sp-3) + var(--safe-l));
   }
   .cth[data-depart='seat'] .cth-focus-head { flex: 0 0 auto; }
   .cth[data-depart='seat'] .cth-focus-head [data-focus='help'] { display: none; }
-  .cth[data-depart='seat'] .cth-focus-text { flex: 1 1 10em; font-size: 0.9em; text-shadow: 1px 1px 0 #131211; }
-  .cth[data-depart='seat'] .cth-focus-steps { flex: 0 0 auto; padding-bottom: 0; }
+  .cth[data-depart='seat'] .cth-focus-text { flex: 1 1 10em; text-shadow: 1px 1px 0 var(--c-ink); }
+  .cth[data-depart='seat'] .cth-focus-steps { flex: 0 0 auto; position: static; padding: 0; border-top: 0; background: none; }
   .dp-pop { font-size: clamp(2rem, 11vh, 4rem); }
 }
 `;

@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import type { Feature } from './api.ts';
-import { lockReason } from '../state/index.ts';
+import { lockReason, nextObjective } from '../state/index.ts';
 import type { RunState } from '../state/types.ts';
 import {
   OIL_STOP,
@@ -34,15 +34,17 @@ import {
   visualFor,
 } from './oil-model.ts';
 import type { CameraView, GestureId, OilStep, PartId } from './oil-model.ts';
-import { createOilProps } from './oil-props.ts';
+import { PAN_SIZE, createOilProps } from './oil-props.ts';
 import type { FilterProp } from './oil-props.ts';
 import { createOilUi } from './oil-ui.ts';
+import { feedback } from '../feedback/hub.ts';
 import type { OilUi } from './oil-ui.ts';
 import { createSession } from './task-kit/session.ts';
 import { advance, mainButtonPlan } from './task-kit/steps.ts';
 import { createView } from './task-kit/view.ts';
 import { createHints } from './task-kit/hints.ts';
 import { createTurner, turnCfg } from './task-kit/turn.ts';
+import { createHeldFollow } from './held-follow.ts';
 import type { TurnDef } from './task-kit/turn.ts';
 import { createFlights, createTray } from './task-kit/tray.ts';
 import type { Drag } from './task-kit/tray.ts';
@@ -56,15 +58,18 @@ const ZOOM = 1.4;
 const SIDE_OFFSET = new THREE.Vector3(-0.95, 0.26, -0.3);
 const SIDE_LOOK_DZ = 0.0;
 const SIDE_LOOK_DY = 0.0;
+/** Drain view: the model camera's direction turned this far about the vertical (see placeDrainCam). */
+const DRAIN_YAW = (-50 * Math.PI) / 180;
 
 /** Counter clockwise (dir -1) opens or removes, clockwise (dir 1) closes or tightens. */
 const TURNS: Partial<Record<GestureId, TurnDef>> = {
-  turn_drain_open: { cfg: turnCfg(-1, DRAIN_TOTAL), ticks: 9, hand: true },
-  unscrew_old: { cfg: turnCfg(-1, DRAIN_TOTAL), ticks: 9, hand: true },
-  turn_new: { cfg: turnCfg(1, 1.25 * Math.PI), ticks: 8, hand: false },
-  turn_drain_close: { cfg: turnCfg(1, DRAIN_TOTAL), ticks: 9, hand: true },
-  open_cap: { cfg: turnCfg(-1, Math.PI), ticks: 6, hand: false },
-  turn_cap_close: { cfg: turnCfg(1, Math.PI), ticks: 6, hand: false },
+  turn_drain_open: { cfg: turnCfg(-1, DRAIN_TOTAL), ticks: 9, hand: true, visualRad: DRAIN_TOTAL },
+  unscrew_old: { cfg: turnCfg(-1, DRAIN_TOTAL), ticks: 9, hand: true, visualRad: DRAIN_TOTAL },
+  turn_new: { cfg: turnCfg(1, 1.25 * Math.PI), ticks: 8, hand: false, visualRad: 1.25 * Math.PI },
+  turn_drain_close: { cfg: turnCfg(1, DRAIN_TOTAL), ticks: 9, hand: true, visualRad: DRAIN_TOTAL },
+  // The cap turns one to one with the gesture (setCapOpen: u * PI).
+  open_cap: { cfg: turnCfg(-1, Math.PI), ticks: 6, hand: false, visualRad: Math.PI },
+  turn_cap_close: { cfg: turnCfg(1, Math.PI), ticks: 6, hand: false, visualRad: Math.PI },
 };
 
 interface SavedNode {
@@ -97,6 +102,15 @@ export const oilFeature: Feature = (ctx) => {
     !bike.find('socket_pan')
   )
     return;
+  // The model's own drain bolt: the fastener prop replaces it (it turns and comes out).
+  const modelDrain = bike.find('oil_drain_bolt');
+  if (modelDrain) {
+    const was = modelDrain.visible;
+    modelDrain.visible = false;
+    ctx.disposer.add(() => {
+      modelDrain.visible = was;
+    });
+  }
 
   const props = createOilProps(ctx);
   const A = props.anchors;
@@ -144,15 +158,19 @@ export const oilFeature: Feature = (ctx) => {
     );
     tab.name = 'oil_filter_tab';
     tab.raycast = () => {};
-    // The old canister points along the local axis that faces -Z once the bike transform is applied.
+    // On the canister's side wall, along its axis (A.filterOut), on the side that faces the camera's way in.
     const box = new THREE.Box3().setFromObject(filterNode);
     const size = box.getSize(new THREE.Vector3());
-    const w = new THREE.Vector3(0, size.y * 0.5 + 0.002, -size.z * 0.3);
+    const centre = box.getCenter(new THREE.Vector3());
+    const out = A.filterOut;
+    const side = new THREE.Vector3(-1, 0.4, 0).addScaledVector(out, -out.dot(new THREE.Vector3(-1, 0.4, 0))).normalize();
+    // Radius: the box seen across the axis (a canister's wall), less a little so the tab sits on the wall.
+    const across = Math.min(size.x, size.y, size.z) * 0.5;
+    const w = centre.clone().addScaledVector(side, across + 0.002).addScaledVector(out, 0.012);
     filterNode.updateWorldMatrix(true, false);
-    const local = filterNode.worldToLocal(
-      new THREE.Vector3().copy(w).add(box.getCenter(new THREE.Vector3())),
-    );
-    tab.position.copy(local);
+    tab.position.copy(filterNode.worldToLocal(w));
+    const pq = filterNode.getWorldQuaternion(new THREE.Quaternion()).invert();
+    tab.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), out.clone().applyQuaternion(pq));
     filterNode.add(tab);
     ctx.disposer.add(() => tab.removeFromParent());
   }
@@ -245,42 +263,75 @@ export const oilFeature: Feature = (ctx) => {
   const snapPx = (k = 1) => snapRadiusPx(rectOf().width, rectOf().height) * k;
   const flights = createFlights(session, cam, () => ui);
   const trayPoint = flights.trayPoint;
+  const heldFollow = createHeldFollow();
 
   /* ---------- bike part visuals (all pure functions of a number) ---------- */
   const filterAxisSpin = new THREE.Quaternion();
   const AXIS_Z = new THREE.Vector3(0, 0, 1);
-  /** Unscrewing: spin about the canister axis and slide it out along -Z. p 0 (on) to 1 (loose). */
+  const NEG_Z = new THREE.Vector3(0, 0, -1);
+  const NEG_X = new THREE.Vector3(-1, 0, 0);
+  const localDir = new THREE.Vector3();
+  const parentQ = new THREE.Quaternion();
+  /** A world direction in the frame of `n`'s parent (the parts sit under rotated sockets on some files). */
+  const inParent = (n: THREE.Object3D, dir: THREE.Vector3) => {
+    localDir.copy(dir);
+    if (n.parent) localDir.applyQuaternion(n.parent.getWorldQuaternion(parentQ).invert());
+    return localDir.normalize();
+  };
+  /** The new canister is built along -Z from its mounting face: this turns that onto the model's axis. */
+  const filterQ = () => new THREE.Quaternion().setFromUnitVectors(NEG_Z, A.filterOut);
+  /** A point `d` metres out from the filter's mounting face along its axis. */
+  const atFilter = (d: number, out = new THREE.Vector3()) =>
+    out.copy(A.filterSocket).addScaledVector(A.filterOut, d);
+  /** Unscrewing: spin about the canister axis and slide it out along that axis. p 0 (on) to 1 (loose). */
   const setOldFilterPose = (p: number) => {
     const n = filterNode;
     if (n.parent !== savedFilter.parent) return;
-    filterAxisSpin.setFromAxisAngle(AXIS_Z, -p * DRAIN_TOTAL);
+    const ax = inParent(n, A.filterOut);
+    // Anticlockwise seen from the free end, one to one with the turn (DRAIN_TOTAL).
+    filterAxisSpin.setFromAxisAngle(ax, p * DRAIN_TOTAL);
     n.quaternion.copy(filterAxisSpin).multiply(savedFilter.quat);
-    n.position.copy(savedFilter.pos);
-    n.position.z -= 0.03 * p;
+    n.position.copy(savedFilter.pos).addScaledVector(ax, 0.03 * p);
   };
   const setDrain = (open: number, turn: number) => {
     props.drain.group.position.copy(A.drain);
+    // The fastener is built along local -X: turn that onto the seat's way out.
+    props.drain.group.quaternion.setFromUnitVectors(NEG_X, A.outward);
     props.drain.setOpen(open, turn);
   };
-  const capAside = new THREE.Vector3(0.07, 0, 0);
-  const AXIS_Y = new THREE.Vector3(0, 1, 0);
   const capQ = new THREE.Quaternion();
   const capQ2 = new THREE.Quaternion();
-  /** u 0 closed .. 1 open and lying beside the opening. Spin and lift first, then slide aside. */
+  const capAx = new THREE.Vector3();
+  const capTilt = new THREE.Vector3();
+  const capAside = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const smooth01 = (k: number) => k * k * (3 - 2 * k);
+  /**
+   * u 0 closed .. 1 open and lying beside the opening. The cap turns one to one with the gesture (half a
+   * turn, the turn's total) about its own axis (A.capAxis: up on a top filler, out of the side cover on
+   * R3) and backs out as it turns; over the last 30 percent it also moves aside and tips over.
+   */
   const setCapOpen = (u: number) => {
     const n = capNode;
     if (n.parent !== savedCap.parent) return;
-    const spin = clamp(u / 0.5, 0, 1);
-    const slide = clamp((u - 0.5) / 0.5, 0, 1);
-    n.position.copy(savedCap.pos);
-    n.position.y += 0.028 * (1 - slide) - 0.01 * slide;
-    n.position.addScaledVector(capAside, slide);
+    const v = clamp(u, 0, 1);
+    const slide = smooth01(clamp((v - 0.7) / 0.3, 0, 1));
+    capAx.copy(inParent(n, A.capAxis));
+    // Aside: across the axis, toward the ground for a side filler, toward +X for a top one.
+    const side = Math.abs(A.capAxis.y) < 0.7;
+    capAside.copy(side ? new THREE.Vector3(0, -1, 0) : new THREE.Vector3(1, 0, 0));
+    capAside.addScaledVector(A.capAxis, -capAside.dot(A.capAxis)).normalize();
+    capTilt.crossVectors(A.capAxis, side ? UP : new THREE.Vector3(0, 0, 1)).normalize();
+    n.position.copy(savedCap.pos)
+      .addScaledVector(capAx, 0.028 * Math.min(1, v / 0.7) + (side ? 0.03 : -0.01) * slide)
+      .addScaledVector(inParent(n, capAside).clone(), 0.07 * slide);
     capQ
-      .setFromAxisAngle(AXIS_Y, spin * Math.PI * 1.5)
-      .multiply(capQ2.setFromAxisAngle(AXIS_Z, -1.35 * slide));
+      .setFromAxisAngle(capAx, v * Math.PI)
+      .premultiply(capQ2.setFromAxisAngle(inParent(n, capTilt), -1.35 * slide));
     n.quaternion.copy(capQ).multiply(savedCap.quat);
     props.cap.hole.position.copy(A.cap);
-    props.cap.hole.visible = u > 0.45;
+    props.cap.hole.quaternion.setFromUnitVectors(UP, A.capAxis);
+    props.cap.hole.visible = v > 0.45;
   };
   const filterOf = (p: PartId): FilterProp | null =>
     p === 'filter_new'
@@ -319,6 +370,8 @@ export const oilFeature: Feature = (ctx) => {
     }
     needsSync = false;
     props.refresh();
+    // The prop stands in for the model's drain bolt (a tier switch may have shown it again).
+    if (modelDrain) modelDrain.visible = false;
     const v = visualFor(steps());
     // Old canister: on the engine, or gone.
     restore(savedFilter);
@@ -327,7 +380,7 @@ export const oilFeature: Feature = (ctx) => {
     const nf = props.filters.neu;
     nf.group.visible = v.newFilterOn;
     nf.group.position.copy(A.filterSocket);
-    nf.group.quaternion.identity();
+    nf.group.quaternion.copy(filterQ());
     nf.group.scale.setScalar(1);
     nf.spin.rotation.set(0, 0, 0);
     // Pan.
@@ -402,7 +455,7 @@ export const oilFeature: Feature = (ctx) => {
       case 'turn_drain_open':
       case 'turn_drain_close':
         return {
-          world: A.drain.clone().add(new THREE.Vector3(-0.03, 0, 0)),
+          world: A.drain.clone().addScaledVector(A.outward, 0.03),
           turn: true,
           dir,
         };
@@ -433,13 +486,13 @@ export const oilFeature: Feature = (ctx) => {
       case 'open_cap':
       case 'turn_cap_close':
         return {
-          world: A.cap.clone().add(new THREE.Vector3(0, 0.02, 0)),
+          world: A.cap.clone().addScaledVector(A.capAxis, 0.02),
           turn: true,
           dir,
         };
       case 'place_bottle':
         return {
-          world: A.cap.clone().add(new THREE.Vector3(0, 0.05, 0)),
+          world: A.neck.clone(),
           turn: false,
           dir,
         };
@@ -453,8 +506,8 @@ export const oilFeature: Feature = (ctx) => {
     if (part === 'pan') return A.panSpot.clone().setY(A.panSpot.y + 0.04);
     if (part === 'ratchet') return A.drain.clone();
     if (filterOf(part))
-      return A.filterSocket.clone().add(new THREE.Vector3(0, 0, -0.06));
-    if (bottleOf(part)) return A.cap.clone().add(new THREE.Vector3(0, 0.05, 0));
+      return atFilter(0.06);
+    if (bottleOf(part)) return A.neck.clone();
     return null;
   };
 
@@ -593,6 +646,7 @@ export const oilFeature: Feature = (ctx) => {
         break;
       case 'place_new':
         props.filters.ghost.position.copy(A.filterSocket);
+        props.filters.ghost.quaternion.copy(filterQ());
         props.filters.ghost.visible = true;
         break;
       case 'turn_drain_open':
@@ -601,12 +655,13 @@ export const oilFeature: Feature = (ctx) => {
         break;
       case 'open_cap':
       case 'turn_cap_close':
-        props.cap.ring.position.copy(A.cap).setY(A.cap.y + 0.012);
+        props.cap.ring.position.copy(A.cap).addScaledVector(A.capAxis, 0.012);
+        props.cap.ring.quaternion.setFromUnitVectors(AXIS_Z, A.capAxis);
         props.cap.ring.visible = true;
         break;
       case 'place_bottle': {
         const gh = props.bottles.ghost;
-        setBottle(gh, A.cap.clone().add(new THREE.Vector3(0, 0.05, 0)), 28);
+        setBottle(gh, A.neck.clone(), 28);
         gh.visible = true;
         break;
       }
@@ -634,11 +689,11 @@ export const oilFeature: Feature = (ctx) => {
     }
     audio.play('confirm');
     // One message: what happened, and where the view goes next.
-    const want = cameraFor(nextStep());
+    const want = viewFor(nextStep());
     const done = t(`oil.done.${step}`);
     ctx.ui.announce(
       want !== view
-        ? `${done} ${t(want === 'cap' ? 'oil.cameraCap' : 'oil.cameraSide')}`
+        ? `${done} ${t(want === 'cap' ? 'oil.cameraCap' : want === 'drain' ? 'oil.cameraDrain' : 'oil.cameraSide')}`
         : done,
     );
     return true;
@@ -686,7 +741,7 @@ export const oilFeature: Feature = (ctx) => {
     if (!live) return;
     if (needsSync || !animating()) syncBase();
     const next = nextStep();
-    const want = cameraFor(next);
+    const want = viewFor(next);
     if (want !== view) moveView(want);
     refresh();
   };
@@ -724,9 +779,42 @@ export const oilFeature: Feature = (ctx) => {
     sideCam.quaternion.copy(a.quaternion);
     sideCam.updateMatrixWorld(true);
   };
+  /**
+   * Under the engine for the drain fastener: the direction of the bike's `cam_oil_drain` (camera to target),
+   * aimed between the fastener and the pan and kept above the pan's rim (the model's camera sits near the floor).
+   */
+  const drainNode = bike.find('cam_oil_drain');
+  const drainCam = new THREE.Object3D();
+  const placeDrainCam = () => {
+    if (!drainNode) return;
+    drainNode.updateWorldMatrix(true, false);
+    const off = drainNode.getWorldPosition(new THREE.Vector3());
+    const tg = drainNode.userData.target as number[] | undefined;
+    const to = tg
+      ? bike.root.localToWorld(new THREE.Vector3(tg[0], tg[1], tg[2]))
+      : A.drain.clone();
+    off.sub(to);
+    const look = A.drain.clone().lerp(A.panSpot, 0.25);
+    // Lifted over the pan's rim, the model camera's line runs through the frame cradle (R3: the bolt
+    // was not visible at all). Turned 50 degrees toward the front, it sees under the cradle.
+    const flat = new THREE.Vector3(off.x, 0, off.z).applyAxisAngle(UP, DRAIN_YAW).setLength(0.45);
+    off.set(flat.x, off.y, flat.z);
+    off.y = Math.max(off.y, A.panSpot.y + PAN_SIZE.y + 0.04 - look.y);
+    const a = cam.anchor('cam_oil_drain_view', look, off, look);
+    drainCam.position.copy(a.position);
+    drainCam.quaternion.copy(a.quaternion);
+    drainCam.updateMatrixWorld(true);
+  };
+  /** The view a step wants on this bike: no `cam_oil_drain`, no drain view (the side view frames the fastener). */
+  const viewFor = (step: OilStep | null): CameraView => {
+    const v = cameraFor(step);
+    return v === 'drain' && !drainNode ? 'side' : v;
+  };
+  const camOf = (v: CameraView) =>
+    v === 'cap' ? capCam : v === 'drain' ? drainCam : sideCam;
   const moveView = (v: CameraView) => {
     view = v;
-    ctx.focus.moveCamera(v === 'cap' ? capCam : sideCam);
+    ctx.focus.moveCamera(camOf(v));
   };
   const { snapIn, backToTray } = flights;
 
@@ -744,8 +832,8 @@ export const oilFeature: Feature = (ctx) => {
         break;
       case 'turn_new': {
         const nf = props.filters.neu;
-        nf.group.position.copy(A.filterSocket);
-        nf.group.position.z -= 0.024 * (1 - p);
+        atFilter(0.024 * (1 - p), nf.group.position);
+        nf.group.quaternion.copy(filterQ());
         nf.spin.rotation.z = (1 - p) * -1.25 * Math.PI;
         break;
       }
@@ -793,6 +881,7 @@ export const oilFeature: Feature = (ctx) => {
     switch (g) {
       case 'turn_drain_open': {
         audio.playFx('clunk', { gain: 0.7, pitch: 1.2 });
+        feedback().drip(w);
         // The loose fastener jumps out a little further and settles back on its thread.
         if (!reduced()) {
           const k = { v: 1 };
@@ -838,16 +927,11 @@ export const oilFeature: Feature = (ctx) => {
         session.hold();
         const nf = props.filters.neu;
         const line = tl();
-        line.to(nf.group.position, {
-          z: A.filterSocket.z + 0.006,
-          duration: 0.06,
-          ease: 'power2.out',
-        });
-        line.to(nf.group.position, {
-          z: A.filterSocket.z,
-          duration: 0.12,
-          ease: 'bounce.out',
-        });
+        // A short press into the seat along the canister axis, then back.
+        const press = { d: 0 };
+        const placePress = () => atFilter(press.d, nf.group.position);
+        line.to(press, { d: -0.006, duration: 0.06, ease: 'power2.out', onUpdate: placePress });
+        line.to(press, { d: 0, duration: 0.12, ease: 'bounce.out', onUpdate: placePress });
         line.eventCallback('onComplete', () => {
           session.release();
           afterGesture(g);
@@ -949,7 +1033,7 @@ export const oilFeature: Feature = (ctx) => {
     const w = pointerWorld(x, y, d.ref);
     if (d.part === 'ratchet') {
       const r = ui?.fx.getBoundingClientRect();
-      ui?.hand.move(x - (r?.left ?? 0), y - (r?.top ?? 0), 0, handWidth());
+      ui?.hand.move(x - (r?.left ?? 0), y - (r?.top ?? 0), 0);
       return;
     }
     const o = d.obj;
@@ -958,7 +1042,7 @@ export const oilFeature: Feature = (ctx) => {
     if (b) setBottle(o, w, 28);
     else {
       w.add(d.offset);
-      o.position.lerp(w, 0.65);
+      heldFollow(o.position, w);
       if (d.part === 'pan')
         o.position.y = Math.max(o.position.y, A.panSpot.y + 0.1);
     }
@@ -1072,8 +1156,8 @@ export const oilFeature: Feature = (ctx) => {
       run(line);
     } else if (g === 'place_new') {
       const f = props.filters.neu;
-      const to = A.filterSocket.clone();
-      to.z -= 0.024;
+      const to = atFilter(0.024);
+      f.group.quaternion.copy(filterQ());
       f.spin.rotation.z = -1.25 * Math.PI;
       audio.playFx('clunk', { gain: 0.5 });
       snapIn(f.group, to, () => {
@@ -1082,7 +1166,7 @@ export const oilFeature: Feature = (ctx) => {
         afterGesture(g);
       });
     } else if (g === 'place_bottle') {
-      const at = A.cap.clone().add(new THREE.Vector3(0, 0.05, 0));
+      const at = A.neck.clone();
       setBottle(props.bottles.oil.group, o.position, 28);
       tiltObj.d = 28;
       const line = tl();
@@ -1123,6 +1207,7 @@ export const oilFeature: Feature = (ctx) => {
 
   /* ---------- rejections ---------- */
   const neutralReject = (msg: string, pulse = true) => {
+    feedback().wrong();
     audio.play('tick');
     ctx.ui.toast(msg);
     ctx.ui.announce(msg);
@@ -1247,6 +1332,7 @@ export const oilFeature: Feature = (ctx) => {
     session.hold();
     audio.playFx('slide', { gain: 0.8 });
     detachOld();
+    feedback().dust(filterNode.position);
     const to = trayPoint(filterNode.position, 'filter_old');
     const line = tl();
     // Anticipation: draw it a little up and out, then it goes.
@@ -1321,7 +1407,10 @@ export const oilFeature: Feature = (ctx) => {
     ui?.setLevel(0.66);
     audio.playFx('glug');
     pop(t('oil.pop.glug'), out);
-    let tickAcc = 0;
+    // Drain sounds on the timeline's clock (they counted frames: twice as many at 120 Hz).
+    let tick0 = -1;
+    let trickles = 0;
+    let glugs = 0;
     const line = tl();
     line.to(o, {
       front: 1,
@@ -1343,10 +1432,16 @@ export const oilFeature: Feature = (ctx) => {
             0.012 * (1 - 0.55 * (o.fill / Math.max(0.01, v.panFill))),
           );
           ui?.setLevel(o.lvl);
-          tickAcc += 1;
-          if (tickAcc % 7 === 0) audio.playFx('trickle');
-          if (tickAcc % 26 === 0)
+          if (tick0 < 0) tick0 = line.time();
+          const e = line.time() - tick0;
+          if (Math.floor(e / 0.117) > trickles) {
+            trickles = Math.floor(e / 0.117);
+            audio.playFx('trickle');
+          }
+          if (Math.floor(e / 0.433) > glugs) {
+            glugs = Math.floor(e / 0.433);
             audio.playFx('glug', { gain: 0.6, pitch: 1.1 });
+          }
         },
       },
       '>-0.04',
@@ -1398,15 +1493,11 @@ export const oilFeature: Feature = (ctx) => {
   };
 
   /* ---------- the refill pour ---------- */
-  const streamBottom = () => A.cap.clone().setY(A.cap.y + 0.004);
+  const streamBottom = () => A.cap.clone().addScaledVector(A.capAxis, 0.004);
   const tiltObj = { d: 28 };
   const applyTilt = () => {
     pour.tilt = tiltObj.d;
-    setBottle(
-      props.bottles.oil.group,
-      A.cap.clone().add(new THREE.Vector3(0, 0.05, 0)),
-      tiltObj.d,
-    );
+    setBottle(props.bottles.oil.group, A.neck.clone(), tiltObj.d);
   };
   const tiltTo = (
     line: ReturnType<typeof gsap.timeline>,
@@ -1437,15 +1528,12 @@ export const oilFeature: Feature = (ctx) => {
       if (!pour.holding) return;
       pour.streaming = true;
       props.pourStream.width(0.0105);
-      props.pourStream.span(
-        A.cap.clone().add(new THREE.Vector3(0, 0.05, 0)),
-        streamBottom(),
-      );
+      props.pourStream.span(A.neck.clone(), streamBottom());
       props.pourStream.front(1);
       props.pourStream.tail(0);
       props.pourStream.show(true);
       audio.playFx('glug');
-      pop(t('oil.pop.glug'), A.cap.clone().add(new THREE.Vector3(0, 0.06, 0)));
+      pop(t('oil.pop.glug'), A.neck.clone().add(new THREE.Vector3(0, 0.01, 0)));
     });
     run(b);
     refresh();
@@ -1548,7 +1636,10 @@ export const oilFeature: Feature = (ctx) => {
     const obj = kind === 'return_pan' ? props.pan.group : filterNode;
     const ref = obj.getWorldPosition(new THREE.Vector3());
     const w = pointerWorld(x, y, ref);
-    if (kind === 'lift_old') detachOld();
+    if (kind === 'lift_old') {
+      detachOld();
+      feedback().dust(ref);
+    }
     gsap.killTweensOf(obj.position);
     tray.adopt({
       kind,
@@ -1571,7 +1662,7 @@ export const oilFeature: Feature = (ctx) => {
     if (!d || !d.obj) return;
     d.moved = true;
     const w = pointerWorld(x, y, d.ref).add(d.offset);
-    d.obj.position.lerp(w, 0.7);
+    heldFollow(d.obj.position, w);
     if (d.kind === 'return_pan')
       d.obj.position.y = Math.max(d.obj.position.y, A.panSpot.y + 0.06);
   };
@@ -1645,10 +1736,6 @@ export const oilFeature: Feature = (ctx) => {
   };
 
   /* ---------- canvas gestures ---------- */
-  const handWidth = () => {
-    const r = rectOf();
-    return clamp(0.34 * Math.min(r.width, r.height), 150, 300);
-  };
 
   const nudge = (msg: string) => {
     ui?.marker.nudge();
@@ -1845,7 +1932,7 @@ export const oilFeature: Feature = (ctx) => {
         const g = currentGesture();
         const want = g ? turner.strokeDeg(g, turner.prog[g] ?? 0) : 0;
         handDeg = approach(handDeg, want, dt, 24);
-        ui.hand.move(p.x - fr.left, p.y - fr.top, handDeg, handWidth());
+        ui.hand.move(p.x - fr.left, p.y - fr.top, handDeg);
       }
     }
     if (needsSync && !animating()) settle();
@@ -1938,10 +2025,11 @@ export const oilFeature: Feature = (ctx) => {
     props.refresh();
     placeCapCam();
     placeSideCam();
-    view = cameraFor(nextStep());
+    placeDrainCam();
+    view = viewFor(nextStep());
     ctx.focus.begin({
       id: OIL_TASK,
-      cam: view === 'cap' ? capCam : sideCam,
+      cam: camOf(view),
       panel: {
         title: t('oil.title'),
         instruction: gestureText(currentGesture(), nextStep()),
@@ -1978,7 +2066,11 @@ export const oilFeature: Feature = (ctx) => {
   /* ---------- state ---------- */
   const flushAfterLog = () => {
     afterLog = false;
-    if (nextStep() === OIL_STEPS[0]) {
+    // Only the task the objective line names speaks after the log, or a later feature overwrites it.
+    if (
+      nextStep() === OIL_STEPS[0] &&
+      nextObjective(store.getState(), config) === OIL_TASK
+    ) {
       ctx.ui.caption(t('oil.afterLog'), 7000);
       ctx.flashRegions(['engine'], 9);
     }

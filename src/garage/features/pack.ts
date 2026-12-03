@@ -45,7 +45,7 @@ export const packFeature: Feature = (ctx) => {
   };
 
   const props = createItemProps(ctx, BENCH_Y);
-  const fill = createBikeFill(ctx, dimsOf);
+  const fill = createBikeFill(ctx);
   const station = createFlaskStation(ctx, SHELF);
   const view0: { v: TaskView | null } = { v: null };
 
@@ -82,13 +82,16 @@ export const packFeature: Feature = (ctx) => {
       p.group.visible = false;
       return;
     }
-    const tl = gsap.timeline({ onComplete: () => void (p.group.visible = false) });
+    // The hide sits on the last tween, not the timeline: showProp's killTweensOf then cancels it too
+    // (a timeline onComplete still fired after its tweens were killed and hid a shown item).
+    const tl = gsap.timeline();
     tl.to(p.group.scale, { x: 1.14, y: 0.72, z: 1.14, duration: 0.07, ease: 'power1.out' }).to(p.group.scale, {
       x: 0.01,
       y: 0.01,
       z: 0.01,
       duration: 0.16,
       ease: 'power2.in',
+      onComplete: () => void (p.group.visible = false),
     });
   };
   const showProp = (p: ItemProp, animate: boolean) => {
@@ -340,7 +343,7 @@ function setupFlask(d: FlaskDeps) {
     return BOTTLES.find((b) => b.id === id)?.liquid ?? null;
   };
   const nameOf = (id: string) =>
-    id === 'water' ? t('flask.water') : t(`flask.bottle${id.charAt(0).toUpperCase()}${id.slice(1)}`);
+    id === 'water' ? t('flask.water') : t(`bottles.${id}.name`);
   const benchFlask = props.items.get('flask');
   const applyLiquid = (id: Choice) => {
     const c = liquidOf(id);
@@ -475,6 +478,8 @@ function setupFlask(d: FlaskDeps) {
       return;
     }
     busy = true;
+    // The stand-in bottle appears over the real one on the shelf, pours, and goes back (water is always visible).
+    b.group.visible = true;
     station.setLevel(0, null);
     benchFlask?.setLiquid?.(null);
     const color = liquidOf(id)!;
@@ -505,6 +510,7 @@ function setupFlask(d: FlaskDeps) {
     const tl = gsap.timeline({
       onComplete: () => {
         writeStream(false);
+        if (id !== 'water') b.group.visible = false;
         done();
       },
     });
@@ -598,6 +604,7 @@ function setupFlask(d: FlaskDeps) {
           gsap.killTweensOf(b.group.position);
           b.group.position.copy(b.home);
           b.group.rotation.z = 0;
+          b.group.visible = b.id === 'water';
         }
       },
     });

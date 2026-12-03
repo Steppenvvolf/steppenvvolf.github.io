@@ -3,10 +3,23 @@
  * Spray hold button, the comic pop, and the zone list inside the focus panel.
  * Plain elements with listeners hanging off one AbortSignal.
  */
+import { ASPECT, ORIGIN, TIP, aimPose, handPoint } from './wash-hand-math.ts';
+import type { AimTuning, HandPose } from './wash-hand-math.ts';
+import { handWidthPx } from './task-kit/hand-math.ts';
 
 const HAND_SRC = '/garage/ui/hand-spray.webp';
-/** Where the lance tip sits inside the hand image, as a share of its size. */
-const TIP = { x: 0.065, y: 0.025 };
+
+/**
+ * Arm follow limits. The art's lance points up-left (about 17 degrees above the horizontal), so
+ * rings on the right are reached by turning the lance up (clockwise) and sliding the arm left;
+ * the solver keeps the cut sleeve out of view and the lance on the ring (see wash-hand-math.ts).
+ */
+const AIM_TUNING: AimTuning = {
+  minRot: -45,
+  maxRot: 100,
+  minReach: 0.25,
+  maxReach: 1.2,
+};
 
 export type RingState = 'idle' | 'spray' | 'blocked';
 
@@ -15,9 +28,11 @@ export interface WashLayer {
   /** Move the aim ring to a point in client pixels. */
   setRing(x: number, y: number): void;
   setRingState(s: RingState): void;
-  /** Apply a transform to the hand (sway, recoil). */
+  /** Apply a transform to the hand around the wrist (rot in degrees). */
   setHand(x: number, y: number, rot: number, scale: number): void;
-  /** Client pixel position of the lance tip. */
+  /** Pose (before sway and recoil) that points the lance at a client position. */
+  aimPose(x: number, y: number): HandPose;
+  /** Exact client pixel position of the lance tip under the current hand transform. */
   tip(): { x: number; y: number };
   /** Bounds of the part of the view the player can aim at (excludes the focus panel). */
   visibleRect(): { left: number; top: number; right: number; bottom: number };
@@ -47,6 +62,7 @@ export function createWashLayer(o: LayerOptions): WashLayer {
   const hand = document.createElement('div');
   hand.className = 'cth-wash-hand';
   hand.dataset.wash = 'hand';
+  hand.style.transformOrigin = `${ORIGIN.x * 100}% ${ORIGIN.y * 100}%`;
   const img = document.createElement('img');
   img.src = HAND_SRC;
   img.alt = '';
@@ -103,7 +119,8 @@ export function createWashLayer(o: LayerOptions): WashLayer {
     const p = o.panelEl;
     if (p && !p.hidden) {
       const r = p.getBoundingClientRect();
-      if (r.width < rootRect.width * 0.8)
+      // A card that starts past 40 percent of the view is a side column; at the left or bottom edge it is a bottom bar.
+      if (r.left - rootRect.left > rootRect.width * 0.4)
         pr = Math.max(0, rootRect.right - r.left);
       else pb = Math.max(0, rootRect.bottom - r.top);
     }
@@ -111,17 +128,31 @@ export function createWashLayer(o: LayerOptions): WashLayer {
     topBar = top ? top.getBoundingClientRect().height : 48;
     el.style.setProperty('--wash-pb', `${Math.round(pb)}px`);
     el.style.setProperty('--wash-pr', `${Math.round(pr)}px`);
+    // The focus panel is only about 90 percent opaque: nothing of the layer (arm, cut sleeve)
+    // may show through it, so the layer is clipped to the visible view.
+    el.style.clipPath = `inset(0px ${Math.round(pr)}px ${Math.round(pb)}px 0px)`;
+    // One shared hand size; the sleeve exit sits on the visible bottom-right corner at rest.
+    const w = handWidthPx(rootRect.height, rootRect.width);
+    const h = w * ASPECT;
+    hand.style.width = `${w.toFixed(1)}px`;
+    hand.style.left = `${(rootRect.width - pr - ORIGIN.x * w).toFixed(1)}px`;
+    hand.style.top = `${(rootRect.height - pb - ORIGIN.y * h).toFixed(1)}px`;
   };
-  // The lance tip follows the hand's own transform, so it is measured once per layout, not per frame.
-  let handX = 0;
-  let handY = 0;
+  // Layout box of the hand (offset*, so it ignores the transform), measured per layout.
+  const pose: HandPose = { x: 0, y: 0, rot: 0, scale: 1 };
+  const box = { left: 0, top: 0, width: 1, height: 1 };
   const tipPos = { x: 0, y: 0 };
-  let tipBaseX = 0;
-  let tipBaseY = 0;
+  // aimPose scans a few thousand candidates: cache it while the ring and the layout are unchanged.
+  let layoutVersion = 0;
+  let cacheKey = '';
+  let cachePose: HandPose | null = null;
   const measureTip = () => {
-    const r = img.getBoundingClientRect();
-    tipBaseX = r.left + r.width * TIP.x - handX;
-    tipBaseY = r.top + r.height * TIP.y - handY;
+    layoutVersion++;
+    const r = el.getBoundingClientRect();
+    box.left = r.left + hand.offsetLeft;
+    box.top = r.top + hand.offsetTop;
+    box.width = hand.offsetWidth;
+    box.height = hand.offsetHeight;
   };
   const relayoutAll = () => {
     relayout();
@@ -145,13 +176,23 @@ export function createWashLayer(o: LayerOptions): WashLayer {
       if (ring.dataset.state !== s) ring.dataset.state = s;
     },
     setHand(x, y, rot, scale) {
-      handX = x;
-      handY = y;
+      pose.x = x;
+      pose.y = y;
+      pose.rot = rot;
+      pose.scale = scale;
       hand.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
     },
+    aimPose(x, y) {
+      const key = `${x.toFixed(1)},${y.toFixed(1)},${layoutVersion}`;
+      if (cachePose && key === cacheKey) return cachePose;
+      cacheKey = key;
+      cachePose = aimPose(box, this.visibleRect(), { x, y }, AIM_TUNING);
+      return cachePose;
+    },
     tip() {
-      tipPos.x = tipBaseX + handX;
-      tipPos.y = tipBaseY + handY;
+      const p = handPoint(box, TIP, pose);
+      tipPos.x = p.x;
+      tipPos.y = p.y;
       return tipPos;
     },
     visibleRect() {

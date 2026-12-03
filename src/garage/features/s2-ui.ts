@@ -6,6 +6,7 @@
  * the session signal.
  */
 import type { FeatureContext } from './api.ts';
+import { feedback } from '../feedback/hub.ts';
 
 export const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -91,6 +92,8 @@ export function createStageUi(ctx: FeatureContext, host: HTMLElement): StageUi {
       show(on) {
         m.classList.toggle('is-on', on);
         if (on) m.classList.remove('is-done');
+        if (on) feedback().target(m, 'tap');
+        else feedback().untarget(m);
       },
       isOn: () => m.classList.contains('is-on'),
       move(x, y) {
@@ -110,6 +113,7 @@ export function createStageUi(ctx: FeatureContext, host: HTMLElement): StageUi {
         m.classList.remove('is-nudge');
         void m.offsetWidth;
         m.classList.add('is-nudge');
+        feedback().miss();
       },
       done() {
         m.classList.add('is-done');
@@ -217,7 +221,7 @@ export function createChipTray<P extends IconId>(
   parent.append(tray);
   const chips = new Map<P, HTMLButtonElement>();
   const make = (part: P) => {
-    const b = el('button', 's2-chip', {
+    const b = el('button', 'cth-btn cth-btn--tile s2-chip', {
       type: 'button',
       'data-tray': part,
       'aria-label': longLabel(part),

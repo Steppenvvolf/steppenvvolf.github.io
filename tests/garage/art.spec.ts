@@ -133,7 +133,7 @@ test('loading screen reports real progress, ends at 100', async ({ page }) => {
       attributeFilter: ['data-progress'],
     });
   });
-  await page.route('**/garage/models/bike.glb', async (route) => {
+  await page.route('**/garage/models/bike*.glb', async (route) => {
     await new Promise((r) => setTimeout(r, 300));
     await route.continue();
   });
@@ -157,7 +157,7 @@ test('failed GLB falls back to the procedural proxy and the game still plays', a
   page.on('console', (m) => {
     if (m.type() === 'warning') warnings.push(m.text());
   });
-  await page.route('**/garage/models/bike.glb', (route) => route.abort());
+  await page.route('**/garage/models/bike*.glb', (route) => route.abort());
   await openAndStart(page);
   await expect(game(page)).toHaveAttribute('data-bike', 'proxy');
   expect(warnings.some((w) => w.includes('procedural bike proxy'))).toBe(true);
@@ -174,8 +174,10 @@ test('render budget: draw calls and triangles per tier', async ({
   const high = await stats(page);
   console.log(`BUDGET ${info.project.name} high`, JSON.stringify(high));
   expect(high.tier).toBe('high');
-  expect(high.calls).toBeLessThanOrEqual(120);
-  expect(high.triangles).toBeLessThanOrEqual(220_000);
+  // Measured at the start view (2026-12-02): 104 calls, 187,349 triangles (was 164 calls before hulls
+  // were frustum culled and the route emblems merged). Margin about 4 percent.
+  expect(high.calls).toBeLessThanOrEqual(108);
+  expect(high.triangles).toBeLessThanOrEqual(195_000);
 
   await page.goto('about:blank');
   const low = await page.context().newPage();
@@ -188,11 +190,11 @@ test('render budget: draw calls and triangles per tier', async ({
   const l = await stats(low);
   console.log(`BUDGET ${info.project.name} low`, JSON.stringify(l));
   expect(l.tier).toBe('low');
-  // Target is 80. The room (16 merged statics, 20 named parts, props) is the remaining cost; see QA-M2.
-  expect(l.calls).toBeLessThanOrEqual(105);
-  // The baked room added about 53k triangles (inside the art bible room and prop budgets). The 100k
-  // total for this tier needs a bike LOD, which does not exist yet: the bike alone is 77k.
-  expect(l.triangles).toBeLessThanOrEqual(155_000);
+  // Target is 80. Measured 89 calls and 107,020 to 110,435 triangles at the start view (2026-12-02, the
+  // bike file changed between builds). The low tier
+  // draws the LOD1 bike (about 25k triangles, 63 meshes); the rest is the room, the props and the hulls.
+  expect(l.calls).toBeLessThanOrEqual(90);
+  expect(l.triangles).toBeLessThanOrEqual(113_000);
   await low.close();
 });
 
@@ -218,7 +220,7 @@ test('end card: dialog, focus trap, Escape, ride again', async ({ page }) => {
   expect(await end.locator('.cth-end-tasks li').count()).toBeGreaterThan(5);
   await expect(end.locator('[data-end="back"]')).toBeFocused();
   await expect(end.locator('[data-end="back"]')).toHaveText(
-    'Back to portfolio',
+    'Back to the garage',
   );
   // Letters finish popping in.
   await expect(end.locator('.cth-end-letter').last()).toHaveCSS('opacity', '1');
@@ -248,7 +250,7 @@ test('end card: dialog, focus trap, Escape, ride again', async ({ page }) => {
   expect(st.finaleCommitted).toBe(false);
 });
 
-test('end card: Escape goes back to the portfolio', async ({ page }) => {
+test('end card: Escape goes back to the garage page', async ({ page }) => {
   await page.addInitScript(
     ([key, v]) => localStorage.setItem(key as string, v as string),
     [runKey(BRAND), completedSave()] as const,

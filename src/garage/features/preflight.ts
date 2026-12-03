@@ -131,7 +131,7 @@ export function createPreflightCard(
           what.dataset.missing = g.id;
           const go = el(
             'button',
-            'dp-go',
+            'cth-btn cth-btn--paper dp-go',
             t('preflight.go', { station: t(`stations.${g.station}`) }),
           );
           go.type = 'button';

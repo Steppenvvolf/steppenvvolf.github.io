@@ -409,6 +409,51 @@ export function foldUnreachable(
   return changed ? out : local;
 }
 
+/* ---------- how much the player must spray (D: W05) ---------- */
+
+/** Brush radius in metres (W02 had 8.5 cm; W05 raised it so thin and foreshortened parts are not a hunt). */
+export const WASH_BRUSH_M = 0.11;
+/**
+ * Share of the state threshold the player has to spray by hand. When it is reached the whole zone is
+ * finished for them (the same CLEAN_ZONE wipe the tap path uses), so a zone completes at
+ * threshold * ease of the grid (0.85 * 0.8 = 68 percent) instead of 85.
+ */
+export const WASH_EASE = 0.8;
+
+/**
+ * Share of the cells a camera can reach that must be clean for a zone to count as sprayed. Free cells
+ * (no triangle) and hidden ones (covered, no camera sees them) count as clean already.
+ */
+export function washNeed(
+  total: number,
+  base: number,
+  covered: number,
+  reach: number,
+  threshold: number,
+  ease = 1,
+): number {
+  const hidden = Math.max(0, covered - reach);
+  const cells = Math.ceil(threshold * ease * total - 1e-9) - base - hidden;
+  return Math.min(1, Math.max(0.05, cells / Math.max(1, reach)));
+}
+
+/** Reachable, non free cells in `reach`, and how many of them are clean in `grid`. */
+export function reachProgress(
+  grid: Uint8Array,
+  reach: Uint8Array,
+  base: Uint8Array,
+  total: number,
+): { clean: number; reachable: number } {
+  let clean = 0;
+  let reachable = 0;
+  for (let c = 0; c < total; c++) {
+    if (base[c] || !reach[c]) continue;
+    reachable++;
+    if (((grid[c >> 3] as number) >> (c & 7)) & 1) clean++;
+  }
+  return { clean, reachable };
+}
+
 /* ---------- real occlusion: a small CPU depth buffer ---------- */
 
 export interface DepthMap {

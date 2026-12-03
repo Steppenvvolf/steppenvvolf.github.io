@@ -206,11 +206,12 @@ export function classifyChip(
   return { kind: 'wrong_order', implied };
 }
 
-export type CameraView = 'side' | 'cap';
+export type CameraView = 'side' | 'cap' | 'drain';
 
-/** Which camera anchor serves a step. */
+/** Which camera anchor serves a step. 'drain' falls back to 'side' on a bike without `cam_oil_drain`. */
 export function cameraFor(step: OilStep | null): CameraView {
-  return step === 'refilled' || step === 'cap_closed' ? 'cap' : 'side';
+  if (step === 'refilled' || step === 'cap_closed') return 'cap';
+  return step === 'drained' || step === 'fastener_closed' ? 'drain' : 'side';
 }
 
 /** Tiles of the "where am I" row: done, current, or still to come. */

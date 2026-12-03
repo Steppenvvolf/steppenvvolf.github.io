@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three';
 import type { Feature } from './api.ts';
+import { createLogCard } from './log-card.ts';
+import { createTapPick } from './tap-pick.ts';
 
 const TARGET = 'service_log';
 
@@ -16,13 +18,23 @@ export const inspectFeature: Feature = (ctx) => {
   const name = t('poi.service_log');
   const isRead = () => ctx.store.getState().completed.includes('inspect');
 
+  const logCard = createLogCard(ctx);
+  // One action: Read the log commits INSPECT the first time and opens the page every time.
+  // Tapping the 3D book does the same.
+  const openPage = () => {
+    // The first read announces what it added to the notebook: the page then opens without a second announcement over it.
+    const first = !isRead();
+    if (first) read();
+    logCard.open({ announce: !first });
+  };
+  const tap = createTapPick(ctx, () => poi.meshes, openPage);
+
   const steps = () => [
     {
       id: 'read',
       label: t('ui.focus.log.read'),
       primary: true,
-      disabled: isRead(),
-      onSelect: read,
+      onSelect: openPage,
     },
   ];
 
@@ -46,6 +58,7 @@ export const inspectFeature: Feature = (ctx) => {
       ctx.focus.begin({
         id: TARGET,
         cam,
+        gestures: tap,
         panel: {
           title: t('ui.focus.log.title'),
           instruction: t(
@@ -56,6 +69,7 @@ export const inspectFeature: Feature = (ctx) => {
           onBack: () => ctx.focus.leave(),
         },
         onLeave() {
+          logCard.close();
           // The marked areas are behind the player while reading: show them again on the way out.
           if (isRead())
             ctx.flashRegions(['engine', 'final_drive', 'running_gear'], 5);

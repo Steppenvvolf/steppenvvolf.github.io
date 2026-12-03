@@ -8,13 +8,17 @@ export const defaultSettings: Readonly<Settings> = Object.freeze({
   musicVolume: 0.6,
   sfxVolume: 0.8,
   lookSensitivity: 1,
+  touchLookSensitivity: 1,
   invertY: false,
   pointerLock: false,
   textScale: 1,
   reducedMotion: 'system',
+  fov: 90,
+  cameraShake: true,
   quality: 'auto',
   hints: true,
   assisted: false,
+  haptics: true,
 });
 
 const TEXT_SCALES = [1, 1.15, 1.3] as const;
@@ -44,6 +48,12 @@ export function validateSettings(raw: unknown): Settings {
     musicVolume: num(r.musicVolume, d.musicVolume, 0, 1),
     sfxVolume: num(r.sfxVolume, d.sfxVolume, 0, 1),
     lookSensitivity: num(r.lookSensitivity, d.lookSensitivity, 0.25, 3),
+    touchLookSensitivity: num(
+      r.touchLookSensitivity,
+      d.touchLookSensitivity,
+      0.25,
+      3,
+    ),
     invertY: bool(r.invertY, d.invertY),
     pointerLock: bool(r.pointerLock, d.pointerLock),
     textScale: scale,
@@ -52,9 +62,12 @@ export function validateSettings(raw: unknown): Settings {
       ['system', 'on', 'off'] as const,
       d.reducedMotion,
     ),
+    fov: num(r.fov, d.fov, 60, 110),
+    cameraShake: bool(r.cameraShake, d.cameraShake),
     quality: oneOf(r.quality, ['auto', 'low', 'high'] as const, d.quality),
     hints: bool(r.hints, d.hints),
     assisted: bool(r.assisted, d.assisted),
+    haptics: bool(r.haptics, d.haptics),
   };
 }
 

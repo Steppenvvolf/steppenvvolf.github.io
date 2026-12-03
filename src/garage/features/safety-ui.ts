@@ -96,7 +96,7 @@ export function createSafetyUi(
   const subs = new Map<Check, HTMLElement>();
   for (const c of CHECKS) {
     const li = el('li');
-    const b = el('button', 's2-check', {
+    const b = el('button', 'cth-btn s2-check', {
       type: 'button',
       'data-check': c,
       'data-state': 'todo',
@@ -122,7 +122,7 @@ export function createSafetyUi(
     for (const a of ACTIONS[c]) {
       // The tire gauge has its own chip in the tray: that is its tap and keyboard path.
       if (a === 'gauge') continue;
-      const b = el('button', 's2-act', {
+      const b = el('button', 'cth-btn s2-act', {
         type: 'button',
         'data-action': a,
         'data-state': 'todo',

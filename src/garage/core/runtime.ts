@@ -17,12 +17,15 @@ import {
   isSoftwareRendererName,
 } from './quality.ts';
 import type { QualitySetting, QualityTier } from './quality.ts';
+import { FOV_DEFAULT, blendFov, cameraFov, framingFov } from './camera-math.ts';
 
 export interface RuntimeOptions {
   container: HTMLElement;
   signal: AbortSignal;
   disposer: Disposer;
   quality: QualitySetting;
+  /** Horizontal field of view in degrees at 16:9 (the player setting). Default 90. */
+  fov?: number;
   /** Simulation step. dt is clamped, in seconds, and only advances while active. */
   onFrame(dt: number, activeTime: number): void;
   onResize?(width: number, height: number, pixelRatio: number): void;
@@ -45,6 +48,15 @@ export interface Runtime {
   /** Draw a single frame without advancing the clock (menus, resize while paused). */
   renderOnce(): void;
   setQuality(setting: QualitySetting): void;
+  /** Horizontal field of view in degrees at 16:9 (60..110). Applies to the camera at once. */
+  setFov(horizontalDeg: number): void;
+  /**
+   * 0..1: how far the view is in a task or the ride-out. Task views use the authored framing FOV
+   * (independent of the player setting), blended with the player FOV by this value.
+   */
+  setFraming(k: number): void;
+  /** Degrees added to the FOV on top of everything (the ride-out speed kick). */
+  setFovBoost(deg: number): void;
   tier(): QualityTier;
   activeTime(): number;
   isContextLost(): boolean;
@@ -64,7 +76,13 @@ export function hasWebGL(): boolean {
 }
 
 /** Reads the unmasked renderer name from a throwaway context. Empty when unknown. */
+let probedName: string | null = null;
 function probeRendererName(): string {
+  if (probedName !== null) return probedName;
+  probedName = probeRendererNameOnce();
+  return probedName;
+}
+function probeRendererNameOnce(): string {
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl) return '';
@@ -77,6 +95,27 @@ function probeRendererName(): string {
   }
 }
 
+/**
+ * The tier a session starts on, from the setting and the device hints. Also used
+ * before the renderer exists, to pick which bike file to download.
+ */
+export function startingTier(quality: QualitySetting): {
+  tier: QualityTier;
+  software: boolean;
+} {
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const software =
+    quality === 'auto' && isSoftwareRendererName(probeRendererName());
+  const tier = initialTier(quality, {
+    coarsePointer: coarse,
+    cores: navigator.hardwareConcurrency,
+    memoryGb: nav.deviceMemory,
+    software,
+  });
+  return { tier, software };
+}
+
 export function createRuntime(opts: RuntimeOptions): Runtime {
   const { container, signal, disposer } = opts;
 
@@ -86,18 +125,14 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   canvas.setAttribute('role', 'img');
   container.appendChild(canvas);
 
-  const coarse = window.matchMedia('(pointer: coarse)').matches;
-  const nav = navigator as Navigator & { deviceMemory?: number };
   let setting: QualitySetting = opts.quality;
+  let fovSetting = opts.fov ?? FOV_DEFAULT;
+  let framing = 0;
+  let fovBoost = 0;
   // Known before the context exists, so the first context is already created without MSAA.
-  const software =
-    opts.quality === 'auto' && isSoftwareRendererName(probeRendererName());
-  let tier: QualityTier = initialTier(setting, {
-    coarsePointer: coarse,
-    cores: navigator.hardwareConcurrency,
-    memoryGb: nav.deviceMemory,
-    software,
-  });
+  const first = startingTier(opts.quality);
+  const software = first.software;
+  let tier: QualityTier = first.tier;
 
   let renderer: THREE.WebGLRenderer;
   try {
@@ -140,6 +175,17 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
   const shouldRun = () =>
     started && !paused && !lost && !disposed && !faulted && visible();
 
+  const applyFov = () => {
+    // One continuous curve from the horizontal setting: no step at any aspect.
+    camera.fov =
+      blendFov(
+        cameraFov(fovSetting, camera.aspect),
+        framingFov(camera.aspect),
+        framing,
+      ) + fovBoost;
+    camera.updateProjectionMatrix();
+  };
+
   const applySize = () => {
     const w = Math.max(1, Math.floor(container.clientWidth));
     const h = Math.max(1, Math.floor(container.clientHeight));
@@ -151,9 +197,7 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Keep the horizontal field of view usable on short landscape phones.
-    camera.fov = w / h > 2 ? 60 : 68;
-    camera.updateProjectionMatrix();
+    applyFov();
     opts.onResize?.(w, h, dpr);
   };
 
@@ -300,6 +344,23 @@ export function createRuntime(opts: RuntimeOptions): Runtime {
     setQuality(next) {
       setting = next;
       if (next !== 'auto') setTier(next, false);
+    },
+    setFov(deg) {
+      if (deg === fovSetting) return;
+      fovSetting = deg;
+      applyFov();
+      if (!shouldRun()) draw();
+    },
+    setFraming(k) {
+      const c = Math.min(1, Math.max(0, k));
+      if (Math.abs(c - framing) < 1e-4) return;
+      framing = c;
+      applyFov();
+    },
+    setFovBoost(deg) {
+      if (Math.abs(deg - fovBoost) < 1e-3) return;
+      fovBoost = deg;
+      applyFov();
     },
     tier: () => tier,
     activeTime: () => active,

@@ -26,6 +26,7 @@ interface Boot {
 async function boot(page: Page, o: Boot = {}) {
   const settings = JSON.stringify({
     reducedMotion: o.motion ? 'off' : 'on',
+    ...(process.env.E2E_FOV ? { fov: Number(process.env.E2E_FOV) } : {}),
     assisted: o.assisted ?? false,
   });
   const run = seed(o.extra ?? []);
@@ -485,18 +486,19 @@ test.describe('flask and route', () => {
     await hud(page, 'prompt').click();
     await expect(game(page)).toHaveAttribute('data-mode', 'focus');
     await expect(page.locator('.cth-focus')).toContainText('For after the ride.');
-    for (const name of ['Oak', 'Ember', 'Rye', 'Smoke', 'Reserve', 'Water', 'Keep it empty'])
+    for (const name of ["Jack Daniel's", 'Elijah Craig', 'Nikka whisky', 'Woodford Reserve', 'Four Roses', 'Vinjak Rubin', 'Domaća Šljivovica', 'Medveđa Krv', 'Domaća Brlja', 'Water', 'Keep it empty'])
       await expect(page.locator('.pk-opt', { hasText: name })).toBeVisible();
     const text = await page.locator('.cth-focus').innerText();
     expect(text).not.toMatch(/drink|sip|cheers/i);
-    await page.locator('.pk-opt', { hasText: 'Oak' }).click();
-    await expect(page.locator('.pk-opt', { hasText: 'Oak' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.cth-focus')).toContainText('In the flask: Oak');
+    await page.locator('.pk-opt', { hasText: 'Elijah Craig' }).click();
+    await expect(page.locator('.pk-opt', { hasText: 'Elijah Craig' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.cth-focus')).toContainText('In the flask: Elijah Craig');
     await page.locator('.pk-opt', { hasText: 'Water' }).click();
     await expect(page.locator('.cth-focus')).toContainText('In the flask: Water');
     await page.locator('.pk-opt', { hasText: 'Keep it empty' }).click();
     await expect(page.locator('.cth-focus')).toContainText('The flask is empty.');
-    await page.locator('.pk-opt', { hasText: 'Ember' }).click();
+    await page.locator('.pk-opt', { hasText: 'Medveđa Krv' }).click();
+    await page.waitForTimeout(2600);
     await page.screenshot({ path: `${SHOTS}/pack-flask-${test.info().project.name}.png` });
     await page.locator('[data-flask="pack"]').click();
     await pollRun(page, (s) => Object.keys(s.packed).includes('flask')).toBe(true);

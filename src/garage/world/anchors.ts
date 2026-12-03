@@ -50,6 +50,17 @@ export const BIKE_ANCHORS = [
   'cam_wash_rear',
 ] as const;
 
+/**
+ * Service nodes of the remodel bike files: the oil drain seat (local +Y = the way the bolt comes out) and two
+ * service cameras. The export check (gltf_tools.mjs) requires them; the game uses them when present and falls
+ * back without them, so they are not in requiredBikeNodes() and an older bike file still loads.
+ */
+export const BIKE_SERVICE_NODES = [
+  'socket_oil_drain',
+  'cam_oil_drain',
+  'cam_plugs_r',
+] as const;
+
 export const WASH_ZONES = [
   'front_fender',
   'rear_fender',

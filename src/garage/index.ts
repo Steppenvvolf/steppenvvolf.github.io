@@ -177,6 +177,7 @@ export async function mountGarage(opts: GarageOptions): Promise<GarageHandle> {
         opts.assetBaseUrl,
         setProgress,
         signal,
+        game.bikeTier(opts),
       );
       if (disposed) return;
       delete root.dataset.progress;

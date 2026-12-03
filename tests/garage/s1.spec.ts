@@ -55,6 +55,8 @@ async function boot(page: Page, o: BootOptions = {}) {
   const settings = JSON.stringify({
     reducedMotion: o.motion ? 'off' : 'on',
     assisted: o.assisted ?? false,
+    // E2E_FOV=60 or 110 runs the spec at the extremes of the setting: it must never crop a task.
+    ...(process.env.E2E_FOV ? { fov: Number(process.env.E2E_FOV) } : {}),
   });
   const run = seedRun(
     [
@@ -653,6 +655,8 @@ test.describe('spark plugs', () => {
     await expect(chip(page, 'plug_old')).toBeVisible();
     // The look alike is turned away; the matching plug goes to the seat.
     p = await settled(plugTarget(page));
+    // In the short landscape column the tray scrolls above the pinned step row: bring the tile to the middle first.
+    await chip(page, 'plug_long').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await dragTo(page, await centre(chip(page, 'plug_long')), p);
     await expect(toast(page)).toContainText('Try the matching part.');
     await plugIdle(page);

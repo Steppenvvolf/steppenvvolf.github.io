@@ -21,6 +21,8 @@ import type { GestureSink } from '../input/router.ts';
 import type { GarageAudio } from '../audio/audio.ts';
 import type { MaterialKit } from '../world/materials.ts';
 import type { Disposer } from '../core/disposal.ts';
+import type { ModalHandle, ModalOptions } from '../ui/modal.ts';
+import type { NamedAabb } from '../world/layout.ts';
 import type { gsap as Gsap } from 'gsap';
 
 export interface FocusSession {
@@ -35,6 +37,28 @@ export interface FocusSession {
   onRotate?(): void;
   /** Runs when the session ends for any reason (Back, Escape, travel, restart, dispose). */
   onLeave?(): void;
+}
+
+/** Read only view of the walking player (a shared object, refreshed on every call). */
+export interface PlayerView {
+  x: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  eye: number;
+  radius: number;
+}
+
+/** Hooks a feature can hang on the input, all returning an unsubscribe. */
+export interface InputHooks {
+  /** A click or tap on the canvas (not a drag). Return true when the feature used it; the normal pick is then skipped. */
+  click(fn: (device: 'keyboard' | 'mouse' | 'touch') => boolean): () => void;
+  /** The throw key. */
+  throwKey(fn: () => void): () => void;
+  /** E (or the Interact button) when nothing interactive is aimed at. Return true when used. */
+  interactFallback(fn: () => boolean): () => void;
+  /** A new run starts (scene reset). */
+  reset(fn: () => void): () => void;
 }
 
 export interface FeatureContext {
@@ -59,12 +83,21 @@ export interface FeatureContext {
     current(): string | null;
     /** Move to another anchor inside the same session. */
     moveCamera(anchor: THREE.Object3D): void;
+    /** 0..1 of how far the view is into focus, on the move's own clock and easing (drives the task zoom). */
+    blend(): number;
   };
+  /**
+   * FOV control for features that own the camera (the ride-out). `framing(1)` switches to the authored
+   * framing FOV (independent of the player setting); `boost(deg)` adds degrees on top (speed kick).
+   */
+  fov: { framing(k: number): void; boost(deg: number): void };
   /** The DOM focus panel. `panel.custom` is free space for task specific controls. */
   panel: FocusPanel;
   ui: {
     toast(text: string): void;
     announce(text: string): void;
+    /** Open a dialog on the modal stack: inert background, Tab trap, Escape closes, focus returns. */
+    modal(el: HTMLElement, opts?: ModalOptions): ModalHandle;
     caption(text: string, ms?: number): void;
   };
   audio: GarageAudio;
@@ -82,6 +115,19 @@ export interface FeatureContext {
   onState(fn: (state: RunState, event: GameEvent | null) => void): () => void;
   /** Base URL of the game assets, with a trailing slash. */
   assetBaseUrl: string;
+  /** Walking player (position, yaw 0 = north, pitch up positive). */
+  player(): PlayerView;
+  /** True while walking is allowed: not paused, no menu, no focus task, not travelling. */
+  canAct(): boolean;
+  /** Furniture colliders (footprint plus height, bike box included at its layout size). */
+  colliders: readonly NamedAabb[];
+  /** World box of the loaded bike (visible meshes), measured at load. */
+  bikeBox: THREE.Box3;
+  /** The DOM layer of the HUD (buttons and hints go here). */
+  hudRoot: HTMLElement;
+  /** True when the touch controls are on. */
+  isTouch(): boolean;
+  hooks: InputHooks;
   /** The renderer, for look controls of the finale (exposure). Never resize or dispose it. */
   renderer: THREE.WebGLRenderer;
   /** Fade travel to a station of the station list (leaves focus first). False for an unknown id. */

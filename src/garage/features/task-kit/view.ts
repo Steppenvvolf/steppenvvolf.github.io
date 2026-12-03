@@ -4,6 +4,8 @@
  * (a second angle inside the same session), and the view-offset zoom that
  * keeps the work clear of the panel. Layout reads are cached per frame, so a
  * frame reads every rectangle first and writes afterwards (no layout thrash).
+ * The zoom and the shift are scaled by the focus blend, so they ease in with
+ * the camera move on enter and ease out with it on exit (never a jump).
  */
 import * as THREE from 'three';
 import type { FeatureContext } from '../api.ts';
@@ -26,8 +28,16 @@ export interface TaskView {
   inFrame(): boolean;
   /** Project into `out` (shared object when omitted: read it at once, do not keep it). */
   toClient(w: THREE.Vector3, out?: ClientPoint): ClientPoint;
-  /** World point under a client position on the plane facing the camera through `ref`. */
-  pointerWorld(cx: number, cy: number, ref: THREE.Vector3): THREE.Vector3;
+  /**
+   * World point under a client position on the plane facing the camera through `ref`. Written into
+   * `out` when given (no allocation, for per frame use), otherwise a new vector.
+   */
+  pointerWorld(
+    cx: number,
+    cy: number,
+    ref: THREE.Vector3,
+    out?: THREE.Vector3,
+  ): THREE.Vector3;
   /** Horizontal unit vector pointing to the screen right. */
   camRight(out?: THREE.Vector3): THREE.Vector3;
   /** An extra camera anchor placed `offset` from `at`, looking at `look`. */
@@ -39,8 +49,50 @@ export interface TaskView {
   ): THREE.Object3D;
   /** Zoom and shift the camera so the subject clears the panel. Call every frame, it is cheap. */
   applyOffset(): void;
-  /** Forget the cached offset (new session) and clear it from the camera. */
+  /**
+   * The session is over: stop owning the offset. It is removed at once when the view is
+   * already out of focus, otherwise it eases away with the exit move (the view keeps
+   * running that on its own frame callback).
+   */
   clear(): void;
+}
+
+/**
+ * One owner of the camera's view offset at a time. A view that engages takes it over from the
+ * previous one (a task reopened during the exit ease, a pack view made on every open), and one
+ * frame callback per camera eases the owner out after its session: views never register their own.
+ */
+interface OffsetOwner {
+  engaged(): boolean;
+  shown(): boolean;
+  release(): void;
+  ease(): void;
+}
+interface OffsetSlot {
+  owner: OffsetOwner | null;
+  /** Game clock in seconds (active time: it stops while the game is paused). */
+  now: number;
+}
+const offsetSlots = new WeakMap<object, OffsetSlot>();
+
+function slotFor(ctx: FeatureContext): OffsetSlot {
+  let slot = offsetSlots.get(ctx.camera);
+  if (!slot) {
+    const made: OffsetSlot = { owner: null, now: 0 };
+    slot = made;
+    offsetSlots.set(ctx.camera, made);
+    ctx.disposer.add(
+      ctx.onFrame((_dt, time) => {
+        made.now = time;
+        const o = made.owner;
+        if (!o) return;
+        if (o.engaged()) return;
+        if (o.shown()) o.ease();
+        else made.owner = null;
+      }),
+    );
+  }
+  return slot;
 }
 
 export function createView(
@@ -70,7 +122,59 @@ export function createView(
   };
   const rect = () => rectOf(canvas);
 
+  const slot = slotFor(ctx);
   let offKey = '';
+  // The offset the camera carries from this view, kept while it eases away after the session.
+  let engaged = false;
+  let shown = false;
+  // The shift follows the panel's size with an ease, so a minimise or an expand never jumps the view.
+  let sx = 0;
+  let sy = 0;
+  let sAt = 0;
+  let sOn = false;
+  const drop = () => {
+    if (shown) camera.clearViewOffset();
+    shown = false;
+    offKey = '';
+    sOn = false;
+  };
+  const place = (dx: number, dy: number) => {
+    const r = rect();
+    const k = ctx.focus.blend();
+    if (k <= 0.0005) {
+      drop();
+      return;
+    }
+    const key = `${r.width}|${r.height}|${dx}|${dy}|${k.toFixed(4)}`;
+    if (key === offKey) return;
+    offKey = key;
+    // A sub window of a larger virtual image: zooms in a little and keeps the work clear of the panel.
+    const z = 1 + (zoom - 1) * k;
+    const fw = r.width * z;
+    const fh = r.height * z;
+    camera.setViewOffset(
+      fw,
+      fh,
+      (fw - r.width) / 2 + dx * k,
+      (fh - r.height) / 2 + dy * k,
+      r.width,
+      r.height,
+    );
+    shown = true;
+  };
+  const me: OffsetOwner = {
+    engaged: () => engaged,
+    shown: () => shown,
+    // Another view took the offset over: forget ours without touching the camera.
+    release() {
+      engaged = false;
+      shown = false;
+      offKey = '';
+      sOn = false;
+    },
+    // After the session ends the exit move is still running: ease the offset out with it.
+    ease: () => place(sx, sy),
+  };
   const v: TaskView = {
     rect,
     rectOf,
@@ -94,7 +198,7 @@ export function createView(
       out.behind = tmp.z > 1;
       return out;
     },
-    pointerWorld(cx, cy, ref) {
+    pointerWorld(cx, cy, ref, out) {
       const r = rect();
       ndc.set(
         ((cx - r.left) / r.width) * 2 - 1,
@@ -108,6 +212,7 @@ export function createView(
         [ref.x, ref.y, ref.z],
         [dir.x, dir.y, dir.z],
       );
+      if (out) return hit ? out.set(hit[0], hit[1], hit[2]) : out.copy(ref);
       return hit ? new THREE.Vector3(hit[0], hit[1], hit[2]) : ref.clone();
     },
     camRight(out = rightTmp) {
@@ -135,24 +240,31 @@ export function createView(
         if (p.left > r.width * 0.4) dx = p.width * 0.5;
         else dy = p.height * 0.5;
       }
-      const key = `${r.width}|${r.height}|${dx}|${dy}`;
-      if (key === offKey) return;
-      offKey = key;
-      // A sub window of a larger virtual image: zooms in a little and keeps the work clear of the panel.
-      const fw = r.width * zoom;
-      const fh = r.height * zoom;
-      camera.setViewOffset(
-        fw,
-        fh,
-        (fw - r.width) / 2 + dx,
-        (fh - r.height) / 2 + dy,
-        r.width,
-        r.height,
-      );
+      if (slot.owner !== me) {
+        slot.owner?.release();
+        slot.owner = me;
+      }
+      engaged = true;
+      // The game clock, not the wall clock: the ease stops while the game is paused.
+      const nowS = slot.now;
+      if (!sOn || ctx.reducedMotion()) {
+        sx = dx;
+        sy = dy;
+        sOn = true;
+      } else {
+        const a = 1 - Math.exp(-Math.min(0.1, Math.max(0, nowS - sAt)) * 14);
+        sx += (dx - sx) * a;
+        sy += (dy - sy) * a;
+        if (Math.abs(dx - sx) < 0.5) sx = dx;
+        if (Math.abs(dy - sy) < 0.5) sy = dy;
+      }
+      sAt = nowS;
+      place(sx, sy);
     },
     clear() {
-      camera.clearViewOffset();
-      offKey = '';
+      engaged = false;
+      // Out of focus already (instant leave, new session): nothing to ease.
+      if (ctx.focus.blend() <= 0.0005) drop();
     },
   };
   return v;

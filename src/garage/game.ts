@@ -5,8 +5,9 @@
  */
 import * as THREE from 'three';
 import { Disposer } from './core/disposal.ts';
-import { createRuntime } from './core/runtime.ts';
-import { TIERS } from './core/quality.ts';
+import { createRuntime, startingTier } from './core/runtime.ts';
+import { TIERS, isSoftwareRendererName } from './core/quality.ts';
+import type { QualityTier } from './core/quality.ts';
 import { createTweenClock } from './core/tween.ts';
 import { createMaterialKit } from './world/materials.ts';
 import { buildRoom } from './world/room.ts';
@@ -16,18 +17,21 @@ import type { BikeHandle, BikeRegionId } from './world/bike.ts';
 import {
   buildBikeFromGltf,
   setLowDetail,
+  setNearDetail,
   syncAccessories,
 } from './world/bike-glb.ts';
 import { loadGameAssets } from './world/assets.ts';
+import { applyOverrides, nameAnonymousRoots } from './world/overrides.ts';
 import type { GameAssets } from './world/assets.ts';
 import { applyBikeReflections, applyEnvironment } from './world/environment.ts';
+import { toneMappingFor } from './world/material-presets.ts';
 import { createEndCard } from './ui/endcard.ts';
 import { ROOM_ANCHORS, validateNodes } from './world/anchors.ts';
 import {
-  COLLIDERS,
   PLAYER,
   POIS,
   ROOM_BOUNDS,
+  collidersForBike,
   SPAWN,
   STATIONS,
   pitchToward,
@@ -62,6 +66,9 @@ import type {
 } from './state/index.ts';
 import { FEATURES } from './features/index.ts';
 import type { FeatureContext, FocusSession } from './features/api.ts';
+import { createFeedback } from './feedback/feedback.ts';
+import { whyNot } from './feedback/feedback-math.ts';
+import { mountFeedback } from './feedback/hub.ts';
 import type { GarageHandle, GarageOptions, Translate } from './types.ts';
 
 export interface GameEnv {
@@ -82,6 +89,10 @@ function safeStorage(): StorageLike | null {
   }
 }
 
+function capitalise(text: string): string {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
 function controlsFrom(
   raw: Readonly<Record<string, string | readonly string[]>>,
 ): ControlMap {
@@ -96,6 +107,7 @@ function controlsFrom(
     interact: str('interact'),
     back: str('back'),
     rotate: str('rotate'),
+    throw: str('throw'),
     notebook: str('notebook'),
     pause: str('pause'),
     escape: str('escape'),
@@ -110,6 +122,11 @@ function controlsFrom(
 /** Download the bike and the room textures. Progress is 0..1 of the real bytes. */
 export { loadGameAssets };
 export type { GameAssets };
+
+/** The tier this session will start on (saved setting plus device hints), known before any download. */
+export function bikeTier(opts: GarageOptions): QualityTier {
+  return startingTier(loadSettings(safeStorage(), opts.brand.id).quality).tier;
+}
 
 export function startGame(
   opts: GarageOptions,
@@ -182,6 +199,7 @@ function buildGame(
     signal,
     disposer,
     quality: settings.quality,
+    fov: settings.fov,
     onFrame: (dt, time) => {
       framesDrawn++;
       frame(dt, time);
@@ -219,8 +237,10 @@ function buildGame(
   const { scene, camera, canvas } = runtime;
   canvas.setAttribute('aria-label', t('ui.canvas'));
 
-  // Art bible look: ACES tone mapping, a static PMREM environment for the reflections.
-  runtime.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Art bible look: ACES tone mapping (`?tm=agx|neutral` to compare by hand), a static PMREM environment for the reflections.
+  runtime.renderer.toneMapping = toneMappingFor(
+    new URLSearchParams(globalThis.location?.search ?? '').get('tm'),
+  );
   runtime.renderer.toneMappingExposure = 1;
   const environment = applyEnvironment(runtime.renderer, scene, disposer);
   const envMap = environment.texture();
@@ -255,7 +275,7 @@ function buildGame(
     // Visible fallback: the procedural proxy, flagged in the DOM and (dev builds) a long toast.
     console.warn(`[garage] using the procedural bike proxy. ${bikeNote}`);
   const bike: BikeHandle = glbBike ?? buildBikeProxy(kit, disposer);
-  applyBikeReflections(bike.root, envMap);
+  applyBikeReflections(bike.root, envMap, 0.55, runtime.tier());
   bikeRef = bike;
   setLowDetail(bike.root, runtime.tier() === 'low');
   root.dataset.bike = bike.root.userData.proxy ? 'proxy' : 'glb';
@@ -264,6 +284,47 @@ function buildGame(
   kit.setInkReduced(runtime.tier() === 'low');
   scene.updateMatrixWorld(true);
   disposer.add(() => scene.clear());
+
+  // The bike's collider is the footprint of the bike that was loaded (either file, or the proxy):
+  // visible meshes only, so accessories that are not fitted yet do not widen it.
+  const bikeBox = new THREE.Box3();
+  bike.root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !m.userData.isOutline) bikeBox.expandByObject(m);
+  });
+  // Real garage reflection: the loaded room, rendered once from the bike (bike hidden), PMREM'd.
+  // Procedural map stays when the room is the proxy or the bake fails.
+  // A CPU rasteriser (SwiftShader) needs ~0.9 s for the 6 faces: keep the procedural map there (`?bake=1` forces it).
+  const dbg = runtime.renderer
+    .getContext()
+    .getExtension('WEBGL_debug_renderer_info');
+  const software =
+    !!dbg &&
+    isSoftwareRendererName(
+      String(
+        runtime.renderer
+          .getContext()
+          .getParameter(dbg.UNMASKED_RENDERER_WEBGL),
+      ),
+    );
+  const forceBake =
+    new URLSearchParams(globalThis.location?.search ?? '').get('bake') === '1';
+  if (!room.root.userData.proxy && (!software || forceBake)) {
+    const c = bikeBox.getCenter(new THREE.Vector3());
+    c.y = bikeBox.min.y + 0.9;
+    const ms = environment.bakeRoom({
+      hide: [bike.root],
+      position: c,
+      size: runtime.tier() === 'low' ? 128 : 256,
+    });
+    root.dataset.envBake = ms === null ? 'procedural' : `${ms.toFixed(0)}ms`;
+  }
+  const colliders = collidersForBike(
+    bikeBox.min.x,
+    bikeBox.max.x,
+    bikeBox.min.z,
+    bikeBox.max.z,
+  );
 
   // Contract check: a missing anchor is a loud warning, never a silent gap.
   const roomReport = validateNodes(ROOM_ANCHORS, (n) => room.find(n) !== null);
@@ -316,7 +377,7 @@ function buildGame(
       eye: config.movement.cameraHeightM,
       speed: config.movement.speedMps,
     },
-    COLLIDERS,
+    colliders,
     ROOM_BOUNDS,
   );
   const occluders: THREE.Object3D[] = [...room.statics, ...bike.solids];
@@ -345,6 +406,10 @@ function buildGame(
 
   // True from the tap on a station until the view has really moved there.
   let travelling = false;
+  // Framing requested by a feature that owns the camera (the ride-out), on top of the focus blend.
+  let extFraming = 0;
+  const promptPoint = new THREE.Vector3();
+  const promptBox = new THREE.Box3();
 
   const canMove = () =>
     playing &&
@@ -365,8 +430,13 @@ function buildGame(
     isModalOpen: () => ui.modals.isOpen(),
     wantsPointerLock: () => settings.pointerLock,
     onAction: (a) => onAction(a),
-    onLook: (dx, dy) =>
-      player.look(dx, dy, settings.lookSensitivity, settings.invertY),
+    onLook: (dx, dy, touch) =>
+      player.look(
+        dx,
+        dy,
+        touch ? settings.touchLookSensitivity : settings.lookSensitivity,
+        settings.invertY,
+      ),
     onTap: (x, y, device) => onTap(x, y, device),
     onDevice: (d) => {
       if (d === 'touch') ui.setTouch(true);
@@ -383,7 +453,37 @@ function buildGame(
   });
   ui.setTouch(coarseQuery.matches);
 
+  /* ---------- feedback layer (docs/garage/FEEDBACK-PLAN.md) ---------- */
+  const fb = createFeedback({
+    root,
+    hud: ui.hud,
+    canvas,
+    camera,
+    audio,
+    settings: () => settings,
+    reducedMotion,
+    tier: () => runtime.tier(),
+    isTouch: () => ui.isTouch(),
+    mode: () =>
+      !playing || paused || ui.modals.isOpen()
+        ? 'menu'
+        : session !== null
+          ? 'focus'
+          : 'explore',
+    hover: () => (input.device() === 'mouse' && !input.isLocked() ? input.hover() : null),
+    overUsable: () => canvas.classList.contains('is-over'),
+    primaryLabel: () => ui.focusPanel.primary()?.label ?? null,
+    busy: () => ui.focusPanel.primary()?.held ?? false,
+    signal,
+  });
+  disposer.add(mountFeedback(fb));
+  // The count a chime compares against (a resumed run must not chime for old work).
+  fb.onState(store.getState().completed.length, null);
+  disposer.add(() => fb.dispose());
+
   const releaseInput = () => {
+    // Pause, modals, travel: the player starts from rest afterwards (no glide on resume).
+    player.halt();
     input.clear();
     input.exitLock();
   };
@@ -421,6 +521,7 @@ function buildGame(
       refreshHud(s);
       syncVisuals(s);
       if (e.type !== 'HINT_SHOWN') noteMemoryMode();
+      fb.onState(s.completed.length, e.type);
       for (const fn of stateSubs) fn(s, e);
       if (s.phase === 'complete' && !completeSent) {
         completeSent = true;
@@ -443,8 +544,11 @@ function buildGame(
     picker.clear();
     ui.setPrompt(null, input.device());
     ui.setMode('focus');
-    input.setGestureSink(next.gestures ?? null);
-    focusCam.enter(next.cam);
+    // Gestures attach when the view has arrived: no input is accepted while the camera moves.
+    input.setGestureSink(null);
+    focusCam.enter(next.cam, () => {
+      if (session === next) input.setGestureSink(next.gestures ?? null);
+    });
     ui.focusPanel.open(next.panel);
     audio.play('tick');
   };
@@ -468,13 +572,29 @@ function buildGame(
   };
 
   /* ---------- actions ---------- */
+  const clickHooks = new Set<(device: 'keyboard' | 'mouse' | 'touch') => boolean>();
+  const throwHooks = new Set<() => void>();
+  const interactFallbacks = new Set<() => boolean>();
+  const resetHooks = new Set<() => void>();
+  const playerView = {
+    x: 0,
+    z: 0,
+    yaw: 0,
+    pitch: 0,
+    eye: config.movement.cameraHeightM,
+    radius: PLAYER.radius,
+  };
   function interact() {
     if (!canMove()) return;
-    picker.current()?.onInteract();
+    const cur = picker.current();
+    if (cur) cur.onInteract();
+    else for (const h of interactFallbacks) if (h()) break;
   }
 
   function onTap(x: number, y: number, device: 'keyboard' | 'mouse' | 'touch') {
     if (!canMove()) return;
+    // A feature may spend the click first (a ball in hand is thrown, a ball at the feet is kicked).
+    for (const h of clickHooks) if (h(device)) return;
     if (input.isLocked()) {
       interact();
       return;
@@ -486,7 +606,10 @@ function buildGame(
       y: -(((y - r.top) / r.height) * 2 - 1),
     };
     const hit = picker.pickAt(camera, ndc);
-    if (hit) hit.onInteract();
+    if (hit) {
+      if (device !== 'keyboard') fb.press(x, y, { sound: true });
+      hit.onInteract();
+    }
     else if (device === 'touch') pickClock = 1;
   }
 
@@ -496,6 +619,9 @@ function buildGame(
     else if (a === 'notebook') openNotebook();
     else if (a === 'pause') pause();
     else if (a === 'rotate') session?.onRotate?.();
+    else if (a === 'throw') {
+      if (canMove()) for (const h of throwHooks) h();
+    }
     else if (a === 'back' || a === 'escape') {
       // Order matters: cancel a gesture, then leave focus, then pause.
       if (input.gestureActive()) input.cancelGesture();
@@ -505,7 +631,7 @@ function buildGame(
   }
 
   function travel(stand: StandPoint, name: string) {
-    if (!isSpotFree(stand, PLAYER.radius, COLLIDERS, ROOM_BOUNDS)) return;
+    if (!isSpotFree(stand, PLAYER.radius, colliders, ROOM_BOUNDS)) return;
     ui.modals.closeAll();
     if (session) endFocus(true);
     releaseInput();
@@ -553,7 +679,8 @@ function buildGame(
         name: t(`stations.${s.id}`),
         pois: POIS.filter((p) => p.station === s.id).map((p) => ({
           id: p.id,
-          name: poiName(p.id),
+          // List entries start with a capital ("Service log"), prompts keep the lower case noun.
+          name: capitalise(poiName(p.id)),
         })),
       })),
       onStation(id) {
@@ -615,6 +742,7 @@ function buildGame(
     ui.setHintVisible(settings.hints);
     ui.applyDisplay(settings.textScale, reducedMotion());
     runtime.setQuality(settings.quality);
+    runtime.setFov(settings.fov);
     if (!settings.pointerLock) input.exitLock();
   }
   function changeSettings(next: Settings) {
@@ -681,6 +809,7 @@ function buildGame(
     player.setPose(SPAWN.x, SPAWN.z, SPAWN.yaw, 0);
     player.travelled = 0;
     player.applyTo(camera);
+    for (const fn of resetHooks) fn();
     syncVisuals(store.getState());
   }
 
@@ -786,15 +915,24 @@ function buildGame(
   window.addEventListener('pagehide', () => store.flush(), { signal });
 
   /* ---------- frame ---------- */
+  const nearEye = new THREE.Vector3();
   function frame(dt: number, time: number) {
+    // First: the feedback layer reads the layout while it is still clean.
+    fb.frame(dt);
     tweens.tick(time);
     if (!reducedMotion()) kit.setHighlightPulse(0.5 + 0.5 * Math.sin(time * 5));
     else kit.setHighlightPulse(0);
 
     if (focusCam.active()) {
       focusCam.update(dt);
+      player.halt();
+      runtime.setFraming(Math.max(focusCam.blend(), extFraming));
     } else {
-      if (canMove()) player.move(input.move(), dt);
+      if (canMove()) {
+        player.turn(input.turn(), dt);
+        player.move(input.move(), dt);
+      } else player.halt();
+      runtime.setFraming(Math.max(focusCam.blend(), extFraming));
       player.applyTo(camera);
       if (moveHintOn && player.travelled > 0.6) {
         moveHintOn = false;
@@ -802,8 +940,14 @@ function buildGame(
       }
     }
 
+    // Fasteners and closed-in parts draw only when the camera is close to the bike (draw budget).
+    setNearDetail(bike.root, camera.getWorldPosition(nearEye));
+
     pickClock += dt;
-    if (pickClock >= 0.08) {
+    // The pointer on a HUD control (the prompt itself) keeps the current target: it must not run away.
+    // (only while the player stands still: walking or turning keeps picking, so E never acts on a stale, out of reach target)
+    const pickFrozen = ui.hudHot() && player.speed() === 0 && input.turn() === 0;
+    if (pickClock >= 0.08 && !pickFrozen) {
       pickClock = 0;
       if (canMove()) {
         const hov = input.device() === 'mouse' ? input.hover() : null;
@@ -816,13 +960,50 @@ function buildGame(
           };
         }
         const target = picker.update(camera, ndc);
+        ui.setAim(hov, target !== null);
         ui.setPrompt(target ? target.label() : null, input.device());
         canvas.classList.toggle('is-over', target !== null);
       } else if (picker.current()) {
         picker.clear();
+        ui.setAim(null, false);
+        ui.setPromptAnchor(null);
         ui.setPrompt(null, input.device());
         canvas.classList.remove('is-over');
       }
+    }
+    // The prompt hangs 48 px under the bottom of the target's projected bounds and follows it every frame.
+    const shown = canMove() ? picker.current() : null;
+    if (shown) {
+      const r = canvas.getBoundingClientRect();
+      promptBox.makeEmpty();
+      for (const m of shown.meshes) promptBox.expandByObject(m);
+      if (promptBox.isEmpty()) promptBox.expandByPoint(shown.center);
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      let ok = true;
+      for (let i = 0; i < 8; i++) {
+        promptPoint
+          .set(
+            i & 1 ? promptBox.max.x : promptBox.min.x,
+            i & 2 ? promptBox.max.y : promptBox.min.y,
+            i & 4 ? promptBox.max.z : promptBox.min.z,
+          )
+          .project(camera);
+        if (promptPoint.z >= 1) {
+          ok = false;
+          break;
+        }
+        minX = Math.min(minX, promptPoint.x);
+        maxX = Math.max(maxX, promptPoint.x);
+        maxY = Math.max(maxY, -promptPoint.y);
+      }
+      if (ok)
+        ui.setPromptAnchor({
+          x: r.left + ((minX + maxX) * 0.25 + 0.5) * r.width,
+          y: r.top + (maxY * 0.5 + 0.5) * r.height,
+        });
+      else ui.setPromptAnchor(null);
     }
 
     for (const [id, left] of flashes) {
@@ -845,9 +1026,16 @@ function buildGame(
     dispatch(e) {
       const r = store.dispatch(e);
       if (!r.ok) {
-        const msg = t(r.reason.messageKey);
+        // One line why: a step out of order names the step that comes first.
+        const why = whyNot({ event: e, ...r.reason });
+        const step = why.stepKey ? t(why.stepKey) : null;
+        const msg =
+          step && step !== why.stepKey
+            ? t(why.key, { step })
+            : t(why.fallback);
         ui.toast(msg);
         ui.announce(msg);
+        fb.wrong();
       }
       return r;
     },
@@ -863,12 +1051,27 @@ function buildGame(
       begin: beginFocus,
       leave: () => endFocus(false),
       current: () => session?.id ?? null,
-      moveCamera: (anchor) => focusCam.moveTo(anchor),
+      moveCamera: (anchor) => {
+        // A second angle inside the session: gestures wait for the arrival here too (one already held carries on).
+        const cur = session;
+        if (cur && !input.gestureActive()) input.setGestureSink(null);
+        focusCam.moveTo(anchor, () => {
+          if (cur && session === cur) input.setGestureSink(cur.gestures ?? null);
+        });
+      },
+      blend: () => focusCam.blend(),
     },
     panel: ui.focusPanel,
+    fov: {
+      framing: (k) => {
+        extFraming = k;
+      },
+      boost: (deg) => runtime.setFovBoost(deg),
+    },
     ui: {
       toast: (x) => ui.toast(x),
       announce: (x) => ui.announce(x),
+      modal: (el, o) => ui.modals.open(el, o),
       caption: (x, ms) => ui.caption(x, ms),
     },
     audio,
@@ -892,6 +1095,36 @@ function buildGame(
     },
     assetBaseUrl: opts.assetBaseUrl,
     renderer: runtime.renderer,
+    player() {
+      playerView.x = player.x;
+      playerView.z = player.z;
+      playerView.yaw = player.yaw;
+      playerView.pitch = player.pitch;
+      return playerView;
+    },
+    canAct: () => canMove(),
+    colliders,
+    bikeBox: bikeBox.clone(),
+    hudRoot: ui.hud,
+    isTouch: () => ui.isTouch(),
+    hooks: {
+      click(fn) {
+        clickHooks.add(fn);
+        return () => clickHooks.delete(fn);
+      },
+      throwKey(fn) {
+        throwHooks.add(fn);
+        return () => throwHooks.delete(fn);
+      },
+      interactFallback(fn) {
+        interactFallbacks.add(fn);
+        return () => interactFallbacks.delete(fn);
+      },
+      reset(fn) {
+        resetHooks.add(fn);
+        return () => resetHooks.delete(fn);
+      },
+    },
     travel(station) {
       const s = STATIONS.find((x) => x.id === station);
       if (!s || !playing || paused) return false;
@@ -911,6 +1144,13 @@ function buildGame(
     },
   };
   for (const feature of FEATURES) feature(ctx);
+  // Round trip: remodelled GLBs for code-built props (public/garage/models/overrides/manifest.json). No-op when empty.
+  nameAnonymousRoots(scene);
+  const overridden = applyOverrides(scene, assets.overrides);
+  if (overridden.length) console.info(`[garage] model overrides applied: ${overridden.join(', ')}`);
+  // Dev only (stripped from the production build): ?export=scene downloads the world as garage-scene.glb.
+  if (import.meta.env.DEV && new URLSearchParams(globalThis.location?.search ?? '').get('export') === 'scene')
+    void import('./dev/scene-export.ts').then((m) => m.exportSceneWhenSettled({ scene, camera, renderer: runtime.renderer, room: room.root, bike: bike.root }));
 
   // One shadow caster in the whole game: the bike under its pendant. Feature props never cast.
   scene.traverse((o) => {
@@ -990,6 +1230,10 @@ function buildGame(
     session = null;
     frameSubs.clear();
     stateSubs.clear();
+    clickHooks.clear();
+    throwHooks.clear();
+    interactFallbacks.clear();
+    resetHooks.clear();
     ui.modals.closeAll();
     disposer.disposeAll();
     env.onDisposed();
@@ -1008,8 +1252,28 @@ function buildGame(
   const statsHost = root as HTMLElement & {
     __cthStats?: () => unknown;
     __cthFrames?: () => number;
+    __cthCamera?: () => unknown;
   };
   statsHost.__cthFrames = () => framesDrawn;
+  // Read-only camera sample for the E2E suite: pose, FOV and the task zoom window.
+  statsHost.__cthCamera = () => {
+    const p = camera.position;
+    const q = camera.quaternion;
+    const view = camera.view;
+    return {
+      frame: framesDrawn,
+      fov: camera.fov,
+      aspect: camera.aspect,
+      pos: [p.x, p.y, p.z],
+      quat: [q.x, q.y, q.z, q.w],
+      yaw: player.yaw,
+      pitch: player.pitch,
+      zoom: view && view.enabled ? view.fullWidth / view.width : 1,
+      shift: view && view.enabled ? [view.offsetX, view.offsetY] : null,
+      blend: focusCam.blend(),
+      moving: focusCam.moving(),
+    };
+  };
   statsHost.__cthStats = () => {
     const info = runtime.renderer.info;
     const box = new THREE.Box3().setFromObject(bike.root);
@@ -1094,6 +1358,7 @@ function buildGame(
   disposer.add(() => {
     delete statsHost.__cthStats;
     delete statsHost.__cthFrames;
+    delete statsHost.__cthCamera;
   });
 
   /* ---------- go ---------- */

@@ -13,7 +13,7 @@
  */
 import * as THREE from 'three';
 import type { Feature } from './api.ts';
-import { lockReason } from '../state/index.ts';
+import { lockReason, nextObjective } from '../state/index.ts';
 import type { RunState } from '../state/types.ts';
 import { clamp, snapRadiusPx } from './oil-math.ts';
 import {
@@ -134,6 +134,14 @@ export const safetyFeature: Feature = (ctx) => {
   let chain = false;
   let ptr: Pointer | null = null;
   let toastAt = -99;
+  /**
+   * One line at a time over the view: a new message takes the place of the last one instead of
+   * stacking under it (two stacked lines covered the markers up in the mirrors view).
+   */
+  const say = (msg: string) => {
+    rootEl.querySelectorAll('.cth-toast').forEach((e) => e.remove());
+    ctx.ui.toast(msg);
+  };
   let now = 0;
   let afterLog = false;
   let needsSync = false;
@@ -286,7 +294,7 @@ export const safetyFeature: Feature = (ctx) => {
       if (a) ctx.ui.caption(t(`safety.how.${a}`), 6000);
       pulseHint(6);
     },
-    offer: () => ctx.ui.toast(t('safety.idleAssist')),
+    offer: () => say(t('safety.idleAssist')),
     expire: () => refresh(),
   });
   const pulseHint = (sec: number) => {
@@ -299,7 +307,7 @@ export const safetyFeature: Feature = (ctx) => {
     const level = Math.min(2, store.getState().hintLevel[SAFETY_TASK] ?? 0);
     const how = t(`safety.how.${a}`);
     const msg = level > 0 ? `${how} ${t('safety.idleAssist')}` : how;
-    ctx.ui.toast(msg);
+    say(msg);
     ctx.ui.announce(msg);
     store.dispatch({
       type: 'HINT_SHOWN',
@@ -324,7 +332,7 @@ export const safetyFeature: Feature = (ctx) => {
     if (id) stage?.marker(id).nudge();
     if (now - toastAt > 3) {
       toastAt = now;
-      ctx.ui.toast(msg);
+      say(msg);
     }
   };
 
@@ -414,7 +422,7 @@ export const safetyFeature: Feature = (ctx) => {
     if (!r.ok) return;
     if (live) {
       ctx.ui.announce(t(`safety.doneText.${c}`));
-      ctx.ui.toast(t(`safety.doneText.${c}`));
+      say(t(`safety.doneText.${c}`));
       const next = pickCheck(steps(), c);
       current = next;
       if (!next) ctx.ui.caption(t('safety.allDone'), 7000);
@@ -422,6 +430,8 @@ export const safetyFeature: Feature = (ctx) => {
       line.call(
         () => {
           if (!live) return;
+          // The ticks of the check just finished belong to the old view: gone before the camera moves.
+          for (const a of ACTIONS[c]) stage?.marker(a).show(false);
           if (next) moveView(VIEW_OF[next]);
           ui?.hideWidgets();
           refresh();
@@ -621,7 +631,7 @@ export const safetyFeature: Feature = (ctx) => {
       ease: 'elastic.out(1, 0.5)',
       onUpdate: () => {
         motion.hold = k.u;
-        props.lever(k.u);
+        props.lever(k.u, 'brake');
       },
     });
     run(line);
@@ -637,7 +647,7 @@ export const safetyFeature: Feature = (ctx) => {
       ease: 'power2.inOut',
       onUpdate: () => {
         motion.hold = k.u;
-        props.lever(k.u);
+        props.lever(k.u, 'brake');
       },
     });
     line.eventCallback('onComplete', () => {
@@ -826,7 +836,7 @@ export const safetyFeature: Feature = (ctx) => {
       u: 0.9,
       duration: 0.14,
       ease: 'power2.out',
-      onUpdate: () => props.lever(k.u),
+      onUpdate: () => props.lever(k.u, 'clutch'),
     });
     line.call(() => {
       audio.playFx('clunk', { pitch: 1.6, gain: 0.6 });
@@ -836,7 +846,7 @@ export const safetyFeature: Feature = (ctx) => {
       u: 0,
       duration: 0.4,
       ease: 'elastic.out(1, 0.45)',
-      onUpdate: () => props.lever(k.u),
+      onUpdate: () => props.lever(k.u, 'clutch'),
     });
     line.eventCallback('onComplete', () => {
       session.release();
@@ -899,7 +909,7 @@ export const safetyFeature: Feature = (ctx) => {
         return;
       }
       backToTray(obj, 'gauge');
-      ctx.ui.toast(t('safety.how.gauge'));
+      say(t('safety.how.gauge'));
     },
     tap() {
       if (live && !animating()) {
@@ -1121,7 +1131,7 @@ export const safetyFeature: Feature = (ctx) => {
     // Lever hold: rises while held, eases back when let go.
     if (ptr && KIND[ptr.id] === 'hold' && !ptr.done) {
       motion.hold = holdStep(motion.hold, dt, motion.holding);
-      props.lever(motion.hold);
+      props.lever(motion.hold, 'brake');
       if (motion.hold >= HOLD_DONE) {
         ptr.done = true;
         motion.holding = false;
@@ -1265,7 +1275,7 @@ export const safetyFeature: Feature = (ctx) => {
     const why = unlockReason();
     if (why) {
       const msg = t(why);
-      ctx.ui.toast(msg);
+      say(msg);
       ctx.ui.announce(msg);
       return;
     }
@@ -1308,7 +1318,12 @@ export const safetyFeature: Feature = (ctx) => {
   /* ---------- state ---------- */
   const flushAfterLog = () => {
     afterLog = false;
-    if (!steps().length) ctx.ui.caption(t('safety.afterLog'), 6000);
+    // Only the task the objective line names speaks after the log (see oil.ts).
+    if (
+      !steps().length &&
+      nextObjective(store.getState(), config) === SAFETY_TASK
+    )
+      ctx.ui.caption(t('safety.afterLog'), 6000);
   };
   ctx.onState((_s: RunState, e) => {
     if (e?.type === 'INSPECT') afterLog = true;

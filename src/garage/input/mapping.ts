@@ -6,7 +6,24 @@
  */
 
 export type GameAction =
-  'interact' | 'back' | 'escape' | 'notebook' | 'pause' | 'rotate' | 'stations';
+  | 'interact'
+  | 'back'
+  | 'escape'
+  | 'notebook'
+  | 'pause'
+  | 'rotate'
+  | 'stations'
+  | 'throw';
+
+/** Movement beyond this many pixels is a look drag, never a click or a throw. */
+export const DRAG_SLOP = 5;
+/** A press held longer than this (ms) is not a click either. */
+export const TAP_MS = 450;
+
+/** Click versus drag: a press is a click when it moved no more than DRAG_SLOP px and was released within TAP_MS. */
+export function isTapGesture(movedPx: number, heldMs: number, moved = false): boolean {
+  return !moved && movedPx <= DRAG_SLOP && heldMs <= TAP_MS;
+}
 
 export type MoveKey = 'forward' | 'back' | 'left' | 'right';
 
@@ -15,6 +32,8 @@ export interface ControlMap {
   interact: string;
   back: string;
   rotate: string;
+  /** Throws the ball in hand (the keyboard twin of a click). */
+  throw: string;
   notebook: string;
   pause: string;
   escape: string;
@@ -34,6 +53,7 @@ export const DEFAULT_CONTROLS: ControlMap = {
   interact: 'KeyE',
   back: 'KeyQ',
   rotate: 'KeyR',
+  throw: 'KeyF',
   notebook: 'KeyN',
   pause: 'KeyP',
   escape: 'Escape',
@@ -45,10 +65,19 @@ const MOVE_BY_CODE: Record<string, MoveKey> = {
   KeyS: 'back',
   ArrowDown: 'back',
   KeyA: 'left',
-  ArrowLeft: 'left',
   KeyD: 'right',
+};
+
+/** Left and right arrows turn the view (A and D strafe). */
+const TURN_BY_CODE: Record<string, TurnKey> = {
+  ArrowLeft: 'left',
   ArrowRight: 'right',
 };
+
+export type TurnKey = 'left' | 'right';
+
+/** Keyboard turn speed in degrees per second. */
+export const KEY_TURN_DEG_PER_S = 120;
 
 export function moveKeyFor(
   code: string,
@@ -56,6 +85,19 @@ export function moveKeyFor(
 ): MoveKey | null {
   if (!map.move.includes(code)) return null;
   return MOVE_BY_CODE[code] ?? null;
+}
+
+export function turnKeyFor(
+  code: string,
+  map: ControlMap = DEFAULT_CONTROLS,
+): TurnKey | null {
+  if (!map.move.includes(code)) return null;
+  return TURN_BY_CODE[code] ?? null;
+}
+
+/** Turn intent from held turn keys: +1 turns left (yaw up), -1 turns right, 0 when none or both. */
+export function turnVector(held: ReadonlySet<TurnKey>): number {
+  return (held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0);
 }
 
 export function actionFor(
@@ -68,6 +110,7 @@ export function actionFor(
   if (code === map.notebook) return 'notebook';
   if (code === map.pause) return 'pause';
   if (code === map.rotate) return 'rotate';
+  if (code === map.throw) return 'throw';
   return null;
 }
 
@@ -185,6 +228,18 @@ export const LOCK_RETRY_MS = 1500;
  */
 export function lockRetryAt(now: number, lockEverWorked: boolean): number {
   return lockEverWorked ? now + LOCK_RETRY_MS : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * A pointer lock request with `unadjustedMovement` was rejected. A browser that does not
+ * support raw input rejects with NotSupportedError: ask again plainly (and remember it).
+ * Anything else (cooldown, policy) is a real denial.
+ */
+export function lockRejectionPlan(
+  wasUnadjusted: boolean,
+  errorName: string | undefined,
+): 'plain' | 'deny' {
+  return wasUnadjusted && errorName === 'NotSupportedError' ? 'plain' : 'deny';
 }
 
 /** Pitch clamp shared by mouse, touch and keyboard look. */

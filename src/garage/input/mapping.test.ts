@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_CONTROLS,
+  DRAG_SLOP,
+  KEY_TURN_DEG_PER_S,
+  TAP_MS,
+  isTapGesture,
   PITCH_LIMIT,
   actionFor,
   applyLook,
@@ -10,23 +14,42 @@ import {
   isMetaKeyCode,
   joystickVector,
   keyInScope,
+  lockRejectionPlan,
   lockRetryAt,
   moveKeyFor,
   moveVector,
   shouldHandleGameKey,
+  turnKeyFor,
+  turnVector,
   worldMove,
 } from './mapping.ts';
-import type { MoveKey } from './mapping.ts';
+import type { MoveKey, TurnKey } from './mapping.ts';
 
 const near = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) <= eps;
 const held = (...k: MoveKey[]) => new Set<MoveKey>(k);
 
-test('WASD and arrows map to the same move keys', () => {
+test('WASD and up/down arrows map to move keys; left/right arrows turn instead of strafing', () => {
   assert.equal(moveKeyFor('KeyW'), 'forward');
   assert.equal(moveKeyFor('ArrowUp'), 'forward');
+  assert.equal(moveKeyFor('ArrowDown'), 'back');
   assert.equal(moveKeyFor('KeyA'), 'left');
-  assert.equal(moveKeyFor('ArrowRight'), 'right');
+  assert.equal(moveKeyFor('KeyD'), 'right');
+  assert.equal(moveKeyFor('ArrowRight'), null);
+  assert.equal(moveKeyFor('ArrowLeft'), null);
   assert.equal(moveKeyFor('KeyE'), null);
+  assert.equal(turnKeyFor('ArrowLeft'), 'left');
+  assert.equal(turnKeyFor('ArrowRight'), 'right');
+  assert.equal(turnKeyFor('KeyA'), null);
+  assert.equal(turnKeyFor('ArrowUp'), null);
+  assert.equal(turnKeyFor('ArrowLeft', { ...DEFAULT_CONTROLS, move: ['KeyW'] }), null);
+});
+
+test('turn intent: left is +1, right is -1, both cancel', () => {
+  assert.equal(turnVector(new Set<TurnKey>(['left'])), 1);
+  assert.equal(turnVector(new Set<TurnKey>(['right'])), -1);
+  assert.equal(turnVector(new Set<TurnKey>(['left', 'right'])), 0);
+  assert.equal(turnVector(new Set<TurnKey>()), 0);
+  assert.equal(KEY_TURN_DEG_PER_S, 120);
 });
 
 test('a control map without a key ignores it', () => {
@@ -42,6 +65,7 @@ test('actions: E, Q, Escape, N, P, R and nothing for Tab', () => {
   assert.equal(actionFor('KeyN'), 'notebook');
   assert.equal(actionFor('KeyP'), 'pause');
   assert.equal(actionFor('KeyR'), 'rotate');
+  assert.equal(actionFor('KeyF'), 'throw');
   assert.equal(actionFor('Tab'), null, 'Tab stays native focus');
 });
 
@@ -161,4 +185,22 @@ test('pointer lock retry: soon after a lock that worked, never for one that neve
     LOCK_RETRY_MS > 1000,
     'longer than the browser cooldown after Escape',
   );
+});
+
+test('a raw pointer lock refused as unsupported falls back to the plain lock; other errors are denials', () => {
+  assert.equal(lockRejectionPlan(true, 'NotSupportedError'), 'plain');
+  assert.equal(lockRejectionPlan(true, 'SecurityError'), 'deny');
+  assert.equal(lockRejectionPlan(true, undefined), 'deny');
+  // The plain request itself failing is never retried.
+  assert.equal(lockRejectionPlan(false, 'NotSupportedError'), 'deny');
+});
+
+test('click versus drag: a press that stays within the slop and ends in time is a click (a throw), anything else is a look drag', () => {
+  assert.equal(isTapGesture(0, 80), true);
+  assert.equal(isTapGesture(DRAG_SLOP, 80), true);
+  assert.equal(isTapGesture(DRAG_SLOP + 0.5, 80), false);
+  assert.equal(isTapGesture(2, TAP_MS), true);
+  assert.equal(isTapGesture(2, TAP_MS + 1), false);
+  // the router marks a press as moved once it crossed the slop: it stays a drag even if the finger came back
+  assert.equal(isTapGesture(1, 100, true), false);
 });

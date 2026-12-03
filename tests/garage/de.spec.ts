@@ -11,6 +11,7 @@ import { gameConfig } from '../../src/garage/content/garage.ts';
 import type { GameEvent, RunState } from '../../src/garage/state/types.ts';
 import { seed, RUN_KEY } from './wash-helpers.ts';
 import {
+  cameraArrived,
   enter,
   game,
   gameFrames,
@@ -60,6 +61,8 @@ async function boot(page: Page, run: RunState, o: Boot = {}) {
   await seed(page, run, {
     reducedMotion: o.motion ? 'off' : 'on',
     assisted: o.assisted ?? false,
+    // E2E_FOV=60 or 110 runs the spec at the extremes of the setting: it must never crop a task.
+    ...(process.env.E2E_FOV ? { fov: Number(process.env.E2E_FOV) } : {}),
   });
   await resume(page);
 }
@@ -151,6 +154,7 @@ async function openRack(page: Page) {
   await clickRack(page);
   await expect(game(page)).toHaveAttribute('data-mode', 'focus');
   await expect(game(page)).toHaveAttribute('data-equip-phase', 'idle');
+  await cameraArrived(page);
 }
 
 async function fitted(page: Page, n: number) {
@@ -177,7 +181,12 @@ async function fitByTap(page: Page, part: string, n: number) {
 async function accessories(page: Page) {
   return page.evaluate(() => {
     const el = document.querySelector('.cth') as
-      (HTMLElement & { __cthStats?: () => { accessories: { name: string; visible: boolean }[] } }) | null;
+      | (HTMLElement & {
+          __cthStats?: () => {
+            accessories: { name: string; visible: boolean }[];
+          };
+        })
+      | null;
     return el?.__cthStats?.().accessories ?? [];
   });
 }
@@ -285,7 +294,9 @@ test.describe('dry', () => {
     await expect(finishBtn(page)).toBeHidden();
     await expect(toastSays(page, 'The bike is dry')).toBeVisible();
     await expect
-      .poll(async () => (await savedRun(page)).dry.complete, { timeout: 10_000 })
+      .poll(async () => (await savedRun(page)).dry.complete, {
+        timeout: 10_000,
+      })
       .toBe(true);
     const run = await savedRun(page);
     expect(run.completed).toContain('dry');
@@ -420,7 +431,10 @@ test.describe('equip', () => {
     await expect(game(page)).toHaveAttribute('data-mode', 'explore');
     await expect(hud(page, 'focus')).toBeHidden();
     // All six copies hang on the rack.
-    await expect(game(page)).toHaveAttribute('data-equip-rack', PARTS.join(','));
+    await expect(game(page)).toHaveAttribute(
+      'data-equip-rack',
+      PARTS.join(','),
+    );
   });
 
   test('every part by tap: pick, tap the mount, secure; order obeys the supports', async ({
@@ -472,9 +486,13 @@ test.describe('equip', () => {
     await expect(game(page)).toHaveAttribute('data-equip-phase', 'fasten');
     await expect(game(page)).toHaveAttribute('data-equip-busy', '0');
     // Two symbolic fasteners: R turns the first, then the second.
-    await expect(page.locator('[data-equip="fastener"]')).toContainText('1 of 2');
+    await expect(page.locator('[data-equip="fastener"]')).toContainText(
+      '1 of 2',
+    );
     await page.keyboard.press('KeyR');
-    await expect(page.locator('[data-equip="fastener"]')).toContainText('2 of 2');
+    await expect(page.locator('[data-equip="fastener"]')).toContainText(
+      '2 of 2',
+    );
     await expect(game(page)).toHaveAttribute('data-equip-busy', '0');
     await page.keyboard.press('KeyR');
     await fitted(page, 1);
@@ -492,7 +510,9 @@ test.describe('equip', () => {
     await expect(game(page)).toHaveAttribute('data-equip-busy', '0');
     // The main button plays one move: one fastener, then the second.
     await doBtn(page).click();
-    await expect(page.locator('[data-equip="fastener"]')).toContainText('2 of 2');
+    await expect(page.locator('[data-equip="fastener"]')).toContainText(
+      '2 of 2',
+    );
     await expect(game(page)).toHaveAttribute('data-equip-busy', '0');
     await doBtn(page).click();
     await fitted(page, 1);
@@ -567,11 +587,7 @@ test.describe('equip', () => {
   }) => {
     const run = install(dryDone(), 'crash_bar', 'support_left');
     // The reducer: duplicate, and a bag before its support, are plain rejections.
-    const dup = reduce(
-      run,
-      { type: 'INSTALL', part: 'crash_bar' },
-      gameConfig,
-    );
+    const dup = reduce(run, { type: 'INSTALL', part: 'crash_bar' }, gameConfig);
     expect(dup.ok).toBe(false);
     expect(!dup.ok && dup.reason.code).toBe('duplicate');
     const early = reduce(
@@ -653,7 +669,9 @@ test.describe('equip', () => {
     await expect(game(page)).toHaveAttribute('data-equip-busy', '0', {
       timeout: 30_000,
     });
-    await expect(page.locator('[data-equip="fastener"]')).toContainText('1 of 2');
+    await expect(page.locator('[data-equip="fastener"]')).toContainText(
+      '1 of 2',
+    );
   });
 
   test('a drag released over nothing sends the part back in 180 ms', async ({
@@ -661,6 +679,8 @@ test.describe('equip', () => {
   }) => {
     await boot(page, dryDone(), { motion: true });
     await openRack(page);
+    // In the short landscape column the tray scrolls above the pinned step row: bring the tile to the middle first.
+    await chip(page, 'rear_rack').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const c = await centre(chip(page, 'rear_rack'));
     await page.mouse.move(c.x, c.y);
     await page.mouse.down();
@@ -757,7 +777,7 @@ test.describe('equip', () => {
 async function fitByTapNoSecure(page: Page, part: string) {
   await chip(page, part).click();
   await expect(game(page)).toHaveAttribute('data-equip-phase', 'held');
-  await expect(game(page)).toHaveAttribute('data-equip-busy', '0');
+  // One tap, right after the pick, while the part is still flying in: the game keeps it.
   await mount(page, part).click();
   await expect(game(page)).toHaveAttribute('data-equip-phase', 'fasten');
   await expect(game(page)).toHaveAttribute('data-equip-busy', '0');
@@ -791,4 +811,3 @@ async function circleOn(page: Page, target: Locator, turns: number) {
     await page.mouse.move(p.x, p.y);
   }
 }
-

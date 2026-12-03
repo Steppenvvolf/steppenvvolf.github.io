@@ -23,6 +23,10 @@ import {
   VIS_VISIBLE,
   rasterizeCells,
   reachableCells,
+  reachProgress,
+  washNeed,
+  WASH_BRUSH_M,
+  WASH_EASE,
   rebuildMask,
   setCells,
   uncoveredCells,
@@ -435,4 +439,52 @@ test('dirt template with a world raster: patchy, mud low, dust on top, determini
     sumLight += light[i] as number;
   }
   assert.ok(sumLight < sum * 0.7, 'a lighter zone weight shows more metal');
+});
+
+/* ---------- W05: spraying itself completes the wash ---------- */
+
+test('washNeed: the measured front fender needs 81 percent without ease, about 59 with it', () => {
+  // 1024 cells, 228 free, 796 covered, 792 reachable (measured on bike.glb, 4 wash cameras).
+  assert.equal(Math.round(washNeed(1024, 228, 796, 792, 0.85) * 100), 81);
+  assert.equal(Math.round(washNeed(1024, 228, 796, 792, 0.85, WASH_EASE) * 100), 59);
+});
+
+test('washNeed: hidden cells count clean, the share stays within 5 and 100 percent', () => {
+  const a = washNeed(1024, 100, 900, 900, 0.85, WASH_EASE);
+  const b = washNeed(1024, 100, 900, 600, 0.85, WASH_EASE); // 300 hidden
+  assert.ok(b < a);
+  assert.equal(washNeed(1024, 0, 1024, 1024, 5), 1);
+  assert.equal(washNeed(1024, 900, 1024, 124, 0.5), 0.05);
+  // Nothing reachable never divides by zero.
+  assert.ok(Number.isFinite(washNeed(1024, 1024, 0, 0, 0.85, WASH_EASE)));
+});
+
+test('washNeed with ease: sprayed share plus free and hidden cells equals threshold * ease', () => {
+  const total = 1024;
+  for (const [base, covered, reach] of [[228, 796, 792], [78, 946, 932], [343, 681, 676]] as const) {
+    const need = washNeed(total, base, covered, reach, 0.85, WASH_EASE);
+    const cells = Math.ceil(need * reach - 1e-9) + base + (covered - reach);
+    assert.ok(cells >= Math.ceil(0.85 * WASH_EASE * total - 1e-9) - 1);
+    assert.ok(cells < 0.85 * total, 'finishing by spray is below the state threshold');
+  }
+});
+
+test('reachProgress counts only reachable, non free cells', () => {
+  const grid = emptyBytes(RES);
+  const reach = new Uint8Array(1024);
+  const base = new Uint8Array(1024);
+  for (let c = 0; c < 100; c++) reach[c] = 1;
+  for (let c = 0; c < 10; c++) base[c] = 1;
+  setCells(grid, [0, 5, 20, 30, 500]);
+  assert.deepEqual(reachProgress(grid, reach, base, 1024), { clean: 2, reachable: 90 });
+});
+
+test('the W05 brush is larger than W02 and covers clearly more cells', () => {
+  assert.ok(WASH_BRUSH_M > 0.085 && WASH_BRUSH_M <= 0.13);
+  const scale = { du: 0.8, dv: 0.8 }; // 0.8 m per UV unit
+  const small = brushRadiusUv(0.085, scale, RES);
+  const big = brushRadiusUv(WASH_BRUSH_M, scale, RES);
+  const n0 = brushCells(RES, 0.5, 0.5, small.ru, small.rv).length;
+  const n1 = brushCells(RES, 0.5, 0.5, big.ru, big.rv).length;
+  assert.ok(n1 >= n0 * 1.4, `${n1} vs ${n0}`);
 });

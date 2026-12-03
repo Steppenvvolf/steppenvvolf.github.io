@@ -34,8 +34,12 @@ import {
   rasterizeCells,
   reachWithOcclusion,
   setCells,
+  reachProgress,
   uncoveredCells,
+  washNeed,
   worldPerUv,
+  WASH_BRUSH_M,
+  WASH_EASE,
 } from './wash-math.ts';
 import type { CellRaster, EyeView, Surface, SurfaceTags } from './wash-math.ts';
 import {
@@ -47,14 +51,17 @@ import {
 } from './wash-vfx.ts';
 import type { DirtZone } from './wash-vfx.ts';
 import { createWashLayer, createZoneList } from './wash-ui.ts';
+import { createView } from './task-kit/view.ts';
+import { FRAMING_VERT, vertFromHor } from '../core/camera-math.ts';
 import type { WashLayer, ZoneList } from './wash-ui.ts';
+import { glbPart, hasGlb } from './task-glb.ts';
 
 const OBJECTIVE = 'wash';
 const SESSION_ID = 'wash';
 const SIDES = ['front', 'right', 'rear', 'left'] as const;
 type Side = (typeof SIDES)[number];
 /** Radius of the spray patch on the surface, metres. */
-const BRUSH_M = 0.085;
+const BRUSH_M = WASH_BRUSH_M;
 const MAX_RANGE = 6;
 const BATCH_SEC = 0.25;
 const NUDGE_PER_SEC = 0.5;
@@ -87,6 +94,8 @@ interface ZoneRt {
   /** Cached progress, recomputed only when the grid changed. */
   pct: number;
   pctDirty: boolean;
+  /** Sprayed enough by hand: the zone is finished for the player (W05). */
+  ready: boolean;
   /**
    * Share of the cells a camera can see that must be clean for the zone to pass the state threshold, once
    * the hidden ones (and the free ones) are counted clean. At that point the hidden cells fold in.
@@ -182,6 +191,7 @@ export const washFeature: Feature = (ctx) => {
       reachBySide: [0, 0, 0, 0],
       pct: 0,
       pctDirty: true,
+      ready: false,
       need: 1,
       grid: emptyBytes(res),
       reach: new Uint8Array(totalCells).fill(1),
@@ -218,6 +228,12 @@ export const washFeature: Feature = (ctx) => {
     star: true,
   });
   const canvasEl = root.querySelector<HTMLCanvasElement>('canvas.cth-canvas');
+  // The same view offset the other tasks use: the bike is shifted into the strip the panel leaves free
+  // (a portrait panel covers more than half of the view).
+  const panelForView = root.querySelector<HTMLElement>('.cth-focus');
+  const cam = canvasEl && panelForView ? createView(ctx, canvasEl, panelForView, 1) : null;
+  let viewKey = '';
+  let widenView = false;
 
   /* ---------- the gun on the hook ---------- */
   const gun = new THREE.Group();
@@ -244,7 +260,7 @@ export const washFeature: Feature = (ctx) => {
     gun.add(m);
     return m;
   };
-  const gunMeshes = [
+  const gunMeshes: THREE.Mesh[] = [
     gunPart(new THREE.BoxGeometry(0.17, 0.07, 0.05), amber, [-0.04, -0.07, 0]),
     gunPart(
       new THREE.CylinderGeometry(0.011, 0.011, 0.25, 8),
@@ -259,6 +275,13 @@ export const washFeature: Feature = (ctx) => {
       0.2,
     ),
   ];
+  // The GLB gun replaces the three coded blocks (lance along -X, grip down, origin at the hook).
+  const gunGlb = hasGlb('t_wash_gun') ? glbPart(ctx, 't_wash_gun', gun, { ink: true, name: 'wash_gun_body' }) : null;
+  if (gunGlb) {
+    for (const m of gunMeshes) m.removeFromParent();
+    gunMeshes.length = 0;
+    gunMeshes.push(...gunGlb.meshes);
+  }
   gun.position.set(-0.03, 0, 0);
   hook.add(gun);
   const pickMeshes = [...hookMeshes, ...gunMeshes];
@@ -305,6 +328,26 @@ export const washFeature: Feature = (ctx) => {
   const revealVoices = new Set<SprayVoice>();
 
   const aim = { x: 0, y: 0 };
+  /** Smoothed arm pose that follows the ring; HAND_DAMP is the rate per second (about 0.1 s settle). */
+  const HAND_DAMP = 12;
+  const handAim = { x: 0, y: 0, rot: 0 };
+  let handInit = false;
+  /**
+   * Spray recoil, frame-rate independent: a new random kick is drawn on a fixed 30 Hz clock and the
+   * hand eases onto it (and onto the pressed-in offset) with exp(-dt * rate), so 60 and 120 Hz look the same.
+   */
+  const RECOIL_HZ = 30;
+  const RECOIL_RATE = 40;
+  const recoil = {
+    x: 0,
+    y: 0,
+    rot: 0,
+    press: 0,
+    tx: 0,
+    ty: 0,
+    trot: 0,
+    clock: 0,
+  };
   const batcher = createBatcher(BATCH_SEC);
   const sampler = createSampler(cfgW.sampleHz);
   const clothThrottle = createThrottle(3.5);
@@ -350,22 +393,26 @@ export const washFeature: Feature = (ctx) => {
   const isFull = (bytes: Uint8Array) => popcount(bytes) >= totalCells;
 
   function neededShare(rt: ZoneRt) {
-    const hidden = Math.max(0, rt.coveredCount - rt.reachCount);
-    const needCells =
-      Math.ceil(cfgW.threshold * totalCells - 1e-9) - rt.baseCount - hidden;
-    return Math.min(1, Math.max(0.05, needCells / Math.max(1, rt.reachCount)));
+    return washNeed(
+      totalCells,
+      rt.baseCount,
+      rt.coveredCount,
+      rt.reachCount,
+      cfgW.threshold,
+      WASH_EASE,
+    );
   }
 
   function recomputePct(rt: ZoneRt) {
     rt.pctDirty = false;
     // Only cells a camera can really see count: hidden and free cells fold in or start clean.
-    let clean = 0;
-    let reachable = 0;
-    for (let c = 0; c < totalCells; c++) {
-      if (rt.base[c] || !rt.reach[c]) continue;
-      reachable++;
-      if (((rt.grid[c >> 3] as number) >> (c & 7)) & 1) clean++;
-    }
+    const { clean, reachable } = reachProgress(
+      rt.grid,
+      rt.reach,
+      rt.base,
+      totalCells,
+    );
+    rt.ready = clean >= Math.ceil(reachable * rt.need - 1e-9);
     rt.pct = Math.min(
       99,
       Math.floor((clean / Math.max(1, reachable * rt.need)) * 100),
@@ -667,6 +714,9 @@ export const washFeature: Feature = (ctx) => {
     if (added > 0) {
       batcher.mark(rt.id);
       rt.pctDirty = true;
+      recomputePct(rt);
+      // Sprayed enough: the water finishes the rest, so the tap is a skip, never the normal way (W05).
+      if (rt.ready) cleanZone(rt.id);
     }
   }
 
@@ -904,23 +954,60 @@ export const washFeature: Feature = (ctx) => {
       layer.relayout();
       computeReach();
     }
+    paintMiniLine();
     if (!silent) ctx.ui.announce(t('wash.sideNow', { side: sideName(side) }));
   }
 
   function steps() {
     return [
-      { id: 'prev', label: t('wash.prev'), onSelect: () => setSide(side - 1) },
-      { id: 'next', label: t('wash.next'), onSelect: () => setSide(side + 1) },
+      // The small card keeps the two side buttons as icons; hanging up the gun is Back there.
+      { id: 'prev', label: t('wash.prev'), mini: true, icon: '\u2039', onSelect: () => setSide(side - 1) },
+      { id: 'next', label: t('wash.next'), mini: true, icon: '\u203a', onSelect: () => setSide(side + 1) },
       { id: 'done', label: t('wash.hangUp'), onSelect: leaveSession },
     ];
   }
 
   function updatePanelText() {
-    panel.update({
-      instruction: t(cosmetic ? 'wash.instructionAgain' : 'wash.instruction', {
-        side: sideName(side),
-      }),
-    });
+    // Changing side is not a finished step: the panel stays as the player left it.
+    panel.update(
+      {
+        instruction: t(
+          cosmetic ? 'wash.instructionAgain' : 'wash.instruction',
+          { side: sideName(side) },
+        ),
+      },
+      { keepOpen: true },
+    );
+  }
+
+  /** The one line of the small card: how clean the bike is and what comes next. */
+  let miniText = '';
+  function miniLine() {
+    // The dirtiest zone the current side can reach; failing that, the dirtiest one anywhere (W05).
+    let next = '';
+    let bestKey = Infinity;
+    for (const rt of rts.values()) {
+      const zp = zonePercent(rt);
+      if (zp.done) continue;
+      const here = (rt.reachBySide[side] ?? 0) > 0;
+      const key = (here ? 0 : 1000) + zp.pct;
+      if (key < bestKey) {
+        bestKey = key;
+        next = zoneName(rt.id);
+      }
+    }
+    return next
+      ? t('wash.miniLine', {
+          pct: Math.round(overallAmount() * 100),
+          zone: next,
+        })
+      : t('wash.miniDone');
+  }
+  function paintMiniLine() {
+    const line = miniLine();
+    if (line === miniText) return;
+    miniText = line;
+    panel.update({ summary: line });
   }
 
   function leaveSession() {
@@ -957,6 +1044,11 @@ export const washFeature: Feature = (ctx) => {
       else a.getWorldQuaternion(probeCam.quaternion);
       probeCam.fov = camera.fov;
       probeCam.aspect = aspect;
+      // The same view window as the real camera (the task offset), so reach matches what the player sees.
+      const vw = camera.view;
+      if (vw && vw.enabled)
+        probeCam.setViewOffset(vw.fullWidth, vw.fullHeight, vw.offsetX, vw.offsetY, vw.width, vw.height);
+      else probeCam.clearViewOffset();
       probeCam.near = 0.05;
       probeCam.far = 40;
       probeCam.updateProjectionMatrix();
@@ -995,7 +1087,7 @@ export const washFeature: Feature = (ctx) => {
     const accessories = (bike.root.userData.accessories ?? []) as {
       node: THREE.Object3D;
     }[];
-    const key = `${accessories.map((x) => (x.node.visible ? 1 : 0)).join('')}|${camera.aspect.toFixed(2)}|${camera.fov}`;
+    const key = `${accessories.map((x) => (x.node.visible ? 1 : 0)).join('')}|${camera.aspect.toFixed(2)}|${camera.fov}|${camera.view?.enabled ? `${camera.view.fullWidth}|${camera.view.offsetX}|${camera.view.offsetY}` : ''}`;
     const views =
       occluders && occluders.key === key
         ? occluders.views
@@ -1067,6 +1159,7 @@ export const washFeature: Feature = (ctx) => {
           },
         ),
         steps: steps(),
+        summary: miniLine(),
         help: t('wash.help'),
         onBack: leaveSession,
       },
@@ -1079,11 +1172,14 @@ export const washFeature: Feature = (ctx) => {
       return;
     }
     active = true;
+    widenView = true;
     // Space sprays, so the view (not the first panel button) holds the keyboard focus. Tab reaches the panel.
     canvasEl?.focus({ preventScroll: true });
     lastWall = performance.now();
     targets = [...bike.solids, ...room.statics];
     gun.visible = false;
+    // A new session starts the hand at its pose, not easing in from the last session.
+    handInit = false;
     layer = createWashLayer({
       root: root,
       panelEl: root.querySelector<HTMLElement>('.cth-focus'),
@@ -1134,6 +1230,16 @@ export const washFeature: Feature = (ctx) => {
     centreAim();
     layer.setRing(aim.x, aim.y);
     refreshZoneList();
+    // The panel grows and shrinks (small card, full panel): the aimable area and what can be reached follow it.
+    const panelNode = root.querySelector<HTMLElement>('.cth-focus');
+    if (panelNode && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        layer?.relayout();
+        computeReach();
+      });
+      ro.observe(panelNode);
+      signal.addEventListener('abort', () => ro.disconnect(), { once: true });
+    }
     bindInput(signal);
     ctx.ui.announce(t('wash.started', { side: sideName(side) }));
   }
@@ -1274,6 +1380,8 @@ export const washFeature: Feature = (ctx) => {
     jet.update(jetTip, jetEnd, 0, 0);
     mist.clear();
     sparkles.clear();
+    cam?.clear();
+    viewKey = '';
     sessionAbort?.abort();
     sessionAbort = null;
     zoneList?.destroy();
@@ -1304,6 +1412,7 @@ export const washFeature: Feature = (ctx) => {
       const { pct, done } = zonePercent(rt);
       row.setProgress(pct, done);
     }
+    paintMiniLine();
   }
 
   /* ---------- frame ---------- */
@@ -1312,6 +1421,21 @@ export const washFeature: Feature = (ctx) => {
     if (pendingAnnounce && announceThrottle.ready(simTime)) {
       ctx.ui.announce(pendingAnnounce);
       pendingAnnounce = null;
+    }
+    // Portrait: the authored 68 degree vertical view is only about 35 degrees wide, too narrow for the side
+    // of a bike, so while the wash owns the view it widens to about 62 degrees across. It eases with the
+    // focus blend, also on the way out.
+    if (widenView) {
+      const k = ctx.focus.blend();
+      ctx.fov.boost(
+        camera.aspect < 1
+          ? Math.max(0, vertFromHor(62, camera.aspect) - FRAMING_VERT) * k
+          : 0,
+      );
+      if (k <= 0 && !active) {
+        widenView = false;
+        ctx.fov.boost(0);
+      }
     }
     const lay = layer;
     const wall = performance.now();
@@ -1331,6 +1455,23 @@ export const washFeature: Feature = (ctx) => {
       mist.update(dt);
       sparkles.update(dt);
       return;
+    }
+
+    // Shift the view clear of the panel; once it has settled, the reach maps are rebuilt for the final view.
+    // Only in portrait, where the panel covers more than half of the view; the landscape framing (panel at the
+    // bottom or side) is what the spray maths and its specs were tuned on.
+    if (cam && camera.aspect < 1) {
+      cam.beginFrame();
+      cam.applyOffset();
+      cam.endFrame();
+      if (ctx.focus.blend() >= 0.999) {
+        const v = camera.view;
+        const k = `${camera.fov.toFixed(3)}|${v && v.enabled ? `${v.fullWidth}|${v.offsetX}|${v.offsetY}` : ''}`;
+        if (k !== viewKey) {
+          viewKey = k;
+          computeReach();
+        }
+      }
     }
 
     // Keyboard nudge.
@@ -1413,20 +1554,38 @@ export const washFeature: Feature = (ctx) => {
     }
     emitDrips(dt);
 
-    // Hand: gentle sway, recoil while spraying. Still under reduced motion.
-    if (reduced()) lay.setHand(0, 0, 0, 1);
+    // Hand: follows the aim ring (damped, weighty), plus gentle sway and recoil on top.
+    // Reduced motion keeps the follow (it is functional) but snaps and drops sway and recoil.
+    const want = lay.aimPose(aim.x, aim.y);
+    const rm = reduced();
+    const k = rm || !handInit ? 1 : 1 - Math.exp(-dt * HAND_DAMP);
+    handInit = true;
+    handAim.x += (want.x - handAim.x) * k;
+    handAim.y += (want.y - handAim.y) * k;
+    handAim.rot += (want.rot - handAim.rot) * k;
+    if (rm) lay.setHand(handAim.x, handAim.y, handAim.rot, 1);
     else {
       const sx = Math.sin(simTime * 1.3) * 3;
       const sy = Math.sin(simTime * 1.9) * 2.4;
       const rot = Math.sin(simTime * 1.1) * 0.5;
-      if (on) {
-        lay.setHand(
-          sx + rand(-1.8, 1.8),
-          sy + rand(-1.4, 1.4) + 1.5,
-          rot + rand(-0.35, 0.35),
-          1.012,
-        );
-      } else lay.setHand(sx, sy, rot, 1);
+      recoil.clock += dt;
+      while (recoil.clock >= 1 / RECOIL_HZ) {
+        recoil.clock -= 1 / RECOIL_HZ;
+        recoil.tx = on ? rand(-1.8, 1.8) : 0;
+        recoil.ty = on ? rand(-1.4, 1.4) : 0;
+        recoil.trot = on ? rand(-0.35, 0.35) : 0;
+      }
+      const rk = 1 - Math.exp(-dt * RECOIL_RATE);
+      recoil.x += (recoil.tx - recoil.x) * rk;
+      recoil.y += (recoil.ty - recoil.y) * rk;
+      recoil.rot += (recoil.trot - recoil.rot) * rk;
+      recoil.press += ((on ? 1 : 0) - recoil.press) * rk;
+      lay.setHand(
+        handAim.x + sx + recoil.x,
+        handAim.y + sy + recoil.y + 1.5 * recoil.press,
+        handAim.rot + rot + recoil.rot,
+        1 + 0.012 * recoil.press,
+      );
     }
 
     // Jet from the lance tip to the hit point.

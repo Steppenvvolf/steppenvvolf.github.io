@@ -7,7 +7,9 @@
  * The file carries its contract in names:
  * - material "<kind>__<atlas>": kind brick, concrete, wood (tiling textures the
  *   game already loads, tinted by vertex colour), vc (vertex colour times the
- *   art atlas), chrome, emit (unlit), decal (alpha), occ (never drawn).
+ *   art atlas), xtra (the same on a second atlas: posters and the jacket, drawn double sided), chrome
+ *   (polished metal), paint (the candy red tool chest, clearcoat), glaze (glazed ceramic tiles: glossy and reflective like chrome on the high tier,
+ *   merged into the props on the low tier), emit (unlit), decal (alpha), occ (never drawn).
  * - the lightmap sits in the emissive slot on the second UV set.
  * - nodes keep the names features look up (shutter, wash_hose_hook, poi_*...).
  * Everything is unlit and lightmapped, so the only dynamic lights left are the
@@ -22,10 +24,11 @@ import type { Disposer } from '../core/disposal.ts';
 import type { MaterialKit, TextureId } from './materials.ts';
 import { createPartFactory } from './build.ts';
 import { POIS } from './layout.ts';
+import { applyPreset } from './material-presets.ts';
 import { ROOM_ANCHORS } from './anchors.ts';
 import type { PoiNode, RoomHandle } from './room.ts';
 
-export const ROOM_GLB_BYTES = 2630848;
+export const ROOM_GLB_BYTES = 6636956;
 
 const HALF_PI = Math.PI / 2;
 
@@ -135,8 +138,12 @@ export function buildRoomFromGltf(
     }
     return tex;
   };
-  let chromeLit: THREE.MeshStandardMaterial | null = null;
-  let chromeFlat: THREE.MeshBasicMaterial | null = null;
+  // Glossy kinds: a lit, reflective material for the high tier and the flat lightmapped one for the low tier.
+  type Gloss = 'chrome' | 'glaze' | 'paint';
+  const isGloss = (k: string): k is Gloss =>
+    k === 'chrome' || k === 'glaze' || k === 'paint';
+  const glossLit: Partial<Record<Gloss, THREE.MeshPhysicalMaterial>> = {};
+  const glossFlat: Partial<Record<Gloss, THREE.MeshBasicMaterial>> = {};
 
   const materialFor = (src: THREE.MeshStandardMaterial): THREE.Material => {
     const hit = made.get(src.name);
@@ -191,22 +198,45 @@ export function buildRoomFromGltf(
         lightMap: light,
         lightMapIntensity: lmIntensity,
         // Leaves and cards are single faces.
-        side: kind === 'vc' ? THREE.DoubleSide : THREE.FrontSide,
+        side:
+          kind === 'vc' || kind === 'xtra' ? THREE.DoubleSide : THREE.FrontSide,
       });
-      if (kind === 'chrome') {
-        chromeFlat = m as THREE.MeshBasicMaterial;
-        chromeLit = disposer.track(
-          new THREE.MeshStandardMaterial({
+      if (isGloss(kind)) {
+        const glaze = kind === 'glaze';
+        glossFlat[kind] = m as THREE.MeshBasicMaterial;
+        // Glazed ceramic: a dielectric, very smooth surface. The reflection map gives the sheen and the soft
+        // highlights of the room's light panels; the base colour stays the bake's.
+        const lit = disposer.track(
+          new THREE.MeshPhysicalMaterial({
             vertexColors: true,
-            metalness: 0.82,
-            roughness: 0.32,
+            // The dynamic hemisphere fill adds light a basic material never gets: the glaze takes less of it.
+            color: glaze ? 0xa8a8a8 : 0xffffff,
+            metalness: glaze ? 0 : 0.82,
+            roughness: glaze ? 0.2 : 0.32,
+            // A clear glaze coat over the tile: sharp reflections of the room's light panels.
+            clearcoat: glaze ? 1 : 0,
+            clearcoatRoughness: 0.06,
             envMap: opts.env ?? null,
-            envMapIntensity: 0.9,
+            envMapIntensity: glaze ? 2.4 : 0.9,
             lightMap: light,
             lightMapIntensity: lmIntensity,
           }),
         );
-        chromeLit.name = `${src.name}:lit`;
+        if (kind === 'paint') {
+          // Candy red tool chest: clearcoat over a slightly metallic base (a red tint in the reflections). The colour
+          // factor keeps it as bright as the flat low tier: the glaze balance (0xa8 at env 2.4) with less env light
+          // and 30 % metal (less diffuse) gives about 0xd0.
+          lit.color.setHex(0xd0d0d0);
+          lit.metalness = 0.3;
+          lit.roughness = 0.34;
+          lit.clearcoat = 1;
+          lit.clearcoatRoughness = 0.05;
+          // Panels and their chamfers share vertices in the GLB: face normals keep big panels flat in the reflection.
+          lit.flatShading = true;
+          applyPreset(lit, 'paint', { env: 1.6 });
+        }
+        lit.name = `${src.name}:lit`;
+        glossLit[kind] = lit;
       }
     }
     m.name = src.name;
@@ -217,6 +247,7 @@ export function buildRoomFromGltf(
 
   const statics: THREE.Mesh[] = [];
   const chromeMeshes: THREE.Mesh[] = [];
+  const glossKind = new Map<THREE.Mesh, Gloss>();
   let triangles = 0;
   root.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -235,9 +266,10 @@ export function buildRoomFromGltf(
       return;
     }
     if (kind === 'decal') m.raycast = () => {};
-    if (kind === 'chrome') {
+    if (isGloss(kind)) {
       m.geometry.computeVertexNormals();
       chromeMeshes.push(m);
+      glossKind.set(m, kind);
     }
     const idx = m.geometry.index;
     triangles +=
@@ -343,6 +375,45 @@ export function buildRoomFromGltf(
     } else {
       high?.dispose();
       low?.dispose();
+    }
+  }
+
+  // The same for the points of interest that carry a photo texture (the notebook and the shelf mug): their
+  // triangles are drawn by `static_xtra` (posters, jacket and the bench props share one atlas and one call).
+  const xtra = root.getObjectByName('static_xtra') as THREE.Mesh | null;
+  if (xtra) {
+    root.updateMatrixWorld(true);
+    const invX = new THREE.Matrix4().copy(xtra.matrixWorld).invert();
+    const proxiesX: THREE.Mesh[] = [];
+    for (const p of pois.values())
+      for (const m of p.meshes)
+        if (m.material === xtra.material) proxiesX.push(m);
+    // Review B45G: named pieces that are GLB props (hose coil, lamp head, stereo body) are drawn by `static_xtra` too.
+    for (const name of ['wash_hose_coil', 'dry_lamp_head', 'stereo_body', 'wash_switch_plate']) {
+      const m = root.getObjectByName(name) as THREE.Mesh | null;
+      if (m?.isMesh && m.material === xtra.material && !proxiesX.includes(m))
+        proxiesX.push(m);
+    }
+    if (proxiesX.length) {
+      const parts = [xtra, ...proxiesX].map((m) =>
+        floatCopy(
+          m.geometry,
+          new THREE.Matrix4().multiplyMatrices(invX, m.matrixWorld),
+        ),
+      );
+      const merged = mergeGeometries(parts, false);
+      for (const g of parts) g.dispose();
+      if (merged) {
+        xtra.geometry = disposer.track(merged);
+        const pickX = disposer.track(
+          new THREE.MeshBasicMaterial({ visible: false }),
+        );
+        pickX.name = 'pick_only';
+        for (const m of proxiesX) {
+          m.material = pickX;
+          m.userData.drawnBy = 'static_xtra';
+        }
+      }
     }
   }
 
@@ -467,13 +538,16 @@ export function buildRoomFromGltf(
         catcher.visible = on;
         blob.visible = !on;
         // The same switch is the quality tier: polished metal gets real reflections on the high one.
-        const lit = on && chromeLit && opts.env ? chromeLit : null;
+        const lit = !!(on && opts.env);
         if (props && propsHigh && propsLow) {
           props.geometry = lit ? propsHigh : propsLow;
-          for (const m of chromeMeshes) m.visible = !!lit;
+          for (const m of chromeMeshes) m.visible = lit;
         }
-        const mat = lit ?? chromeFlat;
-        if (mat) for (const m of chromeMeshes) m.material = mat;
+        for (const m of chromeMeshes) {
+          const kind = glossKind.get(m) as Gloss;
+          const mat = (lit ? glossLit[kind] : null) ?? glossFlat[kind];
+          if (mat) m.material = mat;
+        }
       },
     },
   };

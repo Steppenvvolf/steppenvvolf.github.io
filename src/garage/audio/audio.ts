@@ -12,7 +12,39 @@ export interface AudioLevels {
   sfxVolume: number;
 }
 
-export type Sfx = 'tick' | 'confirm' | 'page';
+/**
+ * Interface sounds. One sound, one meaning everywhere (FEEDBACK-PLAN.md):
+ * press = a control or a target was pressed; tick = a view opened; confirm / chime = a step was
+ * accepted (one plays, never both); done = a task is finished; deny = not now (a dull, quiet
+ * thunk, never a buzzer); lift / snap / home = a part was picked up, seated, or glides back;
+ * free = a thread let go; seat = a part turned home; page = a page or the notebook opened.
+ */
+export type Sfx =
+  | 'tick'
+  | 'confirm'
+  | 'page'
+  | 'press'
+  | 'deny'
+  | 'chime'
+  | 'done'
+  | 'lift'
+  | 'snap'
+  | 'home'
+  | 'free'
+  | 'seat';
+
+/** Sounds of one meaning: a second one inside the window is dropped, so two calls give one sound. */
+const SFX_GROUP: Readonly<Partial<Record<Sfx, string>>> = {
+  tick: 'click',
+  press: 'click',
+  confirm: 'accept',
+  chime: 'accept',
+};
+const SFX_WINDOW_S: Readonly<Record<string, number>> = {
+  click: 0.08,
+  accept: 0.15,
+  deny: 0.2,
+};
 
 /** Workshop one shots: ratchet clicks, metal clunk, oil sounds, cap click. */
 export type FxName =
@@ -28,7 +60,11 @@ export type FxName =
   | 'relay'
   | 'clack'
   | 'rustle'
-  | 'buckle';
+  | 'buckle'
+  | 'swish'
+  | 'goal'
+  | 'bounce'
+  | 'kick';
 
 /** A held, filtered noise voice (spray hiss). Safe to keep calling after stop(). */
 export interface SprayVoice {
@@ -238,6 +274,8 @@ export function createAudio(initial: AudioLevels): GarageAudio {
     tail = g;
   };
   const RATCHET_BANDS = [2600, 3100, 2300, 3500];
+  /** Context time each sound group last played (for the one meaning, one sound dedupe). */
+  const sfxLast = new Map<string, number>();
 
   return {
     unlock() {
@@ -408,8 +446,59 @@ export function createAudio(initial: AudioLevels): GarageAudio {
       apply();
     },
     play(name) {
+      if (!ctx || ctx.state !== 'running') return;
+      // One meaning, one sound: the same group (or the same sound) inside its window plays once.
+      const group = SFX_GROUP[name] ?? name;
+      const now = ctx.currentTime;
+      const last = sfxLast.get(group);
+      if (last !== undefined && now - last < (SFX_WINDOW_S[group] ?? 0.03)) return;
+      sfxLast.set(group, now);
+      // A refusal owns the click slot: the task's own tick right after it is dropped (one meaning, one sound).
+      if (name === 'deny') sfxLast.set('click', now);
       if (name === 'tick') tone(880, 0.05, 'square', 0.08);
-      else if (name === 'confirm') {
+      else if (name === 'press') {
+        // A soft switch: a short bright tick and a small body knock. Quieter than any task sound.
+        voice('tone', 0, 0.012, 0.05, 1900, { type: 'square' });
+        voice('noise', 0, 0.02, 0.09, 2400, { q: 3 });
+        voice('tone', 0.006, 0.04, 0.06, 420, { type: 'triangle', slideTo: 300 });
+      } else if (name === 'deny') {
+        // Not now: two dull low knocks, low passed, quiet. Informative, never a buzzer.
+        voice('tone', 0, 0.09, 0.14, 196, { type: 'triangle', slideTo: 170 });
+        voice('tone', 0.085, 0.11, 0.11, 165, { type: 'triangle', slideTo: 140 });
+        voice('noise', 0, 0.05, 0.05, 500, { q: 0.8, filter: 'lowpass' });
+      } else if (name === 'chime') {
+        // A step is accepted: a soft two note bell (G5, D6), slow decay.
+        voice('tone', 0, 0.42, 0.09, 784, { type: 'sine' });
+        voice('tone', 0.06, 0.5, 0.07, 1175, { type: 'sine' });
+        voice('tone', 0, 0.2, 0.02, 1568, { type: 'sine' });
+      } else if (name === 'done') {
+        // A task is finished: a rising four note bell (D5, F#5, A5, D6).
+        const notes = [587, 740, 880, 1175];
+        for (let i = 0; i < notes.length; i++)
+          voice('tone', i * 0.085, 0.6, 0.085, notes[i] as number, { type: 'sine' });
+        voice('tone', 0.255, 0.7, 0.03, 2350, { type: 'sine' });
+      } else if (name === 'lift') {
+        // A part leaves the tray: a short soft rise of cloth and air.
+        voice('noise', 0, 0.09, 0.07, 900, { q: 0.8 });
+        voice('tone', 0, 0.08, 0.03, 300, { type: 'sine', slideTo: 460 });
+      } else if (name === 'snap') {
+        // The latch: a crisp click with a little body.
+        voice('tone', 0, 0.01, 0.08, 2600, { type: 'square' });
+        voice('noise', 0, 0.025, 0.12, 3000, { q: 4 });
+        voice('tone', 0.01, 0.05, 0.08, 880, { type: 'triangle', slideTo: 620 });
+      } else if (name === 'home') {
+        // A part glides back: a soft falling air sound.
+        voice('noise', 0, 0.16, 0.05, 700, { q: 0.7 });
+        voice('tone', 0, 0.14, 0.025, 420, { type: 'sine', slideTo: 260 });
+      } else if (name === 'free') {
+        // A thread lets go: a light airy pop.
+        voice('noise', 0, 0.03, 0.12, 1300, { q: 2 });
+        voice('tone', 0, 0.07, 0.07, 560, { type: 'triangle', slideTo: 900 });
+      } else if (name === 'seat') {
+        // A part turns home: a snug low click.
+        voice('tone', 0, 0.008, 0.07, 2400, { type: 'square' });
+        voice('tone', 0.004, 0.07, 0.11, 240, { type: 'triangle', slideTo: 170 });
+      } else if (name === 'confirm') {
         tone(520, 0.09, 'triangle', 0.2);
         tone(1040, 0.14, 'sine', 0.12);
       } else tone(300, 0.12, 'triangle', 0.12, 180);
@@ -493,6 +582,24 @@ export function createAudio(initial: AudioLevels): GarageAudio {
         voice('noise', 0, 0.03, 0.26 * v, 2600 * k, { q: 5 });
         voice('tone', 0.035, 0.02, 0.12 * v, 1700 * k, { type: 'square' });
         voice('noise', 0.05, 0.16, 0.1 * v, 700 * k, { q: 2.5 });
+      } else if (name === 'bounce') {
+        // A ball on the floor: a dull knock and a short air thump, pitch follows the ball.
+        voice('tone', 0, 0.11, 0.5 * v, 170 * k, { type: 'triangle', slideTo: 85 * k });
+        voice('noise', 0, 0.025, 0.14 * v, 900 * k, { q: 1.5 });
+      } else if (name === 'kick') {
+        voice('noise', 0, 0.04, 0.34 * v, 520 * k, { q: 1.1 });
+        voice('tone', 0, 0.13, 0.34 * v, 140 * k, { type: 'triangle', slideTo: 65 * k });
+      } else if (name === 'swish') {
+        // Net: a soft rush of high noise with a short tail.
+        voice('noise', 0, 0.32, 0.2 * v, 3600 * k, { q: 0.7, filter: 'highpass' });
+        voice('noise', 0.04, 0.22, 0.12 * v, 5200 * k, { q: 0.9, filter: 'highpass' });
+        voice('tone', 0, 0.12, 0.05 * v, 900 * k, { type: 'sine', slideTo: 500 * k });
+      } else if (name === 'goal') {
+        // A goal: three rising notes and a short crowd rush.
+        voice('tone', 0, 0.14, 0.16 * v, 523 * k, { type: 'triangle' });
+        voice('tone', 0.1, 0.14, 0.16 * v, 659 * k, { type: 'triangle' });
+        voice('tone', 0.2, 0.34, 0.18 * v, 784 * k, { type: 'triangle' });
+        voice('noise', 0, 0.8, 0.12 * v, 1500 * k, { q: 0.4 });
       } else if (name === 'relay') {
         // A key switch: a dry click, then a soft thunk.
         voice('tone', 0, 0.012, 0.14 * v, 2100 * k, { type: 'square' });

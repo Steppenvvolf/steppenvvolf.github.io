@@ -7,6 +7,7 @@ import {
   panel,
   startNew,
   travel,
+  readLog,
 } from './helpers.ts';
 
 // Screenshots for the QA report. Run with EVIDENCE=1 so a normal test run
@@ -37,7 +38,7 @@ test('evidence screenshots', async ({ page }, info) => {
   await hud(page, 'prompt').click();
   await expect(hud(page, 'focus')).toBeVisible();
   await shot('06-focus-log');
-  await page.locator('[data-step="read"]').click();
+  await readLog(page);
   await shot('07-focus-log-read');
   await page.locator('[data-focus="back"]').click();
   await expect(game(page)).toHaveAttribute('data-mode', 'explore');

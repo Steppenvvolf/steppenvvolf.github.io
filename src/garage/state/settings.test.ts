@@ -18,13 +18,17 @@ test('defaults match the contract', () => {
       musicVolume: 0.6,
       sfxVolume: 0.8,
       lookSensitivity: 1,
+      touchLookSensitivity: 1,
       invertY: false,
       pointerLock: false,
       textScale: 1,
       reducedMotion: 'system',
+      fov: 90,
+      cameraShake: true,
       quality: 'auto',
       hints: true,
       assisted: false,
+      haptics: true,
     },
   );
 });
@@ -78,6 +82,7 @@ test('validation: field by field fallback, clamping, enums, text scale', () => {
     quality: 'ultra',
     hints: false,
     assisted: null,
+    haptics: 'off',
     extra: 1,
   });
   assert.equal(v.muted, false);
@@ -92,6 +97,8 @@ test('validation: field by field fallback, clamping, enums, text scale', () => {
   assert.equal(v.quality, 'auto');
   assert.equal(v.hints, false);
   assert.equal(v.assisted, false);
+  assert.equal(v.haptics, true);
+  assert.equal(validateSettings({ haptics: false }).haptics, false);
   assert.equal('extra' in v, false);
   for (const t of [1, 1.15, 1.3])
     assert.equal(validateSettings({ textScale: t }).textScale, t);
@@ -102,4 +109,30 @@ test('validation: field by field fallback, clamping, enums, text scale', () => {
   assert.deepEqual(validateSettings(null), defaultSettings);
   assert.deepEqual(validateSettings([1, 2]), defaultSettings);
   assert.equal(validateSettings({ lookSensitivity: 0 }).lookSensitivity, 0.25);
+});
+
+test('camera settings: fov 60..110, touch sensitivity, shake toggle, persisted', () => {
+  assert.equal(validateSettings({ fov: 20 }).fov, 60);
+  assert.equal(validateSettings({ fov: 500 }).fov, 110);
+  assert.equal(validateSettings({ fov: 'wide' }).fov, 90);
+  assert.equal(validateSettings({ fov: 75 }).fov, 75);
+  assert.equal(
+    validateSettings({ touchLookSensitivity: 99 }).touchLookSensitivity,
+    3,
+  );
+  assert.equal(
+    validateSettings({ touchLookSensitivity: 'x' }).touchLookSensitivity,
+    1,
+  );
+  assert.equal(validateSettings({ cameraShake: 0 }).cameraShake, true);
+  assert.equal(validateSettings({ cameraShake: false }).cameraShake, false);
+  const st = new MemStorage();
+  const s = {
+    ...defaultSettings,
+    fov: 100,
+    touchLookSensitivity: 1.75,
+    cameraShake: false,
+  };
+  assert.equal(saveSettings(st, 'b', s), true);
+  assert.deepEqual(loadSettings(st, 'b'), s);
 });

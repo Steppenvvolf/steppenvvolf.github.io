@@ -158,7 +158,8 @@ test('classifyChip: right part, look alike, and wrong order', () => {
 
 test('camera moves to the filler cap for the refill and the cap', () => {
   assert.equal(cameraFor('pan_placed'), 'side');
-  assert.equal(cameraFor('fastener_closed'), 'side');
+  assert.equal(cameraFor('drained'), 'drain');
+  assert.equal(cameraFor('fastener_closed'), 'drain');
   assert.equal(cameraFor('refilled'), 'cap');
   assert.equal(cameraFor('cap_closed'), 'cap');
   assert.equal(cameraFor('pan_returned'), 'side');

@@ -9,8 +9,9 @@
 import * as THREE from 'three';
 import type { FeatureContext } from './api.ts';
 import type { TaskSession } from './task-kit/session.ts';
+import { dampFactor } from './task-kit/motion.ts';
 import type { DepartWorld } from './depart-world.ts';
-import type { Cockpit } from './depart-cockpit.ts';
+import { DIAL_KMH, type Cockpit } from './depart-cockpit.ts';
 import type { DepartAudio, EngineVoice } from './depart-audio.ts';
 import {
   RIDE,
@@ -63,7 +64,8 @@ export interface Cinematic {
   /** Per frame: the flare follows the painted sun. */
   frame(time: number): void;
   /** The black panel that covers the hand-over to the end card. */
-  cover(on: boolean): void;
+  /** Ink over the picture. Off with `fadeS`: the ink fades out instead of cutting (under the end card). */
+  cover(on: boolean, fadeS?: number): void;
 }
 
 const ROLL_AT = 0.75;
@@ -131,7 +133,10 @@ export function createCinematic(d: CinematicDeps): Cinematic {
     } else ink.style.opacity = '0';
   };
 
+  let inkFade: Animation | null = null;
   const clear = () => {
+    inkFade?.cancel();
+    inkFade = null;
     fx.lines = fx.flare = fx.white = fx.wipe = fx.vignette = 0;
     fx.flareScale = 0.5;
     paint(0);
@@ -140,7 +145,22 @@ export function createCinematic(d: CinematicDeps): Cinematic {
   const api: Cinematic = {
     seconds: ROLL_AT + RIDE.seconds + 0.12,
     playing: () => live,
-    cover(on) {
+    cover(on, fadeS = 0) {
+      inkFade?.cancel();
+      inkFade = null;
+      if (!on && fadeS > 0 && fx.wipe > 0.001 && typeof ink.animate === 'function') {
+        // The end card fades in over the ink: a cut to the garage under it read as a flash.
+        const a = ink.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fadeS * 1000, easing: 'ease-out' });
+        inkFade = a;
+        a.onfinish = () => {
+          if (inkFade !== a) return;
+          inkFade = null;
+          a.cancel();
+          fx.wipe = 0;
+          paint(0);
+        };
+        return;
+      }
       fx.wipe = on ? 1 : 0;
       paint(0);
     },
@@ -165,6 +185,7 @@ export function createCinematic(d: CinematicDeps): Cinematic {
       let frontDone = false;
       let rearDone = false;
       let leanNow = 0;
+      let leanP = 0;
       const shiftP = 0.726;
       let gear = 1;
       const end = ROLL_AT + RIDE.seconds;
@@ -276,7 +297,10 @@ export function createCinematic(d: CinematicDeps): Cinematic {
               const pose = ridePose(s);
               // Ease into the bend: the lean arrives over a couple of metres, not in one frame.
               const want = leanFor(v, pose.curvature) * 2.4;
-              leanNow += (want - leanNow) * 0.06;
+              // dt from the linear roll (0.06 per 60 Hz frame before, twice as fast at 120 Hz).
+              const leanDt = Math.max(0, roll.p - leanP) * RIDE.seconds;
+              leanP = roll.p;
+              leanNow += (want - leanNow) * dampFactor(3.7, leanDt);
               rig.lean = leanNow;
               cockpit.setSteer(leanNow * 0.25);
               if (gear === 1 && roll.p >= shiftP) {
@@ -291,7 +315,7 @@ export function createCinematic(d: CinematicDeps): Cinematic {
                 rpm,
                 gear === 2 && roll.p < shiftP + 0.05 ? 0.09 : 0.05,
               );
-              cockpit.setNeedle(Math.min(1, v / 14));
+              cockpit.setNeedle((v * 3.6) / DIAL_KMH);
               rig.fov = 15 * Math.min(1, v / 6.4) ** 1.4;
               rig.shake = 0.18 + 0.4 * Math.min(1, v / 6.5);
               fx.lines = 0.62 * Math.min(1, Math.max(0, (v - 2.2) / 3.6));

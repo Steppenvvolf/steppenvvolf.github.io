@@ -15,6 +15,7 @@ import { PAL } from '../world/palette.ts';
 import { FD_BAND } from './finaldrive-model.ts';
 import type { FdPart } from './finaldrive-model.ts';
 import { createPropKit, cyl, lathe, merge, rbox, ring } from './s2-geo.ts';
+import { glbPart, swapCoded } from './task-glb.ts';
 
 const HALF_PI = Math.PI / 2;
 const RAD = Math.PI / 180;
@@ -122,7 +123,7 @@ export function createFdProps(ctx: FeatureContext): FdProps {
     const a = worldOf('anchor_final_drive', [0.15, 0.34, 0.85]);
     const c = worldOf('cam_final_drive', [-1.05, 0.55, 1.15]);
     anchors.side = c.x - a.x < 0 ? -1 : 1;
-    anchors.face.set(a.x + anchors.side * (proxy ? 0.05 : 0.062), a.y, a.z);
+    anchors.face.set(a.x + anchors.side * (proxy ? 0.05 : 0.057), a.y, a.z);
     anchors.halfZ = proxy ? 0.1 : 0.09;
     anchors.at(0.02, WIN.cy, WIN.cz, anchors.window);
     anchors.at(0.03, PORT.cy, PORT.cz, anchors.port);
@@ -173,6 +174,8 @@ export function createFdProps(ctx: FeatureContext): FdProps {
     { ink: true, name: 'fd_base' },
   );
   k.add(rig, merge(screws), chrome, { name: 'fd_screws' });
+  // GLB plate (flange with bolts) replaces the coded base and screws; outward is -X, thickness PLATE.t.
+  swapCoded(ctx, 't_fd_plate', rig, { ink: true, name: 'fd_base' });
 
   // window: dark recess, band strip, fluid, ticks, glass
   const winG = new THREE.Group();
@@ -292,6 +295,8 @@ export function createFdProps(ctx: FeatureContext): FdProps {
     rbox(0.006, 0.012, 0.05, 0.003, [-0.007, -PLATE.y + 0.02, 0]),
   ]);
   k.add(hinge, coverG, coverMat, { ink: true, name: 'fd_cover' });
+  // GLB cover plate, origin on the hinge axis, hanging down (-Y).
+  swapCoded(ctx, 't_fd_cover', hinge, { ink: true, name: 'fd_cover' });
   k.add(hinge, cyl(0.006, 0.006, PLATE.z * 0.92, 'z', [0, 0.004, 0]), chrome, {
     name: 'fd_cover_trim',
   });
@@ -427,6 +432,14 @@ export function createFdProps(ctx: FeatureContext): FdProps {
   const beam = k.add(lampG, beamG, beamMat, { name: 'lamp_beam' });
   beam.visible = false;
   beam.renderOrder = 4;
+  // GLB lamp body; the emissive bulb and the beam cone stay coded.
+  swapCoded(
+    ctx,
+    't_work_lamp',
+    lampG,
+    { ink: true, name: 'lamp_shell' },
+    lampG.children.filter((c) => c.name === 'lamp_bulb' || c.name === 'lamp_beam'),
+  );
 
   const stripMat = k.glowMat(0xffe29a, 0);
   const strip = new THREE.Mesh(
@@ -543,6 +556,8 @@ export function createFdProps(ctx: FeatureContext): FdProps {
           name: 'gear_handle',
         },
       );
+      // GLB gear jug (neck opening at the origin), scaled to this bottle's body length.
+      swapCoded(ctx, 't_gear_bottle', g, { ink: true, name: 'gear_body', scale: 0.126 / 0.158 });
       return { group: g, len: 0.126 };
     }
     const bodyMat = k.std(0xd0a23a, 0.5, 0.05);
@@ -599,6 +614,10 @@ export function createFdProps(ctx: FeatureContext): FdProps {
       ]),
       stripe,
     );
+    // GLB oil bottle with its fixed cap, slimmer than the pour bottle so the two read as different.
+    if (swapCoded(ctx, 't_oil_bottle', g, { ink: true, name: 'engine_body', scale: [0.8, 1.0, 0.8] })) {
+      glbPart(ctx, 't_oil_cap', g, { ink: true, name: 'engine_cap', pos: [0, 0.006, 0], scale: [0.8, 1, 0.8] });
+    }
     return { group: g, len: 0.162 };
   };
   const bottles = {

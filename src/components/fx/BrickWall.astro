@@ -740,6 +740,8 @@
         html.classList.add('horns', 'horns-earned');
         document.dispatchEvent(new Event('sv:horns'));
         finish();
+        // A page that hosts something behind the wall (the garage game) opens it now; skipping does not.
+        document.dispatchEvent(new Event('sv:wall-through'));
       }
     }
 

@@ -49,6 +49,8 @@ export const COLLIDERS: readonly NamedAabb[] = [
   box('col_packing_bench', 3.95, 5, 0.7, 2.6, 0.9),
   box('col_shelf', 4.3, 5, 2.95, 4.3, 2.0),
   box('col_bike', -0.5, 0.5, -1.28, 1.28, 1.2),
+  // Tool cart beside the bike (features/toolcart.ts CART_AT -2.03, -1.2; GLB cart 0.41 x 0.9 m, long side along z) plus a hand of margin.
+  box('col_tool_cart', -2.3, -1.76, -1.7, -0.7, 0.55),
   // ROOM2 set dressing: fridge (north west corner), amp stack and vinyl crate (south west), tyre stack, jars shelf and
   // pegboard side (north east corner), potted plant by the fuse box (south).
   box('col_nw_fridge', -5, -4.42, -4.5, -3.87, 1.0),
@@ -56,6 +58,37 @@ export const COLLIDERS: readonly NamedAabb[] = [
   box('col_ne_corner', 3.65, 5, -4.5, -3.45, 2.0),
   box('col_s_plant', 1.9, 2.3, 4.1, 4.5, 1.0),
 ];
+
+/** Clearance added round the measured bike when its collider is built at load time. */
+export const BIKE_COLLIDER_MARGIN = 0.03;
+
+/**
+ * The collider list with `col_bike` fitted to the footprint of the loaded bike (x and z of its bounding
+ * box plus the margin), so every bike file gets a box of its own size. Height and every other box are kept.
+ */
+export function collidersForBike(
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  margin = BIKE_COLLIDER_MARGIN,
+): NamedAabb[] {
+  const ok =
+    [minX, maxX, minZ, maxZ].every(Number.isFinite) &&
+    maxX > minX &&
+    maxZ > minZ;
+  return COLLIDERS.map((c) =>
+    c.id === 'col_bike' && ok
+      ? {
+          ...c,
+          minX: minX - margin,
+          maxX: maxX + margin,
+          minZ: minZ - margin,
+          maxZ: maxZ + margin,
+        }
+      : c,
+  );
+}
 
 export type StationId =
   | 'entry'
@@ -87,7 +120,8 @@ export const STATIONS: readonly StationDef[] = [
   { id: 'bench', zone: [-3.6, 0.5], x: -3.3, z: 0.5, look: [-4.4, 0.95, 0.5] },
   { id: 'bike', zone: [0, 0], x: -1.7, z: 0.1, look: [0, 0.7, 0] },
   { id: 'wash', zone: [3.7, -1.5], x: 3.2, z: -1.6, look: [4.9, 1.2, -1.6] },
-  { id: 'packing', zone: [3.7, 1.9], x: 3.3, z: 1.65, look: [4.4, 0.95, 1.65] },
+  // The look height keeps the rack below the HUD buttons on a short landscape phone (a flatter pitch than the bench items alone would give).
+  { id: 'packing', zone: [3.7, 1.9], x: 3.3, z: 1.65, look: [4.4, 1.15, 1.65] },
   { id: 'music', zone: [-3.7, 2.7], x: -3.4, z: 2.9, look: [-4.5, 1.0, 2.9] },
   {
     id: 'desk',
@@ -162,9 +196,11 @@ export const POIS: readonly PoiDef[] = [
     id: 'shelf',
     station: 'memory',
     kind: 'story',
-    at: [4.6, 1.62, 3.85],
-    stand: { x: 3.6, z: 3.85, look: [4.6, 1.62, 3.85] },
-    cam: [3.75, 1.65, 3.85],
+    // Looks at the middle of the two bottle boards (y 1.08 and 1.54), from far enough back to frame both rows.
+    at: [4.6, 1.4, 3.65],
+    // The player faces the upper board (the whisky row) so the aim lands on a bottle, not on the flask below.
+    stand: { x: 3.6, z: 3.65, look: [4.6, 1.62, 3.8] },
+    cam: [3.3, 1.45, 3.65],
   },
   {
     id: 'map',

@@ -7,6 +7,8 @@
 import type { FeatureContext } from './api.ts';
 import type { PartId } from './oil-model.ts';
 import { OIL_BAND } from './oil-math.ts';
+import { createRatchetHand } from './task-kit/hand.ts';
+import { feedback } from '../feedback/hub.ts';
 
 const SVG = (inner: string) =>
   `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">${inner}</svg>`;
@@ -81,7 +83,7 @@ export interface OilUi {
   };
   hand: {
     show(on: boolean): void;
-    move(x: number, y: number, deg: number, widthPx: number): void;
+    move(x: number, y: number, deg: number): void;
     isOn(): boolean;
   };
   pop(text: string, clientX: number, clientY: number): void;
@@ -121,14 +123,12 @@ export function createOilUi(
   markerEl.innerHTML = `<svg viewBox="-38 -38 76 76"><circle class="oil-ring" r="${RING_R}"/><circle class="oil-arc" r="${RING_R}" transform="rotate(-90)" stroke-dasharray="0 ${RING_LEN}"/><path class="oil-arrow" d="M0 -30 A30 30 0 0 1 21.2 -21.2" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path class="oil-arrow oil-head" d="M25.4 -25.4 L27.6 -14.8 L17 -17 Z"/></svg>`;
   const arc = markerEl.querySelector<SVGCircleElement>('.oil-arc');
   const arrows = markerEl.querySelectorAll<SVGPathElement>('.oil-arrow');
-  const handEl = el('div', 'oil-hand', { 'data-oil': 'hand' });
-  const handImg = el('img');
-  handImg.src = '/garage/ui/hand-ratchet.webp';
-  handImg.alt = '';
-  handImg.draggable = false;
-  handImg.decoding = 'async';
-  handEl.append(handImg);
-  fx.append(handEl, markerEl);
+  const ratchetHand = createRatchetHand({
+    fx,
+    className: 'oil-hand',
+    attrs: { 'data-oil': 'hand' },
+  });
+  fx.append(markerEl);
 
   /* ---------- board in the focus panel ---------- */
   const board = el('div', 'oil-board');
@@ -175,7 +175,7 @@ export function createOilUi(
   const makeChip = (part: PartId) => {
     const b = el(
       'button',
-      `oil-chip${part === 'filter_old' ? ' is-old' : ''}`,
+      `cth-btn cth-btn--tile oil-chip${part === 'filter_old' ? ' is-old' : ''}`,
       {
         type: 'button',
         'data-tray': part,
@@ -332,9 +332,11 @@ export function createOilUi(
       for (const a of arrows)
         a.setAttribute('transform', dir === 1 ? 'rotate(0)' : 'scale(-1 1)');
       markerEl.classList.add('is-on');
+      feedback().target(markerEl, turn ? 'turn' : 'tap');
     },
     hide() {
       markerEl.classList.remove('is-on', 'is-hint', 'is-nudge');
+      feedback().untarget(markerEl);
     },
     move(x, y) {
       const tr = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
@@ -356,22 +358,12 @@ export function createOilUi(
       markerEl.classList.remove('is-nudge');
       void markerEl.offsetWidth;
       markerEl.classList.add('is-nudge');
+      feedback().miss();
     },
   };
 
   /* ---------- hand ---------- */
-  const SOCKET = { x: 35, y: 40 }; // the socket centre in the 600 x 599 sprite
-  const hand: OilUi['hand'] = {
-    show(on) {
-      handEl.classList.toggle('is-on', on);
-    },
-    move(x, y, deg, widthPx) {
-      const s = widthPx / 600;
-      handEl.style.width = `${widthPx}px`;
-      handEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${deg.toFixed(2)}deg) translate(${(-SOCKET.x * s).toFixed(1)}px, ${(-SOCKET.y * s).toFixed(1)}px)`;
-    },
-    isOn: () => handEl.classList.contains('is-on'),
-  };
+  const hand: OilUi['hand'] = ratchetHand;
 
   /* ---------- pops ---------- */
   const pop = (text: string, cx: number, cy: number) => {
@@ -439,6 +431,7 @@ export function createOilUi(
     flush,
     destroy() {
       ctx.gsap.killTweensOf(fx.querySelectorAll('.oil-pop'));
+      ratchetHand.destroy();
       fx.remove();
       board.remove();
     },

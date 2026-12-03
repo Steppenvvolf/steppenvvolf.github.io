@@ -50,13 +50,17 @@ import { createSvcUi } from './svc-ui.ts';
 import type { SvcUi } from './svc-ui.ts';
 import { PLUG_ICONS } from './svc-icons.ts';
 import { createSession } from './task-kit/session.ts';
+import { feedback } from '../feedback/hub.ts';
 import { advance, mainButtonPlan } from './task-kit/steps.ts';
 import { createView } from './task-kit/view.ts';
 import { createHints } from './task-kit/hints.ts';
 import { createTurner, turnCfg } from './task-kit/turn.ts';
+import { autoTurnSeconds } from './task-kit/motion.ts';
 import type { TurnDef } from './task-kit/turn.ts';
 import { createFlights, createTray } from './task-kit/tray.ts';
+import { createHeldFollow } from './held-follow.ts';
 import type { Drag } from './task-kit/tray.ts';
+import { swapCoded } from './task-glb.ts';
 
 /** View zoom while working on a plug. */
 const ZOOM = 1.4;
@@ -67,8 +71,8 @@ const POP_DIST = 0.05;
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
 const TURNS: Partial<Record<PlugGesture, TurnDef>> = {
-  unscrew: { cfg: turnCfg(-1, TURN_TOTAL), ticks: 12, hand: true },
-  screw_in: { cfg: turnCfg(1, TURN_TOTAL), ticks: 12, hand: true },
+  unscrew: { cfg: turnCfg(-1, TURN_TOTAL), ticks: 12, hand: true, visualRad: TURN_TOTAL },
+  screw_in: { cfg: turnCfg(1, TURN_TOTAL), ticks: 12, hand: true, visualRad: TURN_TOTAL },
 };
 
 interface PlugProp {
@@ -128,10 +132,107 @@ export const plugsFeature: Feature = (ctx) => {
 
   // The bike's own plugs are swapped for the props below once the task is touched (see applyLook).
   const wasVisible = bikePlugs.map((n) => n?.visible ?? true);
+  /*
+   * Chrome plug covers (remodel files). A cover comes off while its side is worked on: its bolts unthread,
+   * it slides off along its removal axis, then goes to the tray; refitting plays the same motion backwards.
+   * `u` runs 0 (fitted) to 1 (in the tray). Reduced motion snaps (session.run).
+   */
+  interface CoverRig {
+    node: THREE.Object3D;
+    pos: THREE.Vector3;
+    quat: THREE.Quaternion;
+    scale: THREE.Vector3;
+    was: boolean;
+    /** Rest position and removal direction, world. */
+    world: THREE.Vector3;
+    dir: THREE.Vector3;
+    tray: THREE.Vector3;
+    bolts: { node: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; dir: THREE.Vector3 }[];
+    u: number;
+    want: number;
+    line: ReturnType<typeof gsap.timeline> | null;
+  }
+  const removalOf = (n: THREE.Object3D, fb: THREE.Vector3) => {
+    const r = n.userData.removal as number[] | undefined;
+    if (!r || r.length !== 3) return fb.clone();
+    bike.root.updateWorldMatrix(true, false);
+    return new THREE.Vector3(r[0], r[1], r[2]).transformDirection(bike.root.matrixWorld);
+  };
+  const rigOf = (s: Side): CoverRig | null => {
+    const node = bike.find(`plug_cover_${s[0]}`);
+    if (!node?.parent) return null;
+    node.updateWorldMatrix(true, false);
+    const out = new THREE.Vector3(s === 'left' ? -1 : 1, 0, 0);
+    const dir = removalOf(node, out);
+    const inv = node.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const bolts = [0, 1, 2, 3]
+      .map((i) => bike.find(`plug_cover_${s[0]}_bolt_${i}`))
+      .filter((b): b is THREE.Object3D => !!b && b.parent === node)
+      .map((b) => ({
+        node: b,
+        pos: b.position.clone(),
+        quat: b.quaternion.clone(),
+        dir: removalOf(b, dir).applyQuaternion(inv).normalize(),
+      }));
+    return {
+      node,
+      pos: node.position.clone(),
+      quat: node.quaternion.clone(),
+      scale: node.scale.clone(),
+      was: node.visible,
+      world: node.getWorldPosition(new THREE.Vector3()),
+      dir,
+      tray: new THREE.Vector3(),
+      bolts,
+      u: 0,
+      want: 0,
+      line: null,
+    };
+  };
+  const rigs: Record<Side, CoverRig | null> = { left: rigOf('left'), right: rigOf('right') };
+  const smooth = (k: number) => k * k * (3 - 2 * k);
+  const COVER_OFF = 0.06;
+  // Cover bolts: one visible turn at the shared played-turn speed (task-kit/motion.ts, about 200 deg/s
+  // average; the smoothstep peaks at 1.5 times that). Was three turns in 0.61 s (about 5 rev/s).
+  const BOLT_TURN = Math.PI * 2;
+  const BOLT_END = 0.6;
+  const COVER_S = autoTurnSeconds(0, BOLT_TURN) / BOLT_END;
+  const coverW = new THREE.Vector3();
+  const coverQ = new THREE.Quaternion();
+  const poseCover = (r: CoverRig) => {
+    const u = r.u;
+    // 0 .. BOLT_END: the bolts unthread (one turn, anticlockwise seen from the head) and back out 14 mm.
+    const a = smooth(Math.min(1, u / BOLT_END));
+    for (const b of r.bolts) {
+      b.node.position.copy(b.pos).addScaledVector(b.dir, 0.014 * a);
+      b.node.quaternion.copy(coverQ.setFromAxisAngle(b.dir, a * BOLT_TURN)).multiply(b.quat);
+    }
+    // BOLT_END .. 0.85: the cover slides off along its axis; 0.85 .. 1: it goes to the tray, shrinking.
+    const k = smooth(Math.min(1, Math.max(0, (u - BOLT_END) / (0.85 - BOLT_END))));
+    const f = smooth(Math.min(1, Math.max(0, (u - 0.85) / 0.15)));
+    coverW.copy(r.world).addScaledVector(r.dir, COVER_OFF * k);
+    if (f > 0) coverW.lerp(r.tray, f);
+    const parent = r.node.parent;
+    if (u <= 0) r.node.position.copy(r.pos);
+    else if (parent) {
+      parent.updateWorldMatrix(true, false);
+      r.node.position.copy(parent.worldToLocal(coverW));
+    }
+    r.node.quaternion.copy(r.quat);
+    r.node.scale.copy(r.scale).multiplyScalar(1 - 0.7 * f);
+    r.node.visible = r.was && u < 1;
+  };
   ctx.disposer.add(() => {
     bikePlugs.forEach((n, i) => {
       if (n) n.visible = wasVisible[i] ?? true;
     });
+    for (const s of SIDES) {
+      const r = rigs[s];
+      if (!r) continue;
+      r.line?.kill();
+      r.u = 0;
+      poseCover(r);
+    }
   });
 
   /* ---------- anchors (world, metres) ---------- */
@@ -145,10 +246,11 @@ export const plugsFeature: Feature = (ctx) => {
     const out = new THREE.Vector3(side === 'left' ? -1 : 1, 0, 0);
     const quat = new THREE.Quaternion().setFromUnitVectors(AXIS_Y, out);
     const zs = side === 'left' ? -1 : 1;
+    // The coil sits under the tank edge, outside the tank's box (out 0.06 / up 0.2 was inside it on R3).
     const anchor = seat
       .clone()
-      .addScaledVector(out, 0.06)
-      .add(new THREE.Vector3(0, 0.2, 0.02 * zs));
+      .addScaledVector(out, 0.1)
+      .add(new THREE.Vector3(0, 0.17, 0.02 * zs));
     const hangPos = seat
       .clone()
       .addScaledVector(out, 0.075)
@@ -187,6 +289,12 @@ export const plugsFeature: Feature = (ctx) => {
     const spin = new THREE.Group();
     root.add(spin);
     const built = buildPlug(mk, spin, o);
+    // GLB plug (seat at the origin, thread down, terminal up); the look-alike has the longer reach.
+    swapCoded(ctx, o.soot ? 't_plug_worn' : 't_plug_new', spin, {
+      ink: true,
+      name: o.soot ? 'plug_worn_body' : 'plug_new_body',
+      scale: [1, o.thread > PLUG.thread ? 1.1 : 1, 1],
+    });
     return { root, spin, inner: built.inner };
   };
   const leadMat = pk.std(0x1b1a19, 0.6, 0);
@@ -206,7 +314,9 @@ export const plugsFeature: Feature = (ctx) => {
     const boot = new THREE.Group();
     boot.name = `plug_boot_${side}`;
     pk.root.add(boot);
-    const bootMesh = buildBoot(mk, boot);
+    let bootMesh = buildBoot(mk, boot);
+    const bootGlb = swapCoded(ctx, 't_plug_boot', boot, { ink: true, name: 'plug_boot' });
+    if (bootGlb) bootMesh = bootGlb.meshes[0];
     const bootGhost = pk.ghostOf(bootGhostGeometry());
     bootGhost.position.copy(A.seat);
     bootGhost.quaternion.copy(A.quat);
@@ -272,6 +382,7 @@ export const plugsFeature: Feature = (ctx) => {
     root.add(spin);
     const g = buildSocket(mk, spin, wide, `${name}_socket`);
     g.visible = true;
+    swapCoded(ctx, wide ? 't_plug_socket_wide' : 't_plug_socket', g, { ink: true, name: `${name}_body` });
     return { root, spin, inner: new THREE.Group() };
   };
   const tool = makeTool(false, 'plug_socket');
@@ -303,6 +414,49 @@ export const plugsFeature: Feature = (ctx) => {
     bikePlugs.forEach((n, i) => {
       if (n) n.visible = !own && (wasVisible[i] ?? true);
     });
+    const st = steps();
+    for (const s of SIDES) {
+      const r = rigs[s];
+      if (!r) continue;
+      // Off while this side is the one being worked on, or half done; back on once it is done.
+      const want =
+        !sideDone(s, st) && ((live && side === s) || sideCount(s, st) > 0) ? 1 : 0;
+      if (want === r.want) continue;
+      r.want = want;
+      moveCover(r, want);
+    }
+  };
+  const moveCover = (r: CoverRig, want: number) => {
+    if (r.line) {
+      r.line.kill();
+      r.line = null;
+      session.release();
+    }
+    // Outside the focus view there is nobody to watch: the cover is simply where it belongs.
+    if (!live) {
+      r.u = want;
+      poseCover(r);
+      return;
+    }
+    r.tray.copy(trayPoint(r.world.clone().addScaledVector(r.dir, COVER_OFF)));
+    if (want === 1) audio.play('tick');
+    const line = session.tl('finish');
+    session.hold();
+    line.to(r, {
+      u: want,
+      duration: 0.25 + COVER_S * Math.abs(want - r.u),
+      ease: 'none',
+      onUpdate: () => poseCover(r),
+    });
+    line.eventCallback('onComplete', () => {
+      if (r.line !== line) return;
+      r.line = null;
+      poseCover(r);
+      session.release();
+      if (want === 0) audio.play('tick');
+    });
+    r.line = line;
+    session.run(line);
   };
   const paintHull = () => {
     const on = aimed || beacon;
@@ -437,15 +591,23 @@ export const plugsFeature: Feature = (ctx) => {
     session.busy > 0 || turner.active() || tray.drag() !== null;
 
   const syncSide = (s: Side) => {
-    const v = plugVisual(s, steps());
+    const st = steps();
+    const v = plugVisual(s, st);
     const sp = sides[s];
     bootU[s] = v.bootOn ? 0 : 1;
     setBoot(s, bootU[s]);
-    sp.oldPlug.root.visible = v.oldIn;
+    // A finished side with its cover back on: the cover hides the seat, and the prop plug and boot
+    // (longer than the model's) would poke about 11 mm through it.
+    const r = rigs[s];
+    const under = !!r && r.want === 0 && r.u === 0 && sideDone(s, st);
+    sp.oldPlug.root.visible = v.oldIn && !under;
     setPlug(sp.oldPlug, s, 0, 0);
-    sp.newPlug.root.visible = v.newIn;
+    sp.newPlug.root.visible = v.newIn && !under;
     setPlug(sp.newPlug, s, 0, 0);
-    sp.hole.visible = !v.oldIn && !v.newIn;
+    sp.boot.visible = !under;
+    sp.leadMesh.visible = !under;
+    sp.coil.visible = !under;
+    sp.hole.visible = !v.oldIn && !v.newIn && !under;
     sp.bootGhost.visible = false;
   };
   const syncBase = () => {
@@ -525,7 +687,7 @@ export const plugsFeature: Feature = (ctx) => {
   const gestureText = (g: PlugGesture | null, k: PlugKind | null): string => {
     if (!k) return t('plugs.allDone');
     const idx = ['removed', 'replaced', 'lead_connected'].indexOf(k);
-    const head = `${t(`plugs.cylinder.${side}`)}  ${idx + 1}/3  ${t(`steps.${PLUG_TASK}.${stepId(side, k)}`)}`;
+    const head = `${t(`plugs.cylinder.${side}`)}. ${t('plugs.stepCount', { n: idx + 1, total: 3 })}: ${t(`steps.${PLUG_TASK}.${stepId(side, k)}`)}`;
     const how = g ? t(`plugs.how.${g}`) : '';
     const assist = ctx.settings().assisted ? ` ${t('plugs.assisted')}` : '';
     return `${head} ${how}${assist}`.trim();
@@ -606,6 +768,8 @@ export const plugsFeature: Feature = (ctx) => {
     ctx.panel.update({
       title: t('plugs.title'),
       instruction: gestureText(g, k),
+      // The small card: which cylinder and what to do, without the how-to.
+      summary: k ? `${t(`plugs.cylinder.${side}`)}: ${t(`steps.${PLUG_TASK}.${stepId(side, k)}`)}` : undefined,
       steps: mainButton(),
     });
     ui.render({
@@ -750,6 +914,8 @@ export const plugsFeature: Feature = (ctx) => {
         .clone()
         .multiplyScalar(0.23)
         .add(new THREE.Vector3(0, 0.085, 0.125 * zs));
+      // Both sides use this offset. The R3 file's `cam_plugs_r` direction looks down the plug axis
+      // through a lead in `engine_sockets` (about 10 cm out): the seat was hidden (reach test).
       const c = cam.anchor(`cam_plug_${s}`, look, off, look);
       a.cam.position.copy(c.position);
       a.cam.quaternion.copy(c.quaternion);
@@ -763,6 +929,8 @@ export const plugsFeature: Feature = (ctx) => {
     matchShown = false;
     misses = 0;
     equipped = false;
+    // The covers follow the side being worked on (settle() synced the look before the side changed).
+    applyLook();
     ctx.focus.moveCamera(anchors[s].cam);
     // One message: what happened, and where the view goes next.
     if (announce) ctx.ui.announce(`${lastDone} ${t(`plugs.side.${s}`)}`.trim());
@@ -779,6 +947,7 @@ export const plugsFeature: Feature = (ctx) => {
 
   /* ---------- rejections ---------- */
   const neutralReject = (msg: string, pulse = true) => {
+    feedback().wrong();
     audio.play('tick');
     ctx.ui.toast(msg);
     ctx.ui.announce(msg);
@@ -1235,11 +1404,12 @@ export const plugsFeature: Feature = (ctx) => {
     return true;
   };
 
+  const heldFollow = createHeldFollow();
   const moveHeld = (d: PlugDrag, x: number, y: number) => {
     const o = d.obj;
     if (!o) return;
     const w = cam.pointerWorld(x, y, d.ref);
-    o.position.lerp(w, 0.65);
+    heldFollow(o.position, w);
   };
 
   const giveBack = (d: PlugDrag) => {
@@ -1339,7 +1509,7 @@ export const plugsFeature: Feature = (ctx) => {
     d.moved = true;
     const a = A();
     const w = cam.pointerWorld(x, y, d.ref).add(d.offset);
-    d.obj.position.lerp(w, 0.7);
+    heldFollow(d.obj.position, w);
     if (d.kind === 'boot_pull') {
       // The boot comes away from the plug: turn it toward the hanging pose as it goes.
       const dist = d.obj.position.distanceTo(a.seat);
@@ -1545,11 +1715,6 @@ export const plugsFeature: Feature = (ctx) => {
     },
   };
 
-  const handWidth = () => {
-    const r = rectOf();
-    return clamp(0.34 * Math.min(r.width, r.height), 150, 300);
-  };
-
   /* ---------- flags for tests ---------- */
   let flagKey = '';
   const paintFlags = () => {
@@ -1609,7 +1774,7 @@ export const plugsFeature: Feature = (ctx) => {
       if (handWanted && tray.drag()?.part !== 'socket_plug') {
         const want = g ? turner.strokeDeg(g, turner.prog[g] ?? 0) : 0;
         handDeg = approach(handDeg, want, dt, 24);
-        ui.hand.move(p.x - fr.left, p.y - fr.top, handDeg, handWidth());
+        ui.hand.move(p.x - fr.left, p.y - fr.top, handDeg);
       }
     }
     // Where the plug seat is on screen, so a test taps what a player would tap.
@@ -1651,6 +1816,7 @@ export const plugsFeature: Feature = (ctx) => {
       ),
       trayLabel: t('plugs.tray'),
       stepCountLabel: (n, total) => t('plugs.stepCount', { n, total }),
+      doneWord: t('plugs.doneWord'),
       markers: 1,
       chipDown: (p, e) => tray.chipDown(p as PlugPart, e),
       chipClick: (p) => chipTap(p as PlugPart),

@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { Feature } from './api.ts';
-import { lockReason } from '../state/index.ts';
+import { lockReason, nextObjective } from '../state/index.ts';
 import type { RunState } from '../state/types.ts';
 import { snapRadiusPx } from './oil-math.ts';
 import {
@@ -557,10 +557,11 @@ export const finalDriveFeature: Feature = (ctx) => {
         ease: 'power2.out',
         onUpdate: () => props.plate.setOpen(u.v),
       });
+      // About 96 degrees: an even swing shut (was 0.26 s power3.in, about 700 deg/s at the end).
       line.to(u, {
         v: 0,
-        duration: 0.26,
-        ease: 'power3.in',
+        duration: 0.4,
+        ease: 'power2.inOut',
         onUpdate: () => props.plate.setOpen(u.v),
       });
       line.call(() => {
@@ -635,17 +636,18 @@ export const finalDriveFeature: Feature = (ctx) => {
         x: A.neck.x,
         y: A.neck.y,
         z: A.neck.z,
-        duration: 0.22,
-        ease: 'back.out(1.8)',
+        duration: 0.45,
+        ease: 'power2.inOut',
       },
       0,
     );
+    // The bottle tips about 148 degrees onto the filler: 0.45 s, not 0.3 s with an overshoot.
     line.to(
       b.rotation,
-      { z: A.side * POUR, duration: 0.3, ease: 'back.out(1.4)' },
+      { z: A.side * POUR, duration: 0.45, ease: 'sine.inOut' },
       0,
     );
-    line.call(() => audio.playFx('cap'), [], 0.2);
+    line.call(() => audio.playFx('cap'), [], 0.42);
     line.eventCallback('onComplete', () => {
       session.release();
       props.dock(part, POUR);
@@ -1172,7 +1174,12 @@ export const finalDriveFeature: Feature = (ctx) => {
   /* ---------- state ---------- */
   const flushAfterLog = () => {
     afterLog = false;
-    if (nextStep() === FD_STEPS[0]) ctx.ui.caption(t('fd.afterLog'), 6000);
+    // Only the task the objective line names speaks after the log (see oil.ts).
+    if (
+      nextStep() === FD_STEPS[0] &&
+      nextObjective(store.getState(), config) === FD_TASK
+    )
+      ctx.ui.caption(t('fd.afterLog'), 6000);
   };
   ctx.onState((_s: RunState, e) => {
     if (e?.type === 'INSPECT') afterLog = true;

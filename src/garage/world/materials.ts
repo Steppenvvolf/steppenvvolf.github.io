@@ -122,6 +122,11 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
       if (geo.index) g.setIndex(geo.index);
       h = disposer.track(mergeVertices(g, 1e-4));
       h.computeVertexNormals();
+      // The outline is pushed out on screen, so give the culling sphere a little room: a hull
+      // that is just off screen still draws its sliver, one that is clearly off screen costs nothing.
+      h.computeBoundingSphere();
+      if (h.boundingSphere)
+        h.boundingSphere.radius = h.boundingSphere.radius * 1.1 + 0.05;
       hullCache.set(geo, h);
     }
     return h;
@@ -135,7 +140,7 @@ export function createMaterialKit(disposer: Disposer): MaterialKit {
     const o = new THREE.Mesh(hullOf(mesh.geometry), mat);
     o.raycast = () => {};
     o.userData.isOutline = true;
-    o.frustumCulled = false;
+    o.frustumCulled = true;
     o.castShadow = false;
     o.receiveShadow = false;
     mesh.add(o);

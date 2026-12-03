@@ -2,7 +2,16 @@ import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { initialState, reduce } from '../../src/garage/state/reducer.ts';
 import { gameConfig } from '../../src/garage/content/garage.ts';
-import { enter, game, hud, openPage, panel, travel } from './helpers.ts';
+import {
+  cameraArrived,
+  enter,
+  game,
+  hud,
+  openPage,
+  panel,
+  travel,
+  readLog,
+} from './helpers.ts';
 
 /*
  * Oil and filter, the hero puzzle. Runs on both projects (desktop, touch
@@ -47,6 +56,7 @@ interface BootOptions {
 async function boot(page: Page, o: BootOptions = {}) {
   const settings = JSON.stringify({
     reducedMotion: o.motion ? 'off' : 'on',
+    ...(process.env.E2E_FOV ? { fov: Number(process.env.E2E_FOV) } : {}),
     assisted: o.assisted ?? false,
   });
   const run = seedRun(o.steps ?? 0, o.inspect ?? true);
@@ -75,6 +85,7 @@ async function openOil(page: Page) {
   await hud(page, 'prompt').click();
   await expect(game(page)).toHaveAttribute('data-mode', 'focus');
   await expect(game(page)).toHaveAttribute('data-oil-step', /.+/);
+  await cameraArrived(page);
 }
 
 const SLOW = { timeout: 60_000 };
@@ -445,6 +456,53 @@ test.describe('oil and filter', () => {
     await expectStep(page, 'fastener_closed');
   });
 
+  test('input is ignored while the camera moves in, and a press still held on arrival starts its gesture', async ({
+    page,
+  }) => {
+    await boot(page, { steps: 1, motion: true });
+    await travel(page, 'station', 'bike');
+    await expect(hud(page, 'prompt')).toContainText('Service the oil and filter');
+    await hud(page, 'prompt').click();
+    await expect(game(page)).toHaveAttribute('data-mode', 'focus');
+    const moving = () =>
+      game(page).evaluate(
+        (el) =>
+          (el as unknown as { __cthCamera(): { moving: boolean } }).__cthCamera()
+            .moving,
+      );
+    // A press and a full turn made while the camera is still moving go nowhere.
+    expect(await moving()).toBe(true);
+    await page.mouse.move(300, 300);
+    await page.mouse.down();
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * 2 * Math.PI;
+      await page.mouse.move(300 + Math.cos(a) * 40, 300 + Math.sin(a) * 40);
+    }
+    await page.mouse.up();
+    await cameraArrived(page);
+    await expectStep(page, 'drained');
+    expect(await visual(page)).toBe('pan:1 old:1 new:0 drain:closed cap:closed');
+    // A press made while moving and still down on arrival starts the gesture then: circle the fastener.
+    const fin = await centre(targetOf(page));
+    await page.locator('[data-focus="back"]').click();
+    await expect(game(page)).toHaveAttribute('data-mode', 'explore');
+    await hud(page, 'prompt').click();
+    await expect(game(page)).toHaveAttribute('data-mode', 'focus');
+    expect(await moving()).toBe(true);
+    // Press where the fastener will be once the view has settled (the same view as the first time).
+    await page.mouse.move(fin.x, fin.y - 46);
+    await page.mouse.down();
+    await cameraArrived(page);
+    const n = 36;
+    for (let i = 1; i <= n; i++) {
+      const c = await centre(targetOf(page));
+      const a = (-2 * Math.PI * 0.5 * i) / n - Math.PI / 2;
+      await page.mouse.move(c.x + Math.cos(a) * 46, c.y + Math.sin(a) * 46);
+    }
+    await page.mouse.up();
+    await expect.poll(() => visual(page)).toContain('drain:open');
+  });
+
   test('leaving the focus view in the middle of a gesture returns every held part safely', async ({
     page,
   }) => {
@@ -695,7 +753,7 @@ test.describe('oil and filter', () => {
     // Read the service log at the bench, as a new player would.
     await travel(page, 'poi', 'service_log');
     await hud(page, 'prompt').click();
-    await page.locator('[data-step="read"]').click();
+    await readLog(page);
     await page.locator('[data-focus="back"]').click();
     await expect(game(page)).toHaveAttribute('data-mode', 'explore');
     // The caption says where to go, the objective line says what is next.

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BIKE_ANCHORS,
+  BIKE_SERVICE_NODES,
   PROTECTED_TAGS,
   WASH_ZONES,
   requiredBikeNodes,
@@ -42,6 +43,15 @@ test('the bike contract lists every anchor the later milestones need', () => {
   const all = requiredBikeNodes();
   assert.equal(new Set(all).size, all.length, 'no duplicate node names');
   assert.ok(all.includes(washNodeName('tank')));
+});
+
+test('service nodes are their own list, outside the required contract', () => {
+  assert.deepEqual(
+    [...BIKE_SERVICE_NODES],
+    ['socket_oil_drain', 'cam_oil_drain', 'cam_plugs_r'],
+  );
+  const all: readonly string[] = requiredBikeNodes();
+  for (const n of BIKE_SERVICE_NODES) assert.ok(!all.includes(n), n);
 });
 
 test('a complete scene validates', () => {

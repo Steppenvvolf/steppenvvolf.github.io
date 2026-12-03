@@ -11,7 +11,7 @@ const DEFAULTS: Record<string, string> = {
   'ui.loading.ready': 'Ready',
   'ui.loading.assets': 'Loading the bike and the room',
   'ui.loading.percent': '{percent}%',
-  'end.back': 'Back to portfolio',
+  'end.back': 'Back into the garage',
   'end.again': 'Ride again',
   'end.route': 'The road: {route}',
   'end.tasksLabel': 'Finished tasks',
@@ -23,7 +23,7 @@ const DEFAULTS: Record<string, string> = {
     'Check your connection and try again, or go back to the site.',
   'ui.retry': 'Retry',
   'ui.exit': 'Exit to portfolio',
-  'ui.exitShort': 'Exit',
+  'ui.exitShort': 'Exit to portfolio',
   'ui.nowebgl.title': 'This device cannot run the 3D garage',
   'ui.nowebgl.body':
     'Your browser did not give this page a WebGL context, so the playable game cannot start here. This screen is not the game. Try a current desktop or mobile browser with hardware acceleration turned on.',
@@ -33,14 +33,13 @@ const DEFAULTS: Record<string, string> = {
   'ui.start.lead':
     'A bike, a garage and a road waiting outside. Get the bike ready, then ride out.',
   'ui.start.controlsKeyboard':
-    'Walk with W A S D or the arrow keys. Drag to look. Press E or click to interact. Stations lists every place and works with Tab and Enter.',
+    'Walk with W and S, strafe with A and D, or use the up and down arrows to walk and the left and right arrows to turn. Drag to look. Press E or click to interact. Stations lists every place and works with Tab and Enter.',
   'ui.start.controlsTouch':
     'Left thumb walks, drag on the right to look, tap an object or the Interact button. Stations lists every place.',
   'ui.start.overwriteTitle': 'Start a new run?',
   'ui.start.overwriteBody':
     'This replaces your saved run. Settings stay as they are.',
   'ui.start.overwriteConfirm': 'Start new run',
-  'ui.prototype': 'Prototype art: every model in this build is a placeholder.',
   'ui.memoryNotice': 'Progress is only saved for this visit.',
   'ui.notice.corrupt':
     'The saved run could not be read, so a new one was started.',
@@ -51,6 +50,7 @@ const DEFAULTS: Record<string, string> = {
   'ui.stations': 'Stations',
   'ui.stations.title': 'Stations',
   'ui.stations.lead': 'Choose a place to walk there. Works with Tab and Enter.',
+  'ui.stations.leadTouch': 'Choose a place to walk there.',
   'ui.stations.arrived': 'You are at: {name}',
   'ui.notebook': 'Notebook',
   'ui.notebook.count': 'Notebook {done}/{total}',
@@ -82,12 +82,20 @@ const DEFAULTS: Record<string, string> = {
   'ui.close': 'Close',
   'ui.back': 'Back',
   'ui.help': 'Help',
+  'ui.more': 'More',
+  'ui.less': 'Less',
+  'ui.more.hint': 'Show the whole panel',
+  'ui.less.hint': 'Make the panel small again',
   'ui.hint': 'Hint',
   'ui.interact': 'Interact',
+  'ui.inHand': 'In hand',
   'ui.objective': 'Objective',
   'ui.settings.title': 'Settings',
   'ui.settings.controls': 'Controls',
   'ui.settings.sensitivity': 'Look sensitivity',
+  'ui.settings.touchSensitivity': 'Touch look sensitivity',
+  'ui.settings.fov': 'Field of view',
+  'ui.settings.cameraShake': 'Camera shake in the ride-out',
   'ui.settings.invertY': 'Invert vertical look',
   'ui.settings.pointerLock':
     'Mouse look with pointer lock (click the view to lock, Esc to release)',
@@ -107,6 +115,9 @@ const DEFAULTS: Record<string, string> = {
   'ui.settings.play': 'Play',
   'ui.settings.hints': 'Show hints',
   'ui.settings.assisted': 'Assisted mode (tap steps instead of gestures)',
+  'ui.settings.haptics': 'Vibration on touch',
+  // Feedback layer: the one line why of a refused step (the step comes from the task's own list).
+  'fb.why.first': 'Not yet. First: {step}',
   'ui.settings.audio': 'Audio',
   'ui.settings.master': 'Master volume',
   'ui.settings.music': 'Music volume',
@@ -127,14 +138,14 @@ const DEFAULTS: Record<string, string> = {
   'ui.hint.move.touch': 'Look around. Find the workbench.',
   'ui.focus.log.title': 'Service log',
   'ui.focus.log.instruction':
-    'The log lists what the bike needs before a long ride.',
+    'The log lists what the bike needs before a long ride. Read the log to open the page.',
   'ui.focus.log.read': 'Read the log',
   'ui.focus.log.done':
     'Service tasks added to the notebook. Three areas on the bike are marked.',
   'ui.focus.log.already':
-    'You have read the log. The service tasks are in the notebook.',
+    'You have read the log. The service tasks are in the notebook. Read the log again to reopen the page.',
   'ui.focus.log.help':
-    'Choose Read the log, then open the notebook with N or the Notebook button.',
+    'Choose Read the log. It opens the page and adds the service tasks to the notebook. Open the notebook with N or the Notebook button.',
   'ui.focus.story.help':
     'This is a story object. Choose Back when you are done.',
   'ui.focus.stereo.play': 'Play',

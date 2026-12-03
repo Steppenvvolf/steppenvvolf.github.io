@@ -370,6 +370,7 @@ export const gameConfig: GameConfig = {
     interact: 'KeyE',
     back: 'KeyQ',
     rotate: 'KeyR',
+    throw: 'KeyF',
     notebook: 'KeyN',
     pause: 'KeyP',
     escape: 'Escape',
@@ -577,6 +578,8 @@ export const strings = {
       prev: 'Previous side',
       next: 'Next side',
       hangUp: 'Hang up the gun',
+      miniLine: 'Clean {pct}%, next: {zone}',
+      miniDone: 'Clean 100%. Every part is done.',
       clean: 'Clean {name}',
       sides: {
         front: 'front',
@@ -634,8 +637,8 @@ export const strings = {
       undo: 'Undo',
       unpack: 'Unpack',
       autoFit: 'Auto-fit essentials',
-      autoFitShort: 'Auto-fit',
-      secureShort: 'Secure',
+      autoFitShort: 'Auto-fit bags',
+      secureShort: 'Secure the rack',
       secure: 'Secure rack',
       secured: 'Rack secured',
       viewBags: 'View bags',
@@ -646,8 +649,10 @@ export const strings = {
       notWorn: 'Not worn',
       selected: '{name} selected.',
       selectedWorn: '{name} selected. Press Enter to wear it.',
+      selectedWornTouch: '{name} selected. Tap its circle on the rider to wear it.',
       selectedHint:
         '{name} selected. Arrow keys move it, R turns it, Enter places it.',
+      selectedHintTouch: '{name} selected. Tap a green square to place it, or drag it into a bag.',
       nothingSelected: 'Select an item first.',
       placed: '{name} packed.',
       moved: '{name} moved.',
@@ -688,11 +693,6 @@ export const strings = {
       title: 'The flask',
       instruction: 'Fill the flask for later, or pack it empty. Never required.',
       note: 'For after the ride.',
-      bottleOak: 'Oak',
-      bottleEmber: 'Ember',
-      bottleRye: 'Rye',
-      bottleSmoke: 'Smoke',
-      bottleReserve: 'Reserve',
       water: 'Water',
       empty: 'Keep it empty',
       pour: 'Pour',
@@ -709,7 +709,7 @@ export const strings = {
     route: {
       title: 'Route',
       poi: 'Route map',
-      instruction: 'Pick a mood for the road. It only changes the caption.',
+      instruction: 'Pick a mood for the road.',
       chosen: 'Route: {name}.',
       current: 'Chosen',
       choose: 'Choose',
@@ -1045,6 +1045,7 @@ export const strings = {
         'Stuck? Turn on Assisted mode in Settings, or use the main button.',
       cameraCap: 'The view moves to the filler cap.',
       cameraSide: 'The view moves back to the side of the engine.',
+      cameraDrain: 'The view moves under the engine, to the drain bolt.',
       afterLog:
         'The bike needs fresh oil and a filter. Go to the bike and look at the engine.',
     },
@@ -1116,7 +1117,7 @@ export const strings = {
     /* S2: safety walk around */
     safety: {
       poi: 'Walk around the bike',
-      title: 'Safety walk around',
+      title: 'Safety check',
       list: 'Checklist',
       listHelp: 'Five checks, in any order.',
       count: '{n} of {total} checked',
@@ -1252,6 +1253,26 @@ export const strings = {
       wayRound: 'Try it the other way round. Press R or Flip.',
       nudgeAssist: 'Tap the glowing ring, or use the main button.',
       nudgeLatch: 'Tap a glowing latch to flip it.',
+      // Top-access bikes: the element sits in an air box under the console cover, held by two screws.
+      top: {
+        help: 'Work through the steps in order. Tap a glowing screw to undo it, lift the console cover away, lift the old element out of the air box, then drag the clean element in. The red arrow faces up: press R or Flip to turn it over. Every step also works with the buttons below.',
+        gestureDo: { latch: 'Undo the next screw', pull_cover: 'Lift the cover off' },
+        how: {
+          latch: 'Tap a glowing screw to undo it.',
+          pull_cover: 'Drag the console cover up and away.',
+          lift_old: 'Lift the old element out of the air box and down to the tray.',
+          place_new: 'Drag the clean element into the air box. The red arrow faces up.',
+          place_cover: 'Drag the console cover from the tray back onto the tank.',
+        },
+        done: {
+          cover_open: 'The console cover is off and resting in the tray.',
+          cover_closed: 'The console cover is on and its screws are in.',
+        },
+        nudgeLatch: 'Tap a glowing screw to undo it.',
+        nudgePull: 'Drag the console cover up and away.',
+        partLong: { cover: 'Console cover with the air box lid' },
+        allDone: 'The air cleaner is done. The console cover is back on.',
+      },
       nudgePull: 'Drag the cover away from the housing.',
       nudgeLift: 'Drag the old element out.',
       nudgeDrag: 'Drag the part from the tray, or use the main button.',
@@ -1264,6 +1285,7 @@ export const strings = {
       title: 'Spark plugs',
       tray: 'Tool tray',
       stepCount: 'Step {n} of {total}',
+      doneWord: 'done',
       help: 'Each cylinder is its own job. Pull the lead off, fit the plug socket, circle the plug to turn it out, take the matching new plug, turn it in, then push the lead back on. Every step also works with the buttons below: use the main button, or pick a part in the tray.',
       cylinder: {
         left: 'Front cylinder (left)',
@@ -1406,6 +1428,138 @@ export const strings = {
       },
     },
 
+    /*
+     * ============================================================
+     * MEMORY SHELF BOTTLES: all the text in one place, edit freely.
+     * ============================================================
+     * Order on the card (Previous / Next follows it): jack, elijah, nikka, woodford, fourroses, vinjak, rakija,
+     * medvedja, brlja. Per bottle:
+     *   name, type, origin  facts (sources in docs/garage/BOTTLES.md)
+     *   about               2 or 3 short sentences. Facts first, then the warm bit. DRAFT, edit it.
+     *   take                "Stefan's take": the personal review line. DRAFT, replace with your own words.
+     *   label1, label2, labelSub  the words printed on the 3D label (keep them short, they are small on the shelf).
+     */
+    bottles: {
+      ui: {
+        instruction: 'Click a bottle, or choose one from the list, to read about it.',
+        instructionTouch: 'Tap a bottle, or choose one from the list, to read about it.',
+        help: 'Choose a bottle to open its card. Next and Previous walk along the shelf. Escape closes the card.',
+        listLabel: 'Bottles on the shelf',
+        count: 'Bottle {n} of {total}',
+        type: 'Type',
+        origin: 'From',
+        take: "Stefan's take",
+        prev: 'Previous',
+        next: 'Next',
+        prevNamed: 'Previous bottle: {name}',
+        nextNamed: 'Next bottle: {name}',
+      },
+      jack: {
+        name: "Jack Daniel's",
+        type: 'Tennessee whiskey',
+        origin: "Lynchburg, Tennessee, USA. Made by Jack Daniel Distillery (Brown-Forman).",
+        about:
+          'Before it goes into the barrel, the whiskey drips through about ten feet of sugar maple charcoal. That step is what makes it Tennessee whiskey and takes the edge off. The square bottle has been used since 1897.',
+        take: 'The one every bar has. Easy, honest, and it never lets you down.',
+        label1: 'JACK',
+        label2: "DANIEL'S",
+        labelSub: 'TENNESSEE WHISKEY',
+      },
+      elijah: {
+        name: 'Elijah Craig',
+        type: 'Kentucky straight bourbon',
+        origin: 'Bardstown, Kentucky, USA. Heaven Hill.',
+        about:
+          'Named after Reverend Elijah Craig, whom the brand calls the father of bourbon, though historians doubt that story. Small Batch is bottled at 47%, a bit stronger than the usual 40.',
+        take: 'A proper bourbon with a good story on the label. The cork is half the charm.',
+        label1: 'ELIJAH',
+        label2: 'CRAIG',
+        labelSub: 'SMALL BATCH',
+      },
+      nikka: {
+        name: 'Nikka whisky',
+        type: 'Blended whisky',
+        origin: 'Japan. Nikka, founded by Masataka Taketsuru in 1934.',
+        about:
+          "A blend of malt and grain whiskies from Nikka's Yoichi and Miyagikyo distilleries, put back into casks for a few months to marry. This small square bottle is From the Barrel, bottled at 51.4%.",
+        take: 'Small bottle, big flavour. Tastes like it was made by someone who cared about every step.',
+        label1: 'NIKKA',
+        label2: '',
+        labelSub: 'WHISKY',
+      },
+      woodford: {
+        name: 'Woodford Reserve',
+        type: 'Kentucky straight bourbon',
+        origin: 'Versailles, Kentucky, USA. Brown-Forman.',
+        about:
+          'Made at a distillery near Versailles where whiskey has been made since 1812. Part of it is distilled in copper pot stills, which is unusual for bourbon. Every bottle carries a batch and bottle number.',
+        take: 'The smooth one. Good for sipping slowly after a long day in the garage.',
+        label1: 'WOODFORD',
+        label2: 'RESERVE',
+        labelSub: 'KENTUCKY BOURBON',
+      },
+      fourroses: {
+        name: 'Four Roses',
+        type: 'Kentucky straight bourbon',
+        origin: 'Lawrenceburg, Kentucky, USA. Four Roses Distillery.',
+        about:
+          'Two mash bills and five yeast strains give ten bourbon recipes, and the blend is built from them. The distillery building is Spanish Mission style, from 1910, and is on the National Register of Historic Places.',
+        take: 'Mellow and friendly. The bottle you open when company drops by.',
+        label1: 'FOUR',
+        label2: 'ROSES',
+        labelSub: 'BOURBON',
+      },
+      vinjak: {
+        name: 'Vinjak Rubin',
+        type: 'Vinjak (grape brandy)',
+        origin: 'Kruševac, Serbia. Rubin.',
+        about:
+          'Vinjak is brandy distilled from wine and aged in oak. Rubin says it uses the same technology as cognac and has been ageing it in oak barrels in Kruševac since 1958.',
+        take: 'Our own brandy. It tastes like home and like every family celebration.',
+        label1: 'VINJAK',
+        label2: 'RUBIN',
+        labelSub: 'GRAPE BRANDY',
+      },
+      rakija: {
+        name: 'Domaća Šljivovica',
+        type: 'Home-made plum brandy',
+        origin: 'A Serbian village house. No maker, no brand.',
+        about:
+          'Šljivovica is plum brandy: the plums ferment for weeks and are distilled in a copper pot still, often twice. Its making is on the UNESCO list of intangible cultural heritage. The home-made kind is poured for guests first and for toasts second.',
+        take: 'Pour a little for the guest and a little for the road. The plums come from the yard.',
+        label1: 'Domaća',
+        label2: 'Šljivovica',
+        labelSub: '',
+      },
+      medvedja: {
+        name: 'Medveđa Krv',
+        type: 'Red wine, semi-sweet',
+        origin: 'Kruševac, Serbia. Sold by Rubin.',
+        about:
+          'Bear\'s Blood is a hearty Serbian red from the West Morava region around Kruševac. Shops list it as a semi-sweet blend of the native Prokupac and Vranac grapes. The name sounds fierce, the wine is friendly.',
+        take: 'Dark, a bit sweet, and a great name. Good with a long Sunday lunch.',
+        label1: 'MEDVEĐA',
+        label2: 'KRV',
+        labelSub: 'RED WINE',
+      },
+      brlja: {
+        name: 'Domaća Brlja',
+        type: 'Home-made rakija, origin unknown',
+        origin: 'Any Serbian village house, top shelf. Year unknown.',
+        about:
+          'Home-made rakija that has stood on the shelf for years. Nobody remembers when it was distilled or from which fruit, it just stands there. Meanwhile it wipes dust, makes a fever compress and cleans a scraped knee.',
+        take: 'Every house has one, and nobody dares to finish it.',
+        label1: 'Domaća',
+        label2: 'Brlja',
+        labelSub: 'godina: ?',
+      },
+    },
+
+    servicelog: {
+      title: 'Service log',
+      lead: 'What the bike needs before the long ride.',
+    },
+
     story: {
       design_desk: {
         title: 'Design desk',
@@ -1413,8 +1567,8 @@ export const strings = {
         note: 'Why?',
       },
       family_drawing: {
-        title: 'Family drawing',
-        line: "The best things I build aren't things.",
+        title: 'Family photo',
+        line: 'This is who all of it is for.',
       },
       notebook: {
         title: 'Notebook',
@@ -1432,6 +1586,27 @@ export const strings = {
         title: 'Memory shelf',
         line: 'Sealed bottles and a flask. For after the ride.',
       },
+    },
+
+    // The ball corner (BALLS-PLAN.md). Plain fun: nothing here is saved or counted by the run.
+    balls: {
+      pick: {
+        basket: 'Pick up the basketball',
+        soccer: 'Pick up the soccer ball',
+      },
+      putBack: 'Put the ball back in its holder',
+      throw: 'Throw',
+      hint: {
+        hold: 'Click to throw · E to put back',
+        holdKey: 'Click or F to throw · E to put back',
+        holdTouch: 'Throw button to throw · Interact puts it back',
+      },
+      held: {
+        basket: 'You hold the basketball.',
+        soccer: 'You hold the soccer ball.',
+      },
+      swish: 'Swish! Hoops: {n}',
+      goal: 'GOAL! Goals: {n}',
     },
   },
 } as const;

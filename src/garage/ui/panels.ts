@@ -124,7 +124,6 @@ export function createPanels({ ui, t }: PanelDeps) {
         }),
       ),
       actions,
-      h('p', { class: 'cth-note', text: t('ui.prototype') }),
     );
     return ui.modals.open(el, { dismissable: false });
   }
@@ -143,28 +142,39 @@ export function createPanels({ ui, t }: PanelDeps) {
     const list = h(
       'ul',
       { class: 'cth-stations' },
-      ...spec.stations.map((s) =>
-        h(
+      ...spec.stations.map((s) => {
+        // A point that only repeats its station's name is not listed twice: the one button goes to that point.
+        const same = s.pois.find((p) => p.name === s.name);
+        return h(
           'li',
           {},
-          button(s.name, () => spec.onStation(s.id), {
-            attrs: { 'data-station': s.id },
-          }),
-          ...s.pois.map((p) =>
-            button(p.name, () => spec.onPoi(p.id), {
-              class: 'cth-btn--sub',
-              attrs: { 'data-poi': p.id },
-            }),
+          button(
+            s.name,
+            () => (same ? spec.onPoi(same.id) : spec.onStation(s.id)),
+            {
+              attrs: {
+                'data-station': s.id,
+                ...(same ? { 'data-poi': same.id } : {}),
+              },
+            },
           ),
-        ),
-      ),
+          ...s.pois
+            .filter((p) => p !== same)
+            .map((p) =>
+              button(p.name, () => spec.onPoi(p.id), {
+                class: 'cth-btn--sub',
+                attrs: { 'data-poi': p.id },
+              }),
+            ),
+        );
+      }),
     );
     const close = button(t('ui.close'), () => handle.close(), {
       attrs: { 'data-close': '' },
     });
     body.append(
       h('div', { class: 'cth-head' }, heading, close),
-      h('p', { text: t('ui.stations.lead') }),
+      h('p', { text: t(ui.isTouch() ? 'ui.stations.leadTouch' : 'ui.stations.lead') }),
       list,
     );
     const handle = ui.modals.open(el, {
@@ -301,7 +311,6 @@ export function createPanels({ ui, t }: PanelDeps) {
         }),
         button(t('ui.exit'), spec.onExit, { attrs: { 'data-pause': 'exit' } }),
       ),
-      h('p', { class: 'cth-note', text: t('ui.prototype') }),
     );
     return ui.modals.open(el, { initialFocus: resume, onClose: spec.onClose });
   }
@@ -319,13 +328,27 @@ export function createPanels({ ui, t }: PanelDeps) {
     };
 
     const range = (
-      key: 'lookSensitivity' | 'masterVolume' | 'musicVolume' | 'sfxVolume',
+      key:
+        | 'lookSensitivity'
+        | 'touchLookSensitivity'
+        | 'fov'
+        | 'masterVolume'
+        | 'musicVolume'
+        | 'sfxVolume',
       label: string,
       min: number,
       max: number,
       step: number,
+      /** Shows the value with its unit next to the label and in aria-valuetext. */
+      fmt?: (v: number) => string,
     ) => {
       const id = nextId('cth-f');
+      const shown = fmt ? h('span', { class: 'cth-field-value', attrs: { 'aria-hidden': 'true' } }) : null;
+      const show = (v: number) => {
+        if (!fmt || !shown) return;
+        shown.textContent = fmt(v);
+        input.setAttribute('aria-valuetext', fmt(v));
+      };
       const input = h('input', {
         id,
         type: 'range',
@@ -335,18 +358,31 @@ export function createPanels({ ui, t }: PanelDeps) {
           step: String(step),
           'data-setting': key,
         },
-        on: { input: () => set(key, Number(input.value)) },
+        on: {
+          input: () => {
+            show(Number(input.value));
+            set(key, Number(input.value));
+          },
+        },
       });
       input.value = String(cur[key]);
+      show(Number(input.value));
       return h(
         'div',
         { class: 'cth-field' },
-        h('label', { text: label, attrs: { for: id } }),
+        h('label', { attrs: { for: id } }, label, shown ?? ''),
         input,
       );
     };
     const check = (
-      key: 'invertY' | 'pointerLock' | 'hints' | 'assisted' | 'muted',
+      key:
+        | 'invertY'
+        | 'pointerLock'
+        | 'cameraShake'
+        | 'hints'
+        | 'assisted'
+        | 'haptics'
+        | 'muted',
       label: string,
     ) => {
       const id = nextId('cth-f');
@@ -398,7 +434,10 @@ export function createPanels({ ui, t }: PanelDeps) {
         el2,
       );
     };
-    const group = (legend: string, ...kids: HTMLElement[]) =>
+    const touch = ui.isTouch();
+    const times = (v: number) => `${+v.toFixed(2)}\u00d7`;
+    const percent = (v: number) => `${Math.round(v * 100)}%`;
+    const group = (legend: string, ...kids: (HTMLElement | string)[]) =>
       h('fieldset', {}, h('legend', { text: legend }), ...kids);
 
     const close = button(t('ui.close'), () => handle.close(), {
@@ -408,12 +447,23 @@ export function createPanels({ ui, t }: PanelDeps) {
       h('div', { class: 'cth-head' }, heading, close),
       group(
         t('ui.settings.controls'),
-        range('lookSensitivity', t('ui.settings.sensitivity'), 0.25, 3, 0.05),
+        // Only the controls of the device in use: a phone has no mouse look, a desktop has no touch look.
+        touch
+          ? range(
+              'touchLookSensitivity',
+              t('ui.settings.touchSensitivity'),
+              0.25,
+              3,
+              0.05,
+              times,
+            )
+          : range('lookSensitivity', t('ui.settings.sensitivity'), 0.25, 3, 0.05, times),
         check('invertY', t('ui.settings.invertY')),
-        check('pointerLock', t('ui.settings.pointerLock')),
+        touch ? '' : check('pointerLock', t('ui.settings.pointerLock')),
       ),
       group(
         t('ui.settings.display'),
+        range('fov', t('ui.settings.fov'), 60, 110, 1, (v) => `${v}\u00b0`),
         select(
           'textScale',
           t('ui.settings.textSize'),
@@ -426,6 +476,7 @@ export function createPanels({ ui, t }: PanelDeps) {
           ['system', 'on', 'off'] as const,
           'ui.settings.reducedMotion',
         ),
+        check('cameraShake', t('ui.settings.cameraShake')),
         select(
           'quality',
           t('ui.settings.quality'),
@@ -437,13 +488,15 @@ export function createPanels({ ui, t }: PanelDeps) {
         t('ui.settings.play'),
         check('hints', t('ui.settings.hints')),
         check('assisted', t('ui.settings.assisted')),
+        // Vibration exists only on touch screens: the setting is shown there alone.
+        touch ? check('haptics', t('ui.settings.haptics')) : '',
       ),
       group(
         t('ui.settings.audio'),
         check('muted', t('ui.settings.mute')),
-        range('masterVolume', t('ui.settings.master'), 0, 1, 0.05),
-        range('musicVolume', t('ui.settings.music'), 0, 1, 0.05),
-        range('sfxVolume', t('ui.settings.sfx'), 0, 1, 0.05),
+        range('masterVolume', t('ui.settings.master'), 0, 1, 0.05, percent),
+        range('musicVolume', t('ui.settings.music'), 0, 1, 0.05, percent),
+        range('sfxVolume', t('ui.settings.sfx'), 0, 1, 0.05, percent),
       ),
     );
     const handle = ui.modals.open(el, { initialFocus: close });

@@ -5,16 +5,21 @@
  * key or finger stays "held" after a pause, a blur or a cancelled pointer.
  */
 import {
+  DRAG_SLOP,
   actionFor,
+  isTapGesture,
   joystickVector,
   isMetaKeyCode,
   keyInScope,
+  lockRejectionPlan,
   lockRetryAt,
   moveKeyFor,
   moveVector,
   shouldHandleGameKey,
+  turnKeyFor,
+  turnVector,
 } from './mapping.ts';
-import type { ControlMap, GameAction, MoveKey } from './mapping.ts';
+import type { ControlMap, GameAction, MoveKey, TurnKey } from './mapping.ts';
 
 export type InputDevice = 'keyboard' | 'mouse' | 'touch';
 
@@ -38,7 +43,8 @@ export interface InputOptions {
   isModalOpen(): boolean;
   wantsPointerLock(): boolean;
   onAction(action: GameAction): void;
-  onLook(dx: number, dy: number): void;
+  /** Look delta in pixels. `touch` is true for a finger drag. */
+  onLook(dx: number, dy: number, touch: boolean): void;
   /** A click or tap on the canvas that was not a drag. Coordinates are client pixels. */
   onTap(clientX: number, clientY: number, device: InputDevice): void;
   onDevice(device: InputDevice): void;
@@ -50,6 +56,8 @@ export interface InputOptions {
 export interface InputRouter {
   /** Local move intent: x = strafe right, z = forward, length 0..1. */
   move(): { x: number; z: number };
+  /** Keyboard turn intent: 1 turns left, -1 turns right, 0 none. */
+  turn(): number;
   /** Last pointer position over the canvas in client pixels, or null (touch, keyboard, locked). */
   hover(): { x: number; y: number } | null;
   isLocked(): boolean;
@@ -64,12 +72,10 @@ export interface InputRouter {
   device(): InputDevice;
 }
 
-const DRAG_SLOP = 5;
-const TAP_MS = 450;
-
 export function createInput(o: InputOptions): InputRouter {
   const { root, canvas, joystick, joystickKnob, signal } = o;
   const held = new Set<MoveKey>();
+  const heldTurn = new Set<TurnKey>();
   let stick = { x: 0, z: 0 };
   let stickId: number | null = null;
   let stickOrigin = { x: 0, y: 0 };
@@ -118,6 +124,7 @@ export function createInput(o: InputOptions): InputRouter {
 
   const clear = () => {
     held.clear();
+    heldTurn.clear();
     resetStick();
     if (drag) {
       try {
@@ -154,7 +161,10 @@ export function createInput(o: InputOptions): InputRouter {
     'keydown',
     (e) => {
       // macOS sends no keyup for keys released while Cmd is held: drop everything.
-      if (isMetaKeyCode(e.code)) held.clear();
+      if (isMetaKeyCode(e.code)) {
+        held.clear();
+        heldTurn.clear();
+      }
       if (!inScope(e.target)) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       const ok = shouldHandleGameKey({
@@ -175,6 +185,13 @@ export function createInput(o: InputOptions): InputRouter {
         if (o.canMove()) held.add(mk);
         return;
       }
+      const tk = turnKeyFor(e.code, o.controls);
+      if (tk) {
+        e.preventDefault();
+        setDevice('keyboard');
+        if (o.canMove()) heldTurn.add(tk);
+        return;
+      }
       const action = actionFor(e.code, o.controls);
       if (action) {
         if (e.repeat) return;
@@ -188,9 +205,14 @@ export function createInput(o: InputOptions): InputRouter {
   window.addEventListener(
     'keyup',
     (e) => {
-      if (isMetaKeyCode(e.code)) held.clear();
+      if (isMetaKeyCode(e.code)) {
+        held.clear();
+        heldTurn.clear();
+      }
       const mk = moveKeyFor(e.code, o.controls);
       if (mk) held.delete(mk);
+      const tk = turnKeyFor(e.code, o.controls);
+      if (tk) heldTurn.delete(tk);
     },
     { signal },
   );
@@ -232,7 +254,7 @@ export function createInput(o: InputOptions): InputRouter {
     'pointermove',
     (e) => {
       if (locked) {
-        if (o.canMove()) o.onLook(e.movementX, e.movementY);
+        if (o.canMove()) o.onLook(e.movementX, e.movementY, false);
         return;
       }
       if (e.pointerType === 'mouse') hover = { x: e.clientX, y: e.clientY };
@@ -250,7 +272,7 @@ export function createInput(o: InputOptions): InputRouter {
       if (sinkPointer === e.pointerId && sink) {
         sink.move(e.clientX, e.clientY, dx, dy, e.pointerId);
       } else if (drag.moved && o.canMove()) {
-        o.onLook(dx, dy);
+        o.onLook(dx, dy, drag.type === 'touch');
       }
     },
     { signal },
@@ -271,7 +293,7 @@ export function createInput(o: InputOptions): InputRouter {
       else sink?.up(e.clientX, e.clientY, e.pointerId);
       return;
     }
-    if (cancelled || d.moved || e.timeStamp - d.t > TAP_MS) return;
+    if (cancelled || !isTapGesture(Math.hypot(e.clientX - d.startX, e.clientY - d.startY), e.timeStamp - d.t, d.moved)) return;
     // A deliberate click is the only thing that may engage pointer lock.
     if (
       d.type === 'mouse' &&
@@ -298,14 +320,33 @@ export function createInput(o: InputOptions): InputRouter {
   );
 
   /* ---------- pointer lock (opt in) ---------- */
+  // Raw (unadjusted) mouse input is tried first; once a browser refuses it, later clicks go straight to the plain lock.
+  let unadjustedOk = true;
+  // Browsers that return a promise report failures through it: their pointerlockerror event is then ignored.
+  let lockPromises = false;
   function requestLock() {
+    const unadjusted = unadjustedOk;
     try {
-      const p = canvas.requestPointerLock() as unknown;
+      const p = (
+        unadjusted
+          ? canvas.requestPointerLock({ unadjustedMovement: true })
+          : canvas.requestPointerLock()
+      ) as unknown;
       if (p && typeof (p as Promise<void>).catch === 'function') {
-        (p as Promise<void>).catch(() => denyLock());
+        lockPromises = true;
+        (p as Promise<void>).catch((err: unknown) => {
+          const name = (err as { name?: string } | null)?.name;
+          if (lockRejectionPlan(unadjusted, name) === 'plain') {
+            unadjustedOk = false;
+            requestLock();
+          } else denyLock();
+        });
       }
     } catch {
-      denyLock();
+      if (unadjusted) {
+        unadjustedOk = false;
+        requestLock();
+      } else denyLock();
     }
   }
   function denyLock() {
@@ -326,6 +367,7 @@ export function createInput(o: InputOptions): InputRouter {
       hover = null;
       if (!locked) {
         held.clear();
+        heldTurn.clear();
         // The browser refuses a re-lock right after an unlock: do not invite it.
         lockRetryAfter = Math.max(
           lockRetryAfter,
@@ -336,7 +378,13 @@ export function createInput(o: InputOptions): InputRouter {
     },
     { signal },
   );
-  document.addEventListener('pointerlockerror', () => denyLock(), { signal });
+  document.addEventListener(
+    'pointerlockerror',
+    () => {
+      if (!lockPromises) denyLock();
+    },
+    { signal },
+  );
   const exitLock = () => {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   };
@@ -416,6 +464,9 @@ export function createInput(o: InputOptions): InputRouter {
   );
 
   return {
+    turn() {
+      return o.canMove() ? turnVector(heldTurn) : 0;
+    },
     move() {
       if (!o.canMove()) return { x: 0, z: 0 };
       const k = moveVector(held);
@@ -430,8 +481,14 @@ export function createInput(o: InputOptions): InputRouter {
       lockRetryAfter = 0;
     },
     setGestureSink(next) {
+      if (next === sink) return;
       cancelGesture();
       sink = next;
+      // A press that is still down when the view arrives starts its gesture now (it was ignored while the camera moved).
+      if (next && drag && sinkPointer === null) {
+        sinkPointer = drag.id;
+        next.down(drag.lastX, drag.lastY, drag.id);
+      }
     },
     gestureActive: () => sinkPointer !== null,
     cancelGesture,

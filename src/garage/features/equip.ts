@@ -32,6 +32,8 @@ import { createSession } from './task-kit/session.ts';
 import { createView } from './task-kit/view.ts';
 import { createHints } from './task-kit/hints.ts';
 import { createTurner, turnCfg } from './task-kit/turn.ts';
+import { MOTION, dampFactor } from './task-kit/motion.ts';
+import { createHeldFollow } from './held-follow.ts';
 import type { TurnDef } from './task-kit/turn.ts';
 import { createFlights, createTray } from './task-kit/tray.ts';
 import type { Drag } from './task-kit/tray.ts';
@@ -69,6 +71,8 @@ const VIEWS: Record<ViewName, [V3, V3]> = {
 
 /** Where each copy hangs on the wall rack (x is the wall side, z runs along the bench). */
 const RACK_X = 4.9;
+/** Front face of the steel rails: a hung part rests with its back plane just in front of it (review E6). */
+const RACK_FACE_X = 4.893;
 const SLOTS: Record<PartId, { y: number; z: number; fit: number }> = {
   crash_bar: { y: 1.6, z: 1.2, fit: 0.66 },
   rear_rack: { y: 1.58, z: 2.0, fit: 0.46 },
@@ -91,6 +95,8 @@ interface Prop {
   rackPos: THREE.Vector3;
   rackQuat: THREE.Quaternion;
   rackScale: number;
+  /** Size on the rack (wall normal, up, along the wall), after the hang rotation and the fit scale. */
+  hang: { depth: number; height: number; width: number };
 }
 
 export const equipFeature: Feature = (ctx) => {
@@ -117,7 +123,53 @@ export const equipFeature: Feature = (ctx) => {
     }),
   );
   const Y = new THREE.Vector3(0, 1, 0);
-  const rackYaw = new THREE.Quaternion().setFromAxisAngle(Y, -Math.PI / 2);
+  const X = new THREE.Vector3(1, 0, 0);
+  const Z = new THREE.Vector3(0, 0, 1);
+  /**
+   * How a part hangs flat on the wall rack (review E6). The side that faces out when the part is on the bike
+   * (left, right, front, or the top of the rack) turns to face the room (-x, the wall is at +x). Of the four
+   * turns that do it, the one that keeps the part's own up closest to world up wins. Then the thinnest side of
+   * the part lies against the wall and nothing points into it.
+   */
+  const hangQuat = (def: (typeof PART_DEFS)[PartId]): THREE.Quaternion => {
+    const q = new THREE.Quaternion();
+    if (def.side === 'right') q.setFromAxisAngle(Y, Math.PI);
+    else if (def.side === 'front') q.setFromAxisAngle(Y, Math.PI / 2);
+    else if (def.side === 'rear') q.setFromAxisAngle(Z, Math.PI / 2);
+    let best = q;
+    let bestUp = -2;
+    for (let k = 0; k < 4; k++) {
+      const c = new THREE.Quaternion()
+        .setFromAxisAngle(X, (k * Math.PI) / 2)
+        .multiply(q);
+      const up = Y.clone().applyQuaternion(c).y;
+      if (up > bestUp + 1e-6) {
+        bestUp = up;
+        best = c;
+      }
+    }
+    return best;
+  };
+  /** Extents of a node along the axes of `quat` (its seated orientation), in world units. */
+  const orientedExtent = (
+    node: THREE.Object3D,
+    quat: THREE.Quaternion,
+  ): THREE.Vector3 => {
+    const inv = quat.clone().invert();
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    node.updateWorldMatrix(true, true);
+    node.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.userData.isOutline) return;
+      const pos = m.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        box.expandByPoint(v.applyQuaternion(inv));
+      }
+    });
+    return box.getSize(new THREE.Vector3());
+  };
   bike.root.updateMatrixWorld(true);
   const bikeBase = bike.root.position.clone();
 
@@ -200,7 +252,19 @@ export const equipFeature: Feature = (ctx) => {
     const slot = SLOTS[part];
     const longest = Math.max(solid.size.x, solid.size.y, solid.size.z, 1e-3);
     const fit = clamp(slot.fit / longest, 0.15, 1.4);
+    // Hang pose: thinnest side to the wall, outer side to the room. Extents along the part's own axes.
+    const hq = hangQuat(def);
+    const rackQuat = hq.clone().multiply(seatQuat);
+    const own = real ? orientedExtent(real, seatQuat) : solid.size.clone();
+    const axes = [X, Y, Z].map((a) => a.clone().applyQuaternion(rackQuat));
+    const spread = (axis: 'x' | 'y' | 'z') =>
+      [own.x, own.y, own.z].reduce(
+        (sum, e, i) => sum + e * Math.abs((axes[i] as THREE.Vector3)[axis]),
+        0,
+      ) * fit;
+    const hang = { depth: spread('x'), height: spread('y'), width: spread('z') };
     const prop: Prop = {
+      hang,
       part,
       root: solid.group,
       meshes: solid.meshes,
@@ -208,8 +272,8 @@ export const equipFeature: Feature = (ctx) => {
       seatQuat,
       seatScale,
       size: solid.size,
-      rackPos: new THREE.Vector3(RACK_X, slot.y, slot.z),
-      rackQuat: rackYaw.clone().multiply(seatQuat),
+      rackPos: new THREE.Vector3(RACK_FACE_X - hang.depth / 2, slot.y, slot.z),
+      rackQuat,
       rackScale: fit * seatScale.x,
     };
     props.set(part, prop);
@@ -264,6 +328,36 @@ export const equipFeature: Feature = (ctx) => {
     board.removeFromParent();
     for (const r of rails) r.removeFromParent();
   });
+  // Pegs under each part: the part leans on the rails and rests on two short steel pegs, so nothing hangs in
+  // thin air and nothing cuts into the board (review E6).
+  const pegGeo = disposer.track(new THREE.CylinderGeometry(0.006, 0.006, 1, 8));
+  const knobGeo = disposer.track(new THREE.SphereGeometry(0.009, 8, 6));
+  const pegs: THREE.Mesh[] = [];
+  for (const p of props.values()) {
+    const bottom = p.rackPos.y - p.hang.height / 2;
+    const reach = Math.max(0.05, 4.94 - (RACK_FACE_X - p.hang.depth * 0.7));
+    const zs =
+      p.hang.width > 0.2
+        ? [p.rackPos.z - p.hang.width * 0.28, p.rackPos.z + p.hang.width * 0.28]
+        : [p.rackPos.z];
+    for (const z of zs) {
+      const peg = new THREE.Mesh(pegGeo, steel);
+      peg.rotation.z = Math.PI / 2;
+      peg.scale.set(1, reach, 1);
+      peg.position.set(4.94 - reach / 2, bottom - 0.0065, z);
+      const knob = new THREE.Mesh(knobGeo, steel);
+      knob.position.set(4.94 - reach, bottom - 0.0095, z);
+      for (const m of [peg, knob]) {
+        m.castShadow = false;
+        m.raycast = () => {};
+        pegs.push(m);
+      }
+    }
+  }
+  scene.add(...pegs);
+  disposer.add(() => {
+    for (const m of pegs) m.removeFromParent();
+  });
   const boardHull = kit.addHighlight(board);
   let aimed = false;
   let beacon = false;
@@ -301,6 +395,8 @@ export const equipFeature: Feature = (ctx) => {
   let phase: Phase = 'idle';
   let fastIndex = 0;
   let chain = false;
+  /** A mount tapped while the picked part is still flying in: it is played when the flight ends. */
+  let pendingMount: PartId | null = null;
   let handWanted = false;
   let handDeg = 0;
   let viewName: ViewName | null = null;
@@ -339,10 +435,6 @@ export const equipFeature: Feature = (ctx) => {
   const snapPx = (k = 1) => snapRadiusPx(rectOf().width, rectOf().height) * k;
   const grabRadius = () =>
     Math.max(64, 0.13 * Math.min(rectOf().width, rectOf().height));
-  const handWidth = () => {
-    const r = rectOf();
-    return clamp(0.34 * Math.min(r.width, r.height), 150, 300);
-  };
   const flights = createFlights(session, cam, () => ui);
 
   const buildViews = () => {
@@ -691,14 +783,21 @@ export const equipFeature: Feature = (ctx) => {
       session.release();
       if (live && selected === part && phase === 'held') {
         refresh();
-        if (chain) queueAuto();
+        const m = pendingMount;
+        pendingMount = null;
+        if (m) {
+          chain = false;
+          attempt(part, m);
+        } else if (chain) queueAuto();
       }
+      pendingMount = null;
     });
     session.run(line);
     refresh();
   };
 
   const deselect = () => {
+    pendingMount = null;
     selected = null;
     phase = 'idle';
     fastIndex = 0;
@@ -769,8 +868,9 @@ export const equipFeature: Feature = (ctx) => {
         x: p.seatPos.x,
         y: p.seatPos.y,
         z: p.seatPos.z,
-        duration: 0.15,
-        ease: 'back.out(2.6)',
+        // The shared snap (task-kit/motion.ts): was 0.15 s back.out(2.6), about 3 m/s and 10 cm overshoot.
+        duration: reduced() ? 0.01 : MOTION.snapS,
+        ease: MOTION.snapEase,
       },
       0,
     );
@@ -780,7 +880,7 @@ export const equipFeature: Feature = (ctx) => {
         x: p.seatScale.x,
         y: p.seatScale.y,
         z: p.seatScale.z,
-        duration: 0.15,
+        duration: reduced() ? 0.01 : MOTION.snapS,
         ease: 'power2.out',
       },
       0,
@@ -789,7 +889,7 @@ export const equipFeature: Feature = (ctx) => {
       k,
       {
         v: 1,
-        duration: 0.15,
+        duration: reduced() ? 0.01 : MOTION.snapS,
         ease: 'power2.out',
         onUpdate: () => p.root.quaternion.slerpQuaternions(q0, p.seatQuat, k.v),
       },
@@ -924,7 +1024,12 @@ export const equipFeature: Feature = (ctx) => {
   };
 
   const mountClick = (target: PartId) => {
-    if (!live || session.busy > 0) return;
+    if (!live) return;
+    if (session.busy > 0) {
+      // The picked part is still flying to its spot (0.28 s): keep the tap for the end of the flight.
+      if (phase === 'held' && selected) pendingMount = target;
+      return;
+    }
     if (phase === 'fasten') {
       neutral(t('equip.fastenFirst'));
       return;
@@ -961,12 +1066,13 @@ export const equipFeature: Feature = (ctx) => {
     return true;
   };
 
+  const heldFollow = createHeldFollow();
   const moveHeld = (d: EDrag, x: number, y: number) => {
     const o = d.obj;
     if (!o) return;
     const w = cam.pointerWorld(x, y, d.ref);
     w.add(d.offset);
-    o.position.lerp(w, 0.65);
+    heldFollow(o.position, w);
   };
 
   const giveBack = (d: EDrag) => {
@@ -1153,7 +1259,8 @@ export const equipFeature: Feature = (ctx) => {
       // The part in hand drifts back to its waiting spot and bobs a little.
       if (!reduced() && session.busy === 0 && !tray.drag()) {
         const p = propOf(selected);
-        p.root.position.lerp(hoverSpot(selected), 0.12);
+        // 0.12 per 60 Hz frame, now the same at any frame rate.
+        p.root.position.lerp(hoverSpot(selected), dampFactor(7.7, dt));
         p.root.position.y += Math.sin(time * 2.4) * 0.0012;
       }
     }
@@ -1164,7 +1271,7 @@ export const equipFeature: Feature = (ctx) => {
       if (handWanted) {
         const want = turner.strokeDeg(g, turner.prog[g] ?? 0);
         handDeg = approach(handDeg, want, dt, 24);
-        ui.hand.move(p.x - fr.left, p.y - fr.top, handDeg, handWidth());
+        ui.hand.move(p.x - fr.left, p.y - fr.top, handDeg);
       }
     }
     cam.endFrame();
@@ -1203,6 +1310,7 @@ export const equipFeature: Feature = (ctx) => {
       p.root.visible = !installed().includes(p.part);
     }
     showGhost(null);
+    pendingMount = null;
     selected = null;
     phase = 'idle';
     fastIndex = 0;

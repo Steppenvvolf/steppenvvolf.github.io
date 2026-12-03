@@ -509,7 +509,8 @@ export function buildProceduralRoom(
   const idleMat = kit.toon(PAL.coal);
 
   poi('family_drawing', (g) => {
-    part(g, new THREE.BoxGeometry(0.52, 0.42, 0.02), cream);
+    // Landscape family photo frame (review E4), same footprint as the GLB frame.
+    part(g, new THREE.BoxGeometry(0.71, 0.43, 0.03), cream);
     // Crayon proxy shapes: two tall figures, one small, a heart. No real likeness.
     part(g, new THREE.BoxGeometry(0.05, 0.2, 0.012), red, {
       pos: [0.14, -0.04, -0.012],
@@ -535,18 +536,7 @@ export function buildProceduralRoom(
     });
   });
   poi('shelf', (g) => {
-    // Sealed bottles, a mug, gloves, a road patch. Bottles stay closed.
-    for (const [z, h] of [
-      [-0.12, 0.26],
-      [0.02, 0.3],
-    ] as const) {
-      part(g, new THREE.CylinderGeometry(0.045, 0.045, h, 12), amber, {
-        pos: [0.05, h / 2 - 0.08, z],
-      });
-      part(g, new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8), coal, {
-        pos: [0.05, h - 0.05, z],
-      });
-    }
+    // A mug and a road patch. The bottles are built at runtime by the bottles feature (bottles*.ts).
     part(g, new THREE.CylinderGeometry(0.05, 0.045, 0.1, 12), cream, {
       pos: [-0.05, -0.03, 0.2],
     });

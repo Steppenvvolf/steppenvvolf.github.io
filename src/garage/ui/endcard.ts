@@ -50,8 +50,15 @@ export function createEndCard(deps: EndCardDeps): EndCard {
     tl = null;
   };
 
-  const artUrl = () =>
-    `${assetBaseUrl}ui/${window.matchMedia('(max-width: 900px)').matches ? 'end-panel-960' : 'end-panel'}.webp`;
+  // Served by device pixels: the browser picks 960, 1600 or 2560 wide from the size the art is
+  // drawn at (object-fit cover, so the longer side of a 16:9 box around the screen).
+  const ART_WIDTHS = [960, 1600, 2560] as const;
+  const artSrcset = () =>
+    ART_WIDTHS.map((w) => `${assetBaseUrl}ui/end-panel-${w}.webp ${w}w`).join(
+      ', ',
+    );
+  const ART_SIZES = 'max(100vw, calc(100vh * 1.778))';
+  const artUrl = () => `${assetBaseUrl}ui/end-panel-1600.webp`;
   let preloaded: HTMLImageElement | null = null;
 
   const close = () => {
@@ -66,6 +73,8 @@ export function createEndCard(deps: EndCardDeps): EndCard {
       if (preloaded) return;
       preloaded = new Image();
       preloaded.decoding = 'async';
+      preloaded.sizes = ART_SIZES;
+      preloaded.srcset = artSrcset();
       preloaded.src = artUrl();
     },
     close,
@@ -76,6 +85,8 @@ export function createEndCard(deps: EndCardDeps): EndCard {
         class: 'cth-end-art',
         attrs: {
           src: artUrl(),
+          srcset: artSrcset(),
+          sizes: ART_SIZES,
           alt: '',
           decoding: 'async',
           draggable: 'false',

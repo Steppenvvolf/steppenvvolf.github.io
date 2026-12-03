@@ -8,6 +8,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { FeatureContext } from './api.ts';
+import { createMirrorReflectors } from '../world/mirror-reflectors.ts';
+import { loadRideHands, type RideHand } from './depart-hands-glb.ts';
+import { bladeOf, readGrips, turnBlade } from './grip-axis.ts';
+import { twistGrip } from '../world/bike-glb.ts';
 
 export type LampId = 'left' | 'neutral' | 'beam' | 'oil' | 'right';
 
@@ -50,6 +54,10 @@ export interface Cockpit {
 
 const DIAL_TILT = 0.41;
 const SWEEP = (270 * Math.PI) / 180;
+/** Full scale of the bike's speedometer (the model's dial reads 0 to 220 km/h over SWEEP). */
+export const DIAL_KMH = 220;
+/** Steering lock: at 30 degrees the upper triple clamp meets the tank. */
+const LOCK = (25 * Math.PI) / 180;
 /** Steering head axis in bike space: raked back toward the rider. */
 const RAKE = new THREE.Vector3(0, Math.cos(0.56), Math.sin(0.56));
 
@@ -61,7 +69,32 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
   const wheelR = bike.node('wheel_rear');
   const mirrors = bike.find('mirrors');
   const steerRest = steering.quaternion.clone();
+  const steerRestInv = steerRest.clone().invert();
+  // A bike file with `steering` on the stem axis says so (local turn axis); otherwise the node is upright and turns
+  // about the rake.
+  const sa = steering.userData.steer_axis as unknown;
+  const steerAxis =
+    Array.isArray(sa) && sa.length === 3
+      ? new THREE.Vector3().fromArray(sa as number[]).normalize()
+      : RAKE;
+  const wheelFRestPos = wheelF.position.clone();
+  const wheelFRestQ = wheelF.quaternion.clone();
+  // A front wheel beside `steering` (same parent, as in the remodel files) is turned with the fork here, so the
+  // discs stay in the calipers; it still spins about its own axle. A wheel inside `steering` follows by itself.
+  const wheelSteers = wheelF.parent === steering.parent;
   const mirrorRest = mirrors?.rotation.clone() ?? null;
+  const wheelRRestX = wheelR.rotation.x;
+  const clutchBlade = bladeOf(bike.find('lever_blade_l'));
+  disposer.add(() => {
+    if (clutchBlade) turnBlade(clutchBlade, 0);
+    // The ride turns the bars and rolls both wheels: the garage gets them back exactly as loaded.
+    steering.quaternion.copy(steerRest);
+    wheelF.position.copy(wheelFRestPos);
+    wheelF.quaternion.copy(wheelFRestQ);
+    wheelR.rotation.x = wheelRRestX;
+  });
+  // Live rear-view mirrors, only while seated (they redraw the scene). Null on a bike without mirror glass.
+  let mirrorView: ReturnType<typeof createMirrorReflectors> = null;
 
   const std = (
     color: number,
@@ -111,6 +144,8 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
   const barKit = new THREE.Group();
   barKit.name = 'depart_bar_kit';
   barKit.visible = false;
+  // Upright inside a raked steering node, so the hands are built as on an upright bar.
+  barKit.quaternion.copy(steerRestInv);
   steering.add(barKit);
   const dashKit = new THREE.Group();
   dashKit.name = 'depart_dash_kit';
@@ -119,15 +154,45 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
 
   // Where the grips sit in steering space (from the bike file: `grips`, 0.47 m to each end).
   const grips = bike.find('grips');
+  // The grip ends are read from geometry so the hands sit on the real grips: from the `grips` mesh when the
+  // bike file has one, otherwise from the bars inside `steering_parts`. A `grips` node that cannot be read
+  // (not a mesh, or an odd shape) keeps the node position below.
+  const read = readGrips(steering, grips ?? bike.find('steering_parts'));
   const gy = grips?.position.y ?? 0.263;
   const gz = grips?.position.z ?? 0.352;
   const gx = 0.4;
+  const spot = (side: 1 | -1) => {
+    // Steering space -> the upright bar kit.
+    const p = (
+      read
+        ? new THREE.Vector3(read[side].x, read[side].y, read[side].z)
+        : new THREE.Vector3(side * gx, gy, gz)
+    ).applyQuaternion(steerRest);
+    return {
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      // Swept bars: each grip has its own axis (outward); the hands are built around +X and turned onto it.
+      axis: (read
+        ? read[side].axis.clone()
+        : new THREE.Vector3(side, 0, 0)
+      ).applyQuaternion(steerRest),
+    };
+  };
+  const spotL = spot(-1);
+  const spotR = spot(1);
 
-  /** One gloved hand around a grip whose axis is X. `side` -1 left, +1 right. */
+  /** One gloved hand around a grip, built with the grip along local X. `side` -1 left, +1 right. */
   const hand = (side: 1 | -1) => {
     const root = new THREE.Group();
     root.name = side < 0 ? 'depart_hand_l' : 'depart_hand_r';
-    root.position.set(side * gx, gy, gz);
+    const at0 = side < 0 ? spotL : spotR;
+    root.position.set(at0.x, at0.y, at0.z);
+    // Local +X along the grip, pointing right on both sides (the grip axis points outward).
+    root.quaternion.setFromUnitVectors(
+      new THREE.Vector3(1, 0, 0),
+      at0.axis.clone().multiplyScalar(side),
+    );
     barKit.add(root);
     const wrist = new THREE.Group();
     root.add(wrist);
@@ -202,9 +267,50 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
   const left = hand(-1);
   const right = hand(1);
 
+  // Model hands (ride-hands.glb) replace the coded ones once the file is in; until then, and when it
+  // fails to load, the coded hands above are what the rider sees.
+  let rideL: RideHand | null = null;
+  let rideR: RideHand | null = null;
+  // The model's fist is a little wider than the grip stub: sit it a centimetre inboard.
+  const MODEL_INSET = 0.012;
+  const abort = new AbortController();
+  disposer.add(() => abort.abort());
+  void loadRideHands(
+    ctx.assetBaseUrl,
+    ctx.scene,
+    disposer,
+    kit,
+    (fn) => {
+      ctx.onFrame(fn);
+    },
+    abort.signal,
+  ).then((hands) => {
+    if (!hands || disposer.disposed) return;
+    for (const [side, h, coded] of [
+      [-1, hands.left, left],
+      [1, hands.right, right],
+    ] as const) {
+      for (const c of coded.root.children) c.visible = false;
+      h.group.position.x = -side * MODEL_INSET;
+      coded.root.add(h.group);
+    }
+    rideL = hands.left;
+    rideR = hands.right;
+    // Re-apply what the rider is doing right now to the new hands.
+    api.setThrottle(throttle);
+    api.setClutch(clutch);
+    api.setRemote(remoteP);
+  });
+  let throttle = 0;
+  let clutch = 0;
+  let remoteP = 0;
+
   // Right bar: switch pod with the red run rocker and the starter button.
   const pod = new THREE.Group();
-  pod.position.set(0.305, gy + 0.004, gz + 0.002);
+  // Inboard of the hand along the grip axis (bars may sweep back).
+  pod.position
+    .set(spotR.x, spotR.y + 0.004, spotR.z + 0.002)
+    .addScaledVector(spotR.axis, -0.095);
   barKit.add(pod);
   part(
     pod,
@@ -231,7 +337,9 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
 
   // Left bar: the door remote, clipped where the thumb reaches it.
   const remote = new THREE.Group();
-  remote.position.set(-0.3, gy + 0.012, gz + 0.004);
+  remote.position
+    .set(spotL.x, spotL.y + 0.012, spotL.z + 0.004)
+    .addScaledVector(spotL.axis, -0.1);
   remote.rotation.x = 0.5;
   barKit.add(remote);
   part(
@@ -260,10 +368,38 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
   /* ---------- dial ---------- */
   const speedo = bike.find('speedo');
   const dialAt = new THREE.Vector3(0, 0.973, -0.315);
-  if (speedo) dialAt.copy(speedo.position);
+  // In chassis space: the speedo may hang under a service cover (cover_console), not under the chassis.
+  if (speedo) chassis.worldToLocal(speedo.getWorldPosition(dialAt));
+  // The bike's own needle (on the dial axis, local +Y out of the face, rest = 0) reads the speed; the coded dial then
+  // keeps only the warning lamps, in the gap under the scale. Without it the coded dial draws the whole gauge.
+  const needleNode = bike.find('speedo_needle');
+  const needleRest = needleNode?.quaternion.clone() ?? null;
+  const qNeedle = new THREE.Quaternion();
+  const NEEDLE_AXIS = new THREE.Vector3(0, 1, 0);
   const dial = new THREE.Group();
-  dial.position.set(dialAt.x, dialAt.y + 0.0185, dialAt.z + 0.0092);
-  dial.rotation.x = DIAL_TILT;
+  if (needleNode) {
+    chassis.updateWorldMatrix(true, false);
+    needleNode.updateWorldMatrix(true, false);
+    const q = chassis
+      .getWorldQuaternion(new THREE.Quaternion())
+      .invert()
+      .multiply(needleNode.getWorldQuaternion(new THREE.Quaternion()));
+    const n = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    // Face top = forward (-Z) laid on the face; canvas top maps to local -Z.
+    const z = new THREE.Vector3(0, 0, -1).addScaledVector(n, n.z).normalize().negate();
+    const x = new THREE.Vector3().crossVectors(n, z);
+    dial.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, z));
+    // 0.35 mm off the face: over the raised scale (0.25 mm), under the needle (0 to 1 mm).
+    chassis
+      .worldToLocal(needleNode.getWorldPosition(dial.position))
+      .addScaledVector(n, 0.00035);
+    disposer.add(() => {
+      if (needleRest) needleNode.quaternion.copy(needleRest);
+    });
+  } else {
+    dial.position.set(dialAt.x, dialAt.y + 0.0185, dialAt.z + 0.0092);
+    dial.rotation.x = DIAL_TILT;
+  }
   dashKit.add(dial);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
@@ -271,12 +407,20 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
   const face = disposer.track(new THREE.CanvasTexture(canvas));
   face.colorSpace = THREE.SRGBColorSpace;
   face.anisotropy = 8;
-  const faceMat = disposer.track(new THREE.MeshBasicMaterial({ map: face }));
-  const faceGeo = new THREE.CircleGeometry(0.0415, 40);
+  const faceMat = disposer.track(
+    new THREE.MeshBasicMaterial({
+      map: face,
+      transparent: !!needleNode,
+      depthWrite: !needleNode,
+    }),
+  );
+  // The model's dial face is 34 mm in radius.
+  const faceGeo = new THREE.CircleGeometry(needleNode ? 0.034 : 0.0415, 40);
   faceGeo.rotateX(-Math.PI / 2);
   part(dial, faceGeo, faceMat, 'depart_dial');
   const needlePivot = new THREE.Group();
   needlePivot.position.y = 0.0014;
+  needlePivot.visible = !needleNode;
   dial.add(needlePivot);
   const needleGeo = new THREE.BoxGeometry(0.0022, 0.0008, 0.032);
   needleGeo.translate(0, 0, -0.011);
@@ -316,6 +460,11 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
     const k = 0.3 + 0.7 * backlight;
     const ink = (v: number) =>
       `rgb(${Math.round(240 * v)} ${Math.round(231 * v)} ${Math.round(213 * v)})`;
+    if (needleNode) {
+      g2.clearRect(0, 0, 256, 256);
+      paintLamps();
+      return;
+    }
     g2.fillStyle = '#0b0a09';
     g2.fillRect(0, 0, 256, 256);
     g2.save();
@@ -328,10 +477,13 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
     g2.fillStyle = ink(k);
     g2.textAlign = 'center';
     g2.textBaseline = 'middle';
-    // 0 to 120 over 270 degrees, starting bottom left.
-    for (let i = 0; i <= 24; i++) {
-      const a = Math.PI * 0.75 + (i / 24) * SWEEP;
-      const major = i % 4 === 0;
+    // 0 to DIAL_KMH km/h over 270 degrees, starting bottom left: the scale the needle is fed
+    // (setNeedle gets km/h / DIAL_KMH). It read 0 to 120 MPH before, so 24 km/h showed as 13 MPH.
+    // A tick every 10 km/h, a number every 40, and the last mark numbered too.
+    const ticks = DIAL_KMH / 10;
+    for (let i = 0; i <= ticks; i++) {
+      const a = Math.PI * 0.75 + (i / ticks) * SWEEP;
+      const major = i % 4 === 0 || i === ticks;
       g2.lineWidth = major ? 5 : 2;
       g2.beginPath();
       g2.moveTo(
@@ -340,34 +492,43 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
       );
       g2.lineTo(Math.cos(a) * 116, Math.sin(a) * 116);
       g2.stroke();
-      if (major) {
-        g2.font = '700 21px system-ui, sans-serif';
-        g2.fillText(String(i * 5), Math.cos(a) * 76, Math.sin(a) * 76);
+      // 200 is left unnumbered: it would touch 220.
+      if ((major && ticks - i >= 4) || i === ticks) {
+        g2.font = i >= 10 ? '700 18px system-ui, sans-serif' : '700 21px system-ui, sans-serif';
+        g2.fillText(String(i * 10), Math.cos(a) * 76, Math.sin(a) * 76);
       }
     }
     g2.font = '600 13px system-ui, sans-serif';
-    g2.fillText('MPH', 0, -34);
+    g2.fillText('KM/H', 0, -34);
     g2.restore();
-    // Warning lamps along the bottom of the face.
+    paintLamps();
+  };
+  /** Warning lamps along the bottom of the face. On the model's dial (68 mm across, 3.76 px a mm) they sit 25 mm under
+   * the hub, 6.2 mm apart: clear of the 0 and 220 marks. */
+  function paintLamps() {
+    if (!g2) return;
+    const y = needleNode ? 222 : 190;
+    const r = needleNode ? 9.8 : 11.5;
     g2.textAlign = 'center';
     g2.textBaseline = 'middle';
-    for (const l of LAMPS) {
+    LAMPS.forEach((l, i) => {
+      const x = needleNode ? 128 + (i - 2) * 23.3 : l.x;
       const on = lamps[l.id];
       g2.fillStyle = on ? l.on : '#2a2622';
       if (on) {
         g2.shadowColor = l.on;
-        g2.shadowBlur = 14;
+        g2.shadowBlur = needleNode ? 10 : 14;
       }
       g2.beginPath();
-      g2.arc(l.x, 190, 11.5, 0, Math.PI * 2);
+      g2.arc(x, y, r, 0, Math.PI * 2);
       g2.fill();
       g2.shadowBlur = 0;
       g2.fillStyle = on ? '#07140a' : '#4a443d';
-      g2.font = '800 14px system-ui, sans-serif';
-      g2.fillText(l.glyph, l.x, 191);
-    }
+      g2.font = `800 ${needleNode ? 12 : 14}px system-ui, sans-serif`;
+      g2.fillText(l.glyph, x, y + 1);
+    });
     face.needsUpdate = true;
-  };
+  }
   paintDial();
 
   // Key barrel on the console behind the dial.
@@ -452,7 +613,8 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
     rest: THREE.Material;
     clear: THREE.Material;
   }[] = [];
-  bike.find('windscreen')?.traverse((o) => {
+  const screenRoot = bike.find('windscreen');
+  screenRoot?.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || Array.isArray(m.material) || m.userData.isOutline) return;
     const src = m.material as THREE.MeshStandardMaterial;
@@ -466,14 +628,36 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
   });
   disposer.add(() => {
     for (const s of screens) s.mesh.material = s.rest;
+    if (screenRoot) screenRoot.visible = true;
   });
 
   const qSteer = new THREE.Quaternion();
   let steer = 0;
   let wobble = 0;
+  const qTurn = new THREE.Quaternion();
+  const qSpin = new THREE.Quaternion();
+  const AXLE = new THREE.Vector3(1, 0, 0);
+  let rollF = 0;
+  const placeFront = () => {
+    qSpin.setFromAxisAngle(AXLE, rollF);
+    if (!wheelSteers) {
+      wheelF.quaternion.copy(wheelFRestQ).multiply(qSpin);
+      return;
+    }
+    // The steer as a turn in the parent's space, about the steering pivot.
+    qTurn.copy(steering.quaternion).multiply(steerRestInv);
+    wheelF.position
+      .copy(wheelFRestPos)
+      .sub(steering.position)
+      .applyQuaternion(qTurn)
+      .add(steering.position);
+    wheelF.quaternion.copy(qTurn).multiply(wheelFRestQ).multiply(qSpin);
+  };
   const applySteer = () => {
-    qSteer.setFromAxisAngle(RAKE, -(steer + wobble));
+    const a = Math.max(-LOCK, Math.min(LOCK, steer + wobble));
+    qSteer.setFromAxisAngle(steerAxis, -a);
     steering.quaternion.copy(steerRest).multiply(qSteer);
+    placeFront();
   };
 
   let reach = 1;
@@ -481,19 +665,27 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
   const placeHands = () => {
     const back = 1 - reach;
     left.root.position.set(
-      -gx - back * 0.03,
-      gy - back * 0.09,
-      gz + back * 0.2,
+      spotL.x - back * 0.03,
+      spotL.y - back * 0.09,
+      spotL.z + back * 0.2,
     );
     right.root.position.set(
-      gx + back * 0.03,
-      gy - back * 0.09,
-      gz + back * 0.2 - press,
+      spotR.x + back * 0.03,
+      spotR.y - back * 0.09,
+      spotR.z + back * 0.2 - press,
     );
   };
 
+  mirrorView = createMirrorReflectors({
+    bike: bike.root,
+    tier: () => ctx.tier(),
+    hide: () => [barKit, dashKit],
+    disposer,
+  });
+
   const api: Cockpit = {
     setSeated(on) {
+      mirrorView?.setActive(on);
       barKit.visible = on;
       dashKit.visible = on;
       if (on && dirty) paintDial();
@@ -524,8 +716,13 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
       if (dashKit.visible) paintDial();
     },
     setNeedle(v) {
-      needlePivot.rotation.y =
-        Math.PI * 0.75 - Math.min(1, Math.max(0, v)) * SWEEP;
+      const p = Math.min(1, Math.max(0, v));
+      needlePivot.rotation.y = Math.PI * 0.75 - p * SWEEP;
+      // The model's needle turns clockwise from 0 about its own +Y.
+      if (needleNode && needleRest)
+        needleNode.quaternion
+          .copy(needleRest)
+          .multiply(qNeedle.setFromAxisAngle(NEEDLE_AXIS, -p * SWEEP));
     },
     setRun(p) {
       rocker.rotation.x = -0.35 + p * 0.7;
@@ -546,17 +743,30 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
     },
     setScreenClear(on) {
       for (const s of screens) s.mesh.material = on ? s.clear : s.rest;
+      // Seen from behind, even the cleared sheet still draws a pale second disc over the painted sun
+      // (two suns in the ride-out). The rider looks through it, so it is not drawn at all while seated.
+      if (screenRoot) screenRoot.visible = !on;
     },
     setThrottle(p) {
+      throttle = p;
       right.wrist.rotation.x = p * 0.46;
+      // The bike's own right grip turns with the wrist (R3: on its own axis inside the grips mesh).
+      twistGrip(grips, p * 0.46);
+      rideR?.setTwist(p);
     },
     setClutch(p) {
+      clutch = p;
+      // The bike's own clutch blade follows the fingers (R3 models: each blade on its own pivot).
+      if (clutchBlade) turnBlade(clutchBlade, p);
       left.fingers.rotation.x = -p * 0.5;
       left.fingers.position.z = -p * 0.012;
+      rideL?.setClutch(p);
     },
     setRemote(p) {
+      remoteP = p;
       remoteBtn.position.y = 0.01 - p * 0.0035;
       left.wrist.rotation.z = p * 0.12;
+      if (rideL) rideL.group.rotation.z = p * 0.12;
       (led.material as THREE.MeshBasicMaterial).color.setRGB(
         0.23 + p * 0.77,
         0.05 + p * 0.25,
@@ -583,8 +793,9 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
       applySteer();
     },
     setRoll(distance) {
-      wheelF.rotation.x = -distance / 0.32;
-      wheelR.rotation.x = -distance / 0.335;
+      rollF = -distance / 0.32;
+      placeFront();
+      wheelR.rotation.x = wheelRRestX - distance / 0.335;
     },
     reset() {
       api.setSeated(false);
@@ -606,8 +817,12 @@ export function createCockpit(ctx: FeatureContext): Cockpit {
       wobble = 0;
       steering.quaternion.copy(steerRest);
       if (mirrors && mirrorRest) mirrors.rotation.copy(mirrorRest);
-      wheelF.rotation.x = 0;
-      wheelR.rotation.x = 0;
+      rollF = 0;
+      // Exactly the loaded pose (placeFront through the steer turn leaves float dust).
+      wheelF.position.copy(wheelFRestPos);
+      wheelF.quaternion.copy(wheelFRestQ);
+      wheelR.rotation.x = wheelRRestX;
+      twistGrip(grips, 0);
     },
   };
   api.reset();

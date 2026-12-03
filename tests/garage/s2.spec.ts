@@ -40,6 +40,7 @@ interface BootOptions {
 async function boot(page: Page, o: BootOptions = {}) {
   const settings = JSON.stringify({
     reducedMotion: o.motion ? 'off' : 'on',
+    ...(process.env.E2E_FOV ? { fov: Number(process.env.E2E_FOV) } : {}),
     assisted: o.assisted ?? false,
   });
   const run = seedRun();
@@ -704,6 +705,7 @@ test.describe('safety walk around', () => {
     await expect
       .poll(async () => (await visual(page)).ml, { timeout: 30_000 })
       .toBe('0,0');
+    await shot(page, 'safety-mirror-left', info.project.name);
     await actDone(page, 'mirror_l');
     await idle(page);
     await act(page, 'mirror_r').click();
@@ -715,6 +717,7 @@ test.describe('safety walk around', () => {
     await checkBtn(page, 'controls').click();
     await act(page, 'throttle').click();
     await peak('throttle', 0.9);
+    await shot(page, 'safety-throttle-twist', info.project.name);
     await expect
       .poll(async () => (await visual(page)).throttle, { timeout: 30_000 })
       .toBeLessThan(0.1);

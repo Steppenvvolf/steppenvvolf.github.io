@@ -20,6 +20,7 @@ import {
   buildSlimFilter,
 } from './oil-models.ts';
 import type { ModelKit } from './oil-models.ts';
+import { swapCoded } from './task-glb.ts';
 
 const HALF_PI = Math.PI / 2;
 
@@ -37,13 +38,17 @@ export interface OilAnchors {
   drain: THREE.Vector3;
   /** Where the oil leaves the engine once the fastener is open. */
   drainOutlet: THREE.Vector3;
-  /** Mounting face of the filter. The canister extends toward -Z from here. */
+  /** Mounting face of the filter. The canister extends along `filterOut` from here. */
   filterSocket: THREE.Vector3;
+  /** The way the canister comes off (unit): -Z on the old bikes, read from the model's canister on R3. */
+  filterOut: THREE.Vector3;
   /** Centre of the filler cap. */
   cap: THREE.Vector3;
+  /** The cap's axis, pointing out of the opening (unit): +Y for a top filler, +X for the R3 side filler. */
+  capAxis: THREE.Vector3;
   /** Where the bottle neck sits while pouring. */
   neck: THREE.Vector3;
-  /** Direction pointing out of the drain, toward the camera side (-X). */
+  /** Direction the drain fastener comes out along: `socket_oil_drain` local +Y, or -X (left face) without that node. */
   outward: THREE.Vector3;
 }
 
@@ -231,6 +236,53 @@ function makeStream(ctx: FeatureContext, root: THREE.Object3D): Stream {
   };
 }
 
+/**
+ * Axis and extent of a turned part read from its mesh (world space): 'long' takes the direction of most
+ * spread (a canister), 'flat' the direction of least spread (a cap). The axis points away from `away`
+ * (the engine), `lo` is the smallest coordinate of the vertices along it, measured from the centre.
+ */
+export function meshShape(
+  node: THREE.Object3D | null,
+  away: THREE.Vector3,
+  kind: 'long' | 'flat',
+): { axis: THREE.Vector3; centre: THREE.Vector3; lo: number } | null {
+  const pts: THREE.Vector3[] = [];
+  node?.updateWorldMatrix(true, true);
+  node?.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.userData.isOutline) return;
+    const pos = m.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++)
+      pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+  });
+  if (pts.length < 8) return null;
+  const box = new THREE.Box3().setFromPoints(pts);
+  const centre = box.getCenter(new THREE.Vector3());
+  let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+  for (const p of pts) {
+    const dx = p.x - centre.x, dy = p.y - centre.y, dz = p.z - centre.z;
+    xx += dx * dx; xy += dx * dy; xz += dx * dz; yy += dy * dy; yz += dy * dz; zz += dz * dz;
+  }
+  // Power iteration; for the least spread, on (trace * I - C), which has the same axes in reverse order.
+  const tr = kind === 'flat' ? xx + yy + zz : 0;
+  const sg = kind === 'flat' ? -1 : 1;
+  const v = new THREE.Vector3(0.6, 0.7, 0.4).normalize();
+  const w = new THREE.Vector3();
+  for (let i = 0; i < 64; i++) {
+    w.set(
+      tr * v.x + sg * (xx * v.x + xy * v.y + xz * v.z),
+      tr * v.y + sg * (xy * v.x + yy * v.y + yz * v.z),
+      tr * v.z + sg * (xz * v.x + yz * v.y + zz * v.z),
+    );
+    if (w.lengthSq() < 1e-24) return null;
+    v.copy(w).normalize();
+  }
+  if (v.dot(w.copy(centre).sub(away)) < 0) v.negate();
+  let lo = Infinity;
+  for (const p of pts) lo = Math.min(lo, w.copy(p).sub(centre).dot(v));
+  return { axis: v, centre, lo };
+}
+
 export function createOilProps(ctx: FeatureContext): OilProps {
   const { kit, disposer, bike, scene } = ctx;
   const root = new THREE.Group();
@@ -309,7 +361,9 @@ export function createOilProps(ctx: FeatureContext): OilProps {
     drain: new THREE.Vector3(),
     drainOutlet: new THREE.Vector3(),
     filterSocket: new THREE.Vector3(),
+    filterOut: new THREE.Vector3(0, 0, -1),
     cap: new THREE.Vector3(),
+    capAxis: new THREE.Vector3(0, 1, 0),
     neck: new THREE.Vector3(),
     outward: new THREE.Vector3(-1, 0, 0),
   };
@@ -322,20 +376,62 @@ export function createOilProps(ctx: FeatureContext): OilProps {
     }
     return v;
   };
+  const drainSeat = bike.find('socket_oil_drain');
+  const seatQ = new THREE.Quaternion();
+  type Shape = ReturnType<typeof meshShape>;
+  let shapes: { filter: Shape; cap: Shape } | null = null;
   const refresh = () => {
     const proxy = bike.root.userData.proxy === true;
     const pan = worldOf('socket_pan', [0, 0.02, -0.1]);
     anchors.panSpot.set(pan.x - 0.05, pan.y, pan.z);
-    // The fastener sits on the left face of the crankcase, low and toward the front.
-    if (proxy) anchors.drain.set(pan.x - 0.152, pan.y + 0.3, pan.z);
-    else anchors.drain.set(pan.x - 0.138, pan.y + 0.17, pan.z - 0.02);
+    if (drainSeat) {
+      // The model's seat: origin on the bolt seat, local +Y (Blender +Z) the way the bolt comes out.
+      drainSeat.updateWorldMatrix(true, false);
+      drainSeat.getWorldPosition(anchors.drain);
+      anchors.outward.set(0, 1, 0).applyQuaternion(drainSeat.getWorldQuaternion(seatQ)).normalize();
+    } else {
+      // Older bikes: the fastener sits on the left face of the crankcase, low and toward the front.
+      if (proxy) anchors.drain.set(pan.x - 0.152, pan.y + 0.3, pan.z);
+      else anchors.drain.set(pan.x - 0.138, pan.y + 0.17, pan.z - 0.02);
+      anchors.outward.set(-1, 0, 0);
+    }
+    // Where the oil leaves: past the head along the bolt axis; a side bolt also drops a little.
+    const down = anchors.outward.y < -0.5;
     anchors.drainOutlet
       .copy(anchors.drain)
-      .add(new THREE.Vector3(-0.065, -0.012, 0));
+      .addScaledVector(anchors.outward, down ? 0.03 : 0.065)
+      .add(new THREE.Vector3(0, down ? 0 : -0.012, 0));
     anchors.filterSocket.copy(worldOf('socket_filter', [0, 0.27, -0.19]));
+    anchors.filterOut.set(0, 0, -1);
     anchors.cap.copy(worldOf('pivot_oil', [0.1, 0.4, 0.2]));
     anchors.cap.y += proxy ? 0.03 : 0.04;
-    anchors.neck.copy(anchors.cap).add(new THREE.Vector3(0, 0.05, 0));
+    anchors.capAxis.set(0, 1, 0);
+    // R3 and later: the canister and the cap are read from the model's own meshes (axis and centre),
+    // once, at rest (the task moves both parts later).
+    if (!shapes) {
+      const engineAt = worldOf('crankcase', [0, 0.35, 0.1]);
+      shapes = {
+        filter: proxy ? null : meshShape(bike.find('oil_filter'), engineAt, 'long'),
+        cap: proxy ? null : meshShape(bike.find('oil_cap'), engineAt, 'flat'),
+      };
+    }
+    const filterShape = shapes.filter;
+    if (filterShape) {
+      anchors.filterOut.copy(filterShape.axis);
+      // The mounting face is the engine-side end of the canister.
+      anchors.filterSocket.copy(filterShape.centre).addScaledVector(filterShape.axis, filterShape.lo);
+    }
+    const capShape = shapes.cap;
+    if (capShape) {
+      anchors.capAxis.copy(capShape.axis);
+      anchors.cap.copy(capShape.centre);
+    }
+    // The bottle neck: above a top filler; out from a side filler and a little above it.
+    const side = Math.abs(anchors.capAxis.y) < 0.7;
+    anchors.neck
+      .copy(anchors.cap)
+      .addScaledVector(anchors.capAxis, side ? 0.055 : 0.05)
+      .add(new THREE.Vector3(0, side ? 0.045 : 0, 0));
   };
   refresh();
 
@@ -351,6 +447,8 @@ export function createOilProps(ctx: FeatureContext): OilProps {
   panGroup.visible = false;
   root.add(panGroup);
   const panModel = buildPan(mk, panGroup, PAN_SIZE, OIL_COLOR);
+  // The GLB pan replaces the coded tray; the oil surface stays coded (it is the animated fill).
+  swapCoded(ctx, 't_oil_pan', panGroup, { ink: true, name: 'pan_body' }, [panModel.oil]);
   const panOil = panModel.oil;
   const setPanFill = (f: number) => {
     const v = Math.min(1, Math.max(0, f));
@@ -384,12 +482,14 @@ export function createOilProps(ctx: FeatureContext): OilProps {
     washer.dispose();
     if (merged) mesh(head, merged, brass, { ink: true, name: 'drain_head' });
   }
+  swapCoded(ctx, 't_drain_bolt', head, { ink: true, name: 'drain_head' });
   // A small notch so the turning can be seen on a hex head.
   mesh(head, new THREE.BoxGeometry(0.004, 0.006, 0.034), std(0x2a2118, 0.9), {
     pos: [-0.021, 0, 0],
   });
   // The socket and ratchet head ride on the fastener while it is turned (axis +Y turned onto -X).
   const ratchet = buildRatchet(mk, head);
+  swapCoded(ctx, 't_ratchet', ratchet.group, { ink: true, name: 'ratchet_head' });
   ratchet.group.rotation.z = HALF_PI;
   const drainHole = mesh(
     drainGroup,
@@ -407,6 +507,9 @@ export function createOilProps(ctx: FeatureContext): OilProps {
   drainRing.visible = false;
   drainRing.raycast = () => {};
   drainGroup.add(drainRing);
+  // The R3 model's own bolt is about 22 mm across; the prop (56 mm hex, 68 mm washer) stands in for it,
+  // so at half size it reads as the same part (the socket and the marker ring shrink with it).
+  if (drainSeat) drainGroup.scale.setScalar(0.5);
   let drainOpenAmount = 0;
   const setDrainOpen = (f: number, turnRad: number) => {
     // Above 1 is allowed: the fastener pops out a little further before it settles.
@@ -436,10 +539,13 @@ export function createOilProps(ctx: FeatureContext): OilProps {
     mark: 0x24201d,
     dark: 0x24201d,
   });
+  swapCoded(ctx, 't_filter_new', newF.spin, { ink: true, name: 'filter_new_body' });
   const boxF = filterGroup('oil_filter_box');
   buildBoxFilter(mk, boxF.spin);
+  swapCoded(ctx, 't_filter_box', boxF.spin, { ink: true, name: 'filter_box_body' });
   const slimF = filterGroup('oil_filter_slim');
   buildSlimFilter(mk, slimF.spin);
+  swapCoded(ctx, 't_filter_slim', slimF.spin, { ink: true, name: 'filter_slim_body' });
   const filterGhost = ghostOf(
     new THREE.CylinderGeometry(FILTER.r, FILTER.r, FILTER.len, 20)
       .rotateX(HALF_PI)
@@ -457,8 +563,12 @@ export function createOilProps(ctx: FeatureContext): OilProps {
   };
   const oilB = bottleGroup('bottle_oil');
   const oilModel = buildOilBottle(mk, oilB);
+  // GLB bottle body (open spout) and flip cap; the cap group is the pivot the pour animates.
+  swapCoded(ctx, 't_oil_bottle', oilB, { ink: true, name: 'oil_bottle_body' }, [oilModel.cap]);
+  swapCoded(ctx, 't_oil_cap', oilModel.cap, { ink: true, name: 'oil_flip_cap', pos: [0, 0, -0.014] });
   const gearB = bottleGroup('bottle_gear');
   buildGearBottle(mk, gearB);
+  swapCoded(ctx, 't_gear_bottle', gearB, { ink: true, name: 'gear_bottle_body' });
   const bottleGhost = ghostOf(geo(oilModel.ghostGeo));
   root.add(bottleGhost);
 
