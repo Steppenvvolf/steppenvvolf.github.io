@@ -139,8 +139,9 @@ if (mode === 'src') {
     for (const e of fs.readdirSync(sbp, { withFileTypes: true }))
       if (!seen.has(e.name))
         fail('static', `src/static-by-project/${e.name} has no project record`);
+  // ai-native-game-dev/: unlisted static application page (noindex, not in nav or sitemap).
   const allowedPublic =
-    /^(fonts\/|cv\/|files\/|cursor\/|fx\/|hero\/|models\/|garage\/(ui|models|textures|audio)\/|favicon\.(ico|svg)$|robots\.txt$|privacy\.html$)/;
+    /^(ai-native-game-dev\/|fonts\/|cv\/|files\/|cursor\/|fx\/|hero\/|models\/|garage\/(ui|models|textures|audio)\/|favicon\.(ico|svg)$|robots\.txt$|privacy\.html$)/;
   for (const f of walk(path.join(root, 'public')))
     if (!allowedPublic.test(rel(path.join(root, 'public'), f)))
       fail(
@@ -182,7 +183,8 @@ if (mode === 'dist') {
     if (/http-equiv="refresh"/i.test(html)) continue;
     // Private lab experiments (noindex) are exempt from the meta and main checks.
     const isPrivacy = name === 'privacy.html' || /^lab\//.test(name);
-    const isStatic = /^work\/[^/]+\/files\//.test(name);
+    // Static pages (project files, the unlisted ai-native-game-dev page and its write-up) are not site templates.
+    const isStatic = /^(work\/[^/]+\/files|ai-native-game-dev)\//.test(name);
     if ((html.match(/<h1(?:\s|>)/g) ?? []).length !== 1)
       fail('h1', `${name}: expected exactly one h1`);
     if (!isPrivacy) {

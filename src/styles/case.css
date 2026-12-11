@@ -500,3 +500,20 @@
     align-items: center;
   }
 }
+
+/* "How these are built" block at the foot of AI Development project pages. */
+.how-built {
+  margin-top: var(--s-8);
+  padding-top: var(--s-5);
+  border-top: 2px solid currentColor;
+}
+.how-built h2 {
+  font-size: var(--fs-32, 2rem);
+}
+.how-built .links {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}

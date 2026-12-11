@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import WorkLabels from './WorkLabels.astro';
+import AIStamp from './AIStamp.astro';
 import {
   hookFor,
   readMinutes,
@@ -18,7 +19,7 @@ interface Props {
   eager?: boolean;
 }
 const { project, variant = 'archive', heading = 'h3', lens, eager = false } = Astro.props;
-const { slug, title, cover, coverAlt, template, roleShort, studio, years, proof, labels } = project.data;
+const { aiDevelopment, slug, title, cover, coverAlt, template, roleShort, studio, years, proof, labels } = project.data;
 const proofLabel: Record<string, string> = {
   released: 'Released',
   live: 'Live',
@@ -48,6 +49,7 @@ const H = heading;
   </div>
   <div class="work-text">
     <WorkLabels labels={labels} />
+    {aiDevelopment && <AIStamp />}
     <H class="work-title"><a href={workPath(project)}>{title}</a></H>
     <p class="work-meta">{roleShort} · {studio} · {years}</p>
     <p class="work-line">{hookFor(project, lens)}</p>

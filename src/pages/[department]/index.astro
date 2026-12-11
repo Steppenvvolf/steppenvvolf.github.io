@@ -19,8 +19,10 @@ export const getStaticPaths = (() =>
 
 const department = departmentByParam(Astro.params.department)!;
 const projects = await visibleProjects(department.id);
-const lead = projects.slice(0, 3);
-const rest = projects.slice(3);
+const personal = projects.filter((p) => p.data.group === 'personal');
+const regular = projects.filter((p) => p.data.group !== 'personal');
+const lead = regular.slice(0, 3);
+const rest = regular.slice(3);
 const other = otherDepartment(department.id);
 const cv = publicFile(department.cv) ?? cvHref;
 const portfolio = publicFile(department.portfolioPdf);
@@ -56,6 +58,19 @@ const showStartLine = department.startLineNeeds.every((slug) => projects.some((p
             <h2 class="beat-title dept-more">More work</h2>
             <ul class="work-list work-list--archive">
               {rest.map((p) => <WorkPanel project={p} lens={department.id} />)}
+            </ul>
+          </>
+        )
+      }
+      {
+        personal.length > 0 && (
+          <>
+            <h2 class="beat-title dept-more" id="personal-projects">Personal projects</h2>
+            <p class="dept-startline">
+              My own games in development, outside studio work. Projects built with coding agents and generative models carry an AI Development stamp. The design, direction and final art decisions are mine.
+            </p>
+            <ul class="work-list work-list--archive" aria-label="Personal projects">
+              {personal.map((p) => <WorkPanel project={p} lens={department.id} />)}
             </ul>
           </>
         )

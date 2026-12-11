@@ -1,0 +1,71 @@
+---
+slug: noesyn
+title: NoeSyn
+oneLine: A sketch and voice design tool. You draw and talk, and a language model builds clean, editable screens on a second board. I designed the product and built it. Working prototype.
+template: brief
+departments:
+  - product
+order:
+  product: 6.1
+roleShort: Product designer
+labels: [Product Design]
+studio: Self-initiated
+years: "2026"
+proof: prototype
+origin: self-initiated
+spec:
+  role: Product and UX design, front-end design
+  team: Solo
+  dates: "2026"
+  platform: Web app with a Windows desktop shell. An Android companion app is planned.
+  engine: Web app, Electron, Capacitor
+  tools: Claude Code, a language model for the build step, a local speech-to-text helper
+  status: Working prototype in its first phase and still being tested. Not released and no users yet.
+  mine: The product idea, the capture and board flows, the screens, the interaction design and the testing plan.
+  notMine: The language and speech models it calls. Most of the code, which was written from my designs.
+evidence:
+  - prototype
+cover: ../../assets/projects/noesyn/cover.webp
+coverAlt: An earlier version of NoeSyn on a dark theme. The Production Board shows a Login screen and a Register screen as white wireframes, joined by a dashed arrow labelled tap Or register.
+leakTerms:
+  - NoeSyn
+  - Noesyn
+minor: false
+---
+
+import capture from '../../assets/projects/noesyn/capture.webp';
+
+## What it is for
+
+NoeSyn is a design tool for the first, messy part of making an app or a site. Most design tools ask for tidy input first. NoeSyn takes rough input. You draw on a tablet, a phone or a computer and hold a button to talk. The app turns that into clean, editable screens on a second surface. The aim is that it can then rebuild the result in Figma or Penpot.
+
+It is for people who think by sketching and talking, such as designers and makers who have an idea for a screen and do not want to lose it while they set up a file. It is my own tool first. I use it as my personal studio, and I designed it for that.
+
+## The loop
+
+1. **Capture.** Sketch on an infinite canvas with a pen and an eraser. Undo and redo go back 20 or more steps, like in Blender.
+2. **Talk.** Hold the talk button and say what the sketch is. A line such as "this is the login, and this link goes to register" belongs next to the drawing.
+3. **Build now.** A language model reads the sketch and what you said, and proposes screens, parts and flows.
+4. **Production Board.** The result appears as screens with arrows between them. You edit the board there, and every change can be undone.
+
+<Evidence src={capture} alt="An earlier version of the Capture screen on a dark theme. A hand-drawn login screen with two input boxes and the words OR REGISTER on the left, and on the right a Board list of two screens, Login and Register, with their headings, inputs and a flow between them. A Hold to talk button and a Build now button sit at the bottom." label="APP SCREENSHOT. An earlier version of the Capture screen: a sketch on the left, the board it builds on the right." />
+
+What is distinctive is voice and sketch together on one canvas, and a board that stays editable. The product direction is local-first with a one-time purchase.
+
+## What is built and tested
+
+The capture page and the Production Board are built, with the server half of the first phase. The board shows screens, their parts and the flows between them, and has wireframe, sketch and branded views. The app has dark, light and high-contrast themes. Another device, such as a phone, can be paired to the same session. At the last count on 6 December the automated tests numbered 610 plus 155.
+
+In my evaluation, the build step returned valid structured output in 10 of 10 trials and 45 of 45 prompt cases passed. A turn costs roughly half a cent. These come from my own tests with a small budget, not from users.
+
+The screenshot on this page and the cover are from an earlier version of the app. I chose them on purpose, because they show the loop plainly.
+
+## How it is built
+
+I choose what the product does, design every screen and flow, write the test plan and run the tests myself. The tools are in the Tools line. A language model does the build step, and a speech-to-text helper runs locally on the computer's graphics card.
+
+In production, designs built inside the board need assets such as icons, illustrations and placeholder images, and the product's own site and store page need screenshots and a short demo video.
+
+## What is still open
+
+The first test on a real tablet with a pen is waiting for the tablet. The Android companion and the export to Figma and Penpot are not built. The product has no users, and I have no evidence yet that anyone else wants to work this way.

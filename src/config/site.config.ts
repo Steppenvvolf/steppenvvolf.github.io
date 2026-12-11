@@ -67,7 +67,7 @@ const baseDepartments: Department[] = [
       "Short on time? Riders Republic for shipped open-world work, Tale's Edge for process and systems.",
     startLineNeeds: ['riders-republic', 'tales-edge'],
     intro:
-      'Levels, missions and game systems for shipped games and for studio projects still in development.',
+      'Levels, missions and game systems for shipped games, for studio projects still in development and for my own games.',
     facts: [
       'In games since 2018',
       'Ubisoft, PlayStudios, Welt der Wunder, Red Sixteen',

@@ -94,6 +94,10 @@ const projects = defineCollection({
         // Text that must not appear anywhere in dist while this project is hidden.
         leakTerms: z.array(z.string().min(2)).default([]),
         // true = never on home (e.g. Propast).
+        // 'personal' = shown in the "Personal projects" subsection on the department page.
+        group: z.enum(['personal']).optional(),
+        // true = own project built with coding agents and generative models; shows the "AI Development" stamp.
+        aiDevelopment: z.boolean().default(false),
         minor: z.boolean().default(false),
       })
       .strict()

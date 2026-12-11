@@ -1,0 +1,95 @@
+---
+slug: soulworth-777
+title: Soulworth 777
+oneLine: A pachinko duel roguelike. Weapons fall through a shared physics board to you or to the boss while you fight below. Pre-production, one developer, no code yet.
+template: game-case
+departments:
+  - game
+order:
+  game: 4.3
+roleShort: Game designer
+labels: [Game Design, Pre-production]
+studio: Self-initiated
+years: "2026"
+proof: concept
+origin: self-initiated
+spec:
+  role: Game design and direction
+  team: Solo, with coding agents and AI research agents
+  dates: "2026"
+  platform: PC first (Steam), mobile later
+  engine: Godot 4 (planned)
+  tools: Gemini for concept art, Claude for design and research
+  status: Pre-production. The design is written and approved. There is no Godot project and no code yet. Every image on this page is AI concept art.
+  mine: The idea, the four big design decisions, the approval of the design, and the art direction.
+  notMine: The market figures in the table, which come from public reports.
+evidence:
+  - study
+cover: ../../assets/projects/soulworth-777/cover.webp
+coverAlt: Concept art (AI). Title art for Soulworth 777. A tired man in a coat sits in a rainy alley holding a glowing flask, beside a casino entrance and a slot-machine monster. Not a screenshot.
+leakTerms:
+  - Soulworth
+minor: false
+group: personal
+aiDevelopment: true
+---
+
+import board from '../../assets/projects/soulworth-777/board.webp';
+import fever from '../../assets/projects/soulworth-777/fever.webp';
+import bosses from '../../assets/projects/soulworth-777/bosses.webp';
+
+
+<PlayerProblem>
+In slot and pachinko roguelikes you make a move and then watch the result. The most repeated complaint is "luck decides, not me". I want a game where you pay with your own life to bend the machine, and where the player can see that in the first thirty seconds.
+</PlayerProblem>
+
+**Status.** Pre-production. The design bible is approved, and there is no code and no build yet. All images on this page are AI concept art made as direction, not screenshots.
+
+## The idea
+
+A broke gambler holds 777 soul fragments and fights the embodiment of addiction. That one number is your health, your currency for bending the board and your dodge stamina, all at once.
+
+The boss's gambling machines drop weapon balls into a shared pachinko board. Each ball lands with you or with the boss, and the duel plays out below the board. Board on top, duel below. The fight runs in real time with slow-motion focus moments. You nudge the board, work the flippers, parry, dodge and burn souls for effect.
+
+A run is seven pockets plus the final House, about 20 to 25 minutes. A 36-pocket roulette wheel is the map across runs, and you break it number by number. Each boss is one stage of addiction.
+
+## Why this is worth making
+
+The wave is real. The table below is a short list of games next to this one, with numbers as reported at the time of research (11 December 2026). Sales figures from press and developers are reports, not audits. A few hits carry the wave, most of the others are solo developers or very small teams, and the field is getting crowded. Solo success stories are also biased toward the ones that worked.
+
+| Game | Release | Team | Reported | Source |
+|---|---|---|---|---|
+| Balatro | Feb 2024 | Solo developer, published by Playstack | 1 million in under a month, over 5 million by Jan 2025 (official) | [Gematsu](https://www.gematsu.com/2025/01/balatro-sales-top-five-million) |
+| CloverPit | Sep 2025 | Panik Arcade, published by Future Friends | 500k in 8 days, over 1 million by Nov 2025 | [PC Gamer](https://www.pcgamer.com/games/roguelike/slot-machine-roguelike-cloverpit-sells-1-million-copies-and-its-developer-celebrates-the-payout-by-adding-its-most-requested-feature-yet) |
+| Ballionaire | Dec 2024 | newobject, published by Raw Fury | Over 100k in under 2 weeks (Raw Fury) | [Automaton](https://automaton-media.com/articles/newsjp/20241222-322866/) |
+| Nubby's Number Factory | Mar 2025 | Solo developer | No sales data found. 97.5% positive of about 15.5k English reviews | [SteamDB](https://steamdb.info/app/3191030) |
+| Slotbound | Nov 2026 | Solo developer | Press reports about $1.33M gross in week one and 200k in 6 days. One month old, so long-term results are unproven | [Steam](https://store.steampowered.com/app/4459590/) |
+
+Slotbound is a slot-spin auto-battler, not a pachinko game and not a duel. Its launch also came with a debate about generative AI, so a clear and consistent look matters, and I will state plainly where AI is used. Steam asks developers to disclose AI-made content that players see or hear.
+
+## What this game adds
+
+My research found no hit that mixes real-time ball physics with action timing. It found one small early-access attempt with two reviews. That is the space this design sits in.
+
+- **A shared board.** One physics pachinko board deals weapons to you or to the boss during a live duel. Most games in the table run on turns or on watching.
+- **Production quality above the genre norm.** That is the aim, not a result yet: pixel art with normal-mapped 2D lights, readable boss silhouettes and a sound design that treats the near miss as the star.
+- **A look that reads in one frame.** The board, the duel and the 777 soul flask should be clear in a single screenshot. The concept art is how I test that.
+- **Scoped for one developer.** The design is cut to what one person with coding agents can finish: a run of about 20 minutes, eight bosses and one Steam release with no public demo.
+
+The near miss is the clip. A ball on the rim between your cup and the boss cup gets a held tone, a slight slowdown and a tighter light. Those are the moments people share. I have not checked yet how short-video platforms treat casino imagery in game footage, and the age rating for simulated gambling is a known risk.
+
+<Evidence src={board} alt="An AI-generated concept image of a split screen. A wooden pachinko board with a 777 slot machine on top and five catcher cups labelled YOU, BOSS and 777, and below it a man in a coat swinging a glowing blade at a brass slot-machine monster." label="CONCEPT ART (AI). The shared board above, the duel below. Not a screenshot." />
+
+<Evidence src={fever} alt="An AI-generated concept image of Fever Time. A lit pachinko board with lightning running through the pegs and a 777 jackpot on top, and below it a man parrying with a glowing shield against a slot-machine robot, with the words PERFECT PARRY and 777 x2 FEVER." label="CONCEPT ART (AI). Fever: the moment you clip. Not a screenshot." />
+
+<Evidence src={bosses} alt="An AI-generated concept sheet of four bosses: The Hook, The Chase, The Spiral and Addiction, built from machines, dice, roulette wheels and slot reels." label="CONCEPT ART (AI). Four of the House's bosses. Names on this sheet came from an earlier draft." />
+
+## How it is built
+
+Nothing is built yet. So far the work is design and research, with Gemini for concept art and Claude for design review and market research. Planned: coding agents write the Godot gameplay code and image models make the art for a pixel-art pipeline. By hand I do the design, the decisions, the board layouts, the playtests and the final art direction.
+
+In production, generated content is needed for boss and weapon art, backdrops, sound effects, and trailer and clip cuts.
+
+## Where it stands
+
+Gate 1 is a toy: a board and a ball you can play with. It has not started. The name and the store fee are still open questions.

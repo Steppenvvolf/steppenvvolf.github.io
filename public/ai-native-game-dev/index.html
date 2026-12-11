@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-Native Game Development | Stefan Malinović</title>
+<meta name="description" content="Stefan Malinović, game developer with shipped AAA credits. Own prototypes built with coding agents and generative models, a game-dev harness and asset factory, and studio work at Ubisoft, PlayStudios, Welt der Wunder and Red Sixteen.">
+<meta name="robots" content="noindex">
+<style>
+@font-face{font-family:'Anton';src:url('fonts/anton.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Inter Variable';src:url('fonts/inter-latin.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'JetBrains Mono Variable';src:url('fonts/jetbrains-mono.woff2') format('woff2');font-weight:100 800;font-display:swap}
+:root{
+  --ink:#131211;--ink-2:#1d1b19;--ink-3:#0b0a09;--cream:#f0e7d5;--paper-2:#e6d9bf;--body:#cfc5b4;--muted:#a39a8b;
+  --red:#b83525;--red-text:#ee5a44;--red-deep:#8f2619;--gold:#f2ca46;
+  --font-display:'Anton','Impact','Arial Narrow',sans-serif;
+  --font-body:'Inter Variable','Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
+  --font-mono:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,Consolas,monospace;
+  --max:1240px;--reading:680px;--gutter:1rem;--shadow:6px 6px 0 var(--red);
+}
+@media (min-width:768px){:root{--gutter:1.5rem}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ink);color:var(--body);font-family:var(--font-body);font-size:1.0625rem;line-height:1.6;
+  background-image:radial-gradient(rgba(240,231,213,.05) 1px,transparent 1.2px);background-size:14px 14px;-webkit-text-size-adjust:100%}
+a{color:var(--gold);text-underline-offset:3px}
+a:hover,a:focus-visible{color:var(--cream)}
+a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+img{max-width:100%;height:auto;display:block}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 var(--gutter)}
+section{padding:3.5rem 0 1rem}
+h1,h2,h3{font-family:var(--font-display);font-weight:400;color:var(--cream);text-transform:uppercase;letter-spacing:.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(2.6rem,8vw,5.6rem)}
+h2{font-size:clamp(1.9rem,4.5vw,3rem);margin-bottom:.4rem}
+h2::after{content:"";display:block;width:90px;height:6px;background:var(--red);margin-top:.6rem;box-shadow:3px 3px 0 var(--gold)}
+h3{font-size:1.35rem;letter-spacing:.04em;color:var(--gold);margin:1.6rem 0 .5rem}
+p{margin:.6rem 0 1rem;max-width:var(--reading)}
+.lead{font-size:1.2rem;color:var(--cream);max-width:760px}
+.mono{font-family:var(--font-mono);font-size:.85rem}
+.status{display:inline-block;font-family:var(--font-mono);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;background:var(--gold);color:#171717;padding:.2rem .6rem;margin:.4rem 0 .8rem;box-shadow:3px 3px 0 var(--red-deep)}
+
+.hero{padding:4.5rem 0 2.5rem;border-bottom:3px solid var(--cream)}
+.eyebrow{font-family:var(--font-mono);color:var(--red-text);font-size:.9rem;text-transform:uppercase;letter-spacing:.08em;margin:0 0 .6rem}
+.hero h1 span{display:block;color:var(--red-text);font-size:.5em;margin-top:.4rem}
+.credits{font-family:var(--font-mono);font-size:.9rem;color:var(--muted);max-width:820px}
+.links{display:flex;flex-wrap:wrap;gap:.8rem;margin:1.4rem 0 0;padding:0;list-style:none}
+.links a,.btn{display:inline-block;background:var(--ink-2);color:var(--cream);border:2px solid var(--cream);padding:.65rem 1rem;text-decoration:none;font-weight:600;box-shadow:var(--shadow);transition:transform 180ms cubic-bezier(.2,.8,.2,1),box-shadow 180ms}
+.links a:hover,.btn:hover{transform:translate(2px,2px);box-shadow:3px 3px 0 var(--red);color:var(--gold)}
+.btn.big{background:var(--red);font-size:1.15rem;padding:.9rem 1.4rem}
+
+.flow{list-style:none;margin:1.5rem 0 0;padding:0;display:grid;gap:1.4rem;grid-template-columns:1fr}
+.flow li{position:relative;background:var(--ink-2);border:2px solid var(--cream);padding:.8rem .9rem;box-shadow:4px 4px 0 var(--red);font-size:.95rem;color:var(--cream)}
+.flow li b{display:block;font-family:var(--font-mono);font-size:.72rem;color:var(--gold);text-transform:uppercase;letter-spacing:.08em;font-weight:500}
+.flow li.me{background:var(--paper-2);color:#171717}
+.flow li.me b{color:var(--red-deep)}
+.flow li:not(:last-child)::after{content:"\2193";position:absolute;left:50%;bottom:-1.4rem;transform:translateX(-50%);color:var(--gold);font-size:1.2rem;line-height:1}
+@media (min-width:900px){
+  .flow{grid-template-columns:repeat(7,1fr);gap:1.3rem}
+  .flow li:not(:last-child)::after{content:"\2192";left:auto;right:-1.15rem;bottom:auto;top:50%;transform:translateY(-50%)}
+}
+.bar{margin-top:1.5rem;border:2px dashed var(--gold);padding:.7rem .9rem;color:var(--cream);font-size:.95rem}
+.bar b{color:var(--gold)}
+.statement{font-family:var(--font-display);text-transform:uppercase;font-size:clamp(1.5rem,3.6vw,2.5rem);line-height:1.15;color:var(--cream);margin:2.2rem 0 1.4rem;max-width:960px;border-left:8px solid var(--red);padding-left:1rem}
+.statement em{font-style:normal;color:var(--gold)}
+
+.tw{overflow-x:auto;margin:1rem 0;border:2px solid var(--cream);box-shadow:var(--shadow);background:var(--ink-2)}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.92rem}
+th,td{text-align:left;vertical-align:top;padding:.6rem .75rem;border-bottom:1px solid #3a3631}
+th{font-family:var(--font-mono);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--gold);background:var(--ink-3)}
+td code{font-family:var(--font-mono);font-size:.8rem;color:var(--cream);word-break:break-word}
+td.k{color:var(--cream);font-weight:600}
+.cap{font-family:var(--font-mono);font-size:.82rem;color:var(--muted);max-width:none}
+
+figure{margin:0;position:relative}
+figure img{border:2px solid var(--cream);box-shadow:var(--shadow);background:var(--ink-3)}
+figcaption{font-size:.85rem;color:var(--muted);margin-top:.7rem;display:flex;flex-wrap:wrap;gap:.4rem .6rem;align-items:baseline}
+.tag{font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;background:var(--ink-3);color:var(--gold);border:1px solid var(--gold);padding:.1rem .45rem}
+.tag.real{background:var(--gold);color:#171717}
+.g2{display:grid;gap:1.8rem;grid-template-columns:1fr;margin:1.5rem 0}
+@media (min-width:768px){.g2{grid-template-columns:1fr 1fr}}
+.phones{display:flex;flex-wrap:wrap;gap:1.8rem;margin:1.5rem 0;align-items:flex-start}
+.phones figure{flex:1 1 220px;max-width:340px}
+.full{margin:1.5rem 0}
+.ns{display:grid;gap:1.4rem;grid-template-columns:1fr;margin:1.2rem 0}
+@media (min-width:768px){.ns{grid-template-columns:1.4fr 1.4fr .8fr;align-items:start}}
+
+.who{display:grid;gap:1rem;grid-template-columns:1fr;margin:1.5rem 0}
+@media (min-width:768px){.who{grid-template-columns:1fr 1fr}}
+.who div{background:var(--ink-2);border:2px solid var(--cream);padding:.9rem 1rem;box-shadow:4px 4px 0 var(--red-deep)}
+.who h4{margin:0 0 .4rem;font-family:var(--font-mono);font-size:.8rem;text-transform:uppercase;letter-spacing:.07em;color:var(--gold);font-weight:500}
+.who ul{margin:0;padding-left:1.1rem}
+.who li{margin:.25rem 0;font-size:.95rem}
+.needs{background:var(--red-deep);color:var(--cream);border:2px solid var(--cream);padding:.8rem 1rem;margin:1rem 0 0;box-shadow:4px 4px 0 var(--gold);max-width:none}
+.needs b{font-family:var(--font-mono);font-size:.8rem;text-transform:uppercase;letter-spacing:.07em;color:var(--gold);display:block;margin-bottom:.2rem;font-weight:500}
+.lines{padding-left:1.2rem;max-width:var(--reading)}
+.lines li{margin:.5rem 0}
+.sources{font-size:.82rem;color:var(--muted);max-width:none}
+.sources a{word-break:break-word}
+.shipped{list-style:none;padding:0;margin:1.2rem 0;display:grid;gap:.9rem;grid-template-columns:1fr}
+@media (min-width:768px){.shipped{grid-template-columns:1fr 1fr}}
+.shipped li{background:var(--ink-2);border:2px solid var(--cream);padding:.8rem 1rem;box-shadow:4px 4px 0 var(--red)}
+.shipped b{color:var(--cream);display:block}
+.private{font-family:var(--font-mono);font-size:.85rem;color:var(--red-text)}
+footer{border-top:3px solid var(--cream);margin-top:3.5rem;padding:2rem 0 3rem;background:var(--ink-3)}
+footer p{max-width:none}
+.skip{position:absolute;left:-999px;top:0;background:var(--gold);color:#171717;padding:.5rem 1rem;z-index:10}
+.skip:focus{left:0}
+
+@media (max-width:700px){
+  table,thead,tbody,tr,td{display:block;min-width:0;width:100%}
+  thead{position:absolute;left:-999px}
+  tr{border-bottom:2px solid var(--cream);padding:.5rem 0}
+  td{border:0;padding:.25rem .75rem}
+  td::before{content:attr(data-l);display:block;font-family:var(--font-mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--gold)}
+}
+@media print{
+  @page{size:A4;margin:10mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body{background:var(--ink)}
+  body{font-size:10pt;background-image:none}
+  section{padding:1.2rem 0 .4rem}
+  .hero{padding:1.5rem 0 1rem}
+  figure,.who>div,.tw,.flow li,.shipped li,.needs,.statement,.bar,h2,h3,.status,tr{break-inside:avoid;page-break-inside:avoid}
+  h2,h3,.status{break-after:avoid;page-break-after:avoid}
+  figure img{max-height:105mm;width:auto;max-width:100%}
+  .links a,.btn{transition:none}
+  .tw{overflow:visible}
+  table{min-width:0;font-size:8.5pt}
+  .flow{grid-template-columns:repeat(4,1fr);gap:1.4rem 1.1rem;font-size:9pt}
+  .flow li:not(:last-child)::after{content:"\2192";left:auto;right:-1rem;bottom:auto;top:50%;transform:translateY(-50%)}
+  .phones{flex-wrap:nowrap}
+  .phones figure{flex:1 1 0;min-width:0;max-width:none}
+  .phones figure img{width:100%;max-height:none}
+  .g2{grid-template-columns:1fr 1fr}
+  .ns{grid-template-columns:1.4fr 1.4fr .8fr}
+  .who{grid-template-columns:1fr 1fr}
+  .shipped{grid-template-columns:1fr 1fr}
+  .skip{display:none}
+}
+
+/* ---- second pass additions ---- */
+.sh{break-inside:avoid;page-break-inside:avoid;break-after:avoid;page-break-after:avoid}
+.herogrid{display:grid;gap:2rem;grid-template-columns:1fr;align-items:center}
+@media (min-width:960px){.herogrid{grid-template-columns:1.05fr 1fr}}
+.herofig img{width:100%}
+.stats{list-style:none;margin:2rem 0 0;padding:0;display:grid;gap:1rem;grid-template-columns:1fr 1fr}
+@media (min-width:768px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stats li{background:var(--ink-2);border:2px solid var(--cream);box-shadow:4px 4px 0 var(--red);padding:.7rem .9rem;color:var(--body);font-size:.88rem;line-height:1.35}
+.stats b{display:block;font-family:var(--font-display);font-weight:400;font-size:1.7rem;line-height:1.1;color:var(--gold);letter-spacing:.02em}
+.g4{display:grid;gap:1rem;grid-template-columns:1fr 1fr;margin:1.2rem 0}
+@media (min-width:900px){.g4{grid-template-columns:repeat(4,1fr)}}
+.g4 figcaption{font-size:.8rem}
+.stations{list-style:none;margin:1.2rem 0;padding:0;display:grid;gap:1.1rem;grid-template-columns:1fr;counter-reset:st}
+@media (min-width:700px){.stations{grid-template-columns:1fr 1fr}}
+@media (min-width:1000px){.stations{grid-template-columns:repeat(4,1fr)}}
+.stations li{counter-increment:st;position:relative;background:var(--ink-2);border:2px solid var(--cream);padding:.7rem .8rem;box-shadow:4px 4px 0 var(--red-deep);font-size:.88rem;line-height:1.4}
+.stations li::before{content:counter(st);position:absolute;top:-.9rem;right:.6rem;font-family:var(--font-display);font-size:1.5rem;color:var(--gold);background:var(--ink);padding:0 .3rem}
+.stations b{display:block;font-family:var(--font-mono);font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--gold);font-weight:500}
+.stations i{display:block;font-style:normal;color:var(--muted);font-size:.8rem;margin-bottom:.2rem}
+.fail{background:var(--red-deep);color:var(--cream);border:2px solid var(--cream);box-shadow:4px 4px 0 var(--gold);padding:.9rem 1.1rem;margin:1.4rem 0;max-width:none}
+.fail b{font-family:var(--font-mono);font-size:.8rem;text-transform:uppercase;letter-spacing:.07em;color:var(--gold);display:block;margin-bottom:.3rem;font-weight:500}
+.fail p{max-width:none;margin:.3rem 0}
+.facts{display:grid;gap:1rem;grid-template-columns:1fr;margin:1.5rem 0}
+@media (min-width:900px){.facts{grid-template-columns:1fr 1fr}}
+.facts>div{background:var(--ink-2);border:2px solid var(--cream);padding:.9rem 1.1rem;box-shadow:4px 4px 0 var(--red-deep)}
+.facts h4{margin:0 0 .45rem;font-family:var(--font-mono);font-size:.8rem;text-transform:uppercase;letter-spacing:.07em;color:var(--gold);font-weight:500}
+.facts ol,.facts ul{margin:0;padding-left:1.15rem}
+.facts li{margin:.28rem 0;font-size:.94rem}
+.facts li b{color:var(--cream);font-weight:600}
+.facts .tagp{font-family:var(--font-mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--gold);border:1px solid var(--gold);padding:0 .3rem;margin-right:.3rem;white-space:nowrap}
+.strip{margin:1.5rem 0}
+.strip figure{margin:0 0 1.4rem}
+.strip img{width:100%}
+.keyart{max-width:640px}
+.rc3{display:grid;gap:1.2rem;grid-template-columns:repeat(3,1fr);margin:1.5rem 0;max-width:880px}
+.rc3 img{width:100%;aspect-ratio:9/16;object-fit:cover;object-position:center top}
+.rc3 figcaption{font-size:.8rem}
+@media (max-width:560px){.rc3{grid-template-columns:1fr 1fr 1fr;gap:.6rem}.rc3 figcaption{font-size:.7rem}}
+.tw.compact table{font-size:.84rem;min-width:560px}
+.tw.compact th,.tw.compact td{padding:.35rem .6rem}
+.cases{display:grid;gap:1rem;grid-template-columns:1fr;margin:1rem 0 1.6rem}
+@media (min-width:900px){.cases{grid-template-columns:1fr 1fr}}
+.case{background:var(--ink-2);border:2px solid var(--cream);padding:.8rem 1rem;box-shadow:4px 4px 0 var(--red-deep);font-size:.93rem}
+.case h4{margin:0 0 .4rem;font-family:var(--font-display);font-weight:400;font-size:1.1rem;letter-spacing:.03em;color:var(--cream);text-transform:uppercase}
+.case p{margin:.25rem 0;max-width:none}
+.case p b{font-family:var(--font-mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--gold);font-weight:500;margin-right:.35rem}
+.gapbox{border:2px solid var(--gold);padding:.9rem 1.1rem;margin:1.5rem 0;background:var(--ink-3)}
+.gapbox h3{margin-top:0}
+.gapbox p,.gapbox li{max-width:none}
+.pipe{list-style:none;display:grid;gap:.8rem;grid-template-columns:1fr;padding:0;margin:1.2rem 0}
+@media (min-width:900px){.pipe{grid-template-columns:repeat(5,1fr)}}
+.pipe li{background:var(--ink-2);border:2px solid var(--cream);padding:.7rem .8rem;font-size:.88rem;box-shadow:4px 4px 0 var(--red)}
+.pipe li b{display:block;font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--gold);font-weight:500}
+.pipe li.me{background:var(--paper-2);color:#171717}
+.pipe li.me b{color:var(--red-deep)}
+@media (max-width:700px){
+  .tw.compact table{min-width:0}
+}
+@media print{
+  .herogrid{grid-template-columns:1.05fr 1fr}
+  .stats{grid-template-columns:repeat(4,1fr)}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .stations{grid-template-columns:repeat(4,1fr)}
+  .facts{grid-template-columns:1fr 1fr}
+  .cases{grid-template-columns:1fr 1fr}
+  .pipe{grid-template-columns:repeat(5,1fr)}
+  .rc3{max-width:none}
+  .case,.facts>div,.fail,.gapbox,.stats li,.stations li,.pipe li,.strip figure{break-inside:avoid;page-break-inside:avoid}
+  .strip img{max-height:none}
+  .keyart img{max-height:70mm}
+  .g4 figure img{max-height:none}
+  .rc3 img{max-height:none}
+  .herofig img{max-height:none}
+  .facts li{font-size:9pt}
+  .tw.compact table{font-size:8pt}
+}
+.keep{break-inside:avoid;page-break-inside:avoid}
+.shipped a{color:var(--cream);text-decoration-color:var(--gold)}
+.shipped a:hover{color:var(--gold)}
+.g4 figcaption{display:block}.g4 .tag{display:inline-block;margin:0 0 .3rem}
+@media print{
+  .full img{max-height:70mm}
+  .sh{break-after:auto;page-break-after:auto}
+  .tw{break-inside:auto;page-break-inside:auto}.tw.compact{break-inside:avoid;page-break-inside:avoid}
+  footer{margin-top:.5rem;padding:.8rem 0 1rem;break-inside:avoid}
+  #studio{padding:.6rem 0 0}
+  .shipped{margin:.6rem 0 0;gap:.6rem}.shipped li{padding:.5rem .8rem;font-size:9pt}
+  .sources{break-inside:avoid;page-break-inside:avoid}
+  #studio .btn.big{font-size:.95rem;padding:.5rem .9rem;margin:0}
+  #studio p{margin:.5rem 0 0}
+  footer h2{font-size:1.2rem}footer .links a{padding:.3rem .7rem}footer{padding:.4rem 0 .5rem!important;margin-top:0!important}footer h2::after{display:none}footer .links{margin:.5rem 0 0}footer p{margin:.4rem 0 0}
+  .stats b{font-size:1.25rem}
+  .stats li{font-size:8pt;padding:.5rem .6rem}
+  .stations{break-inside:avoid;page-break-inside:avoid;gap:.8rem;margin:1rem 0}
+  .stations li{font-size:8pt;padding:.5rem .6rem}
+  .g4{gap:.7rem;margin:.8rem 0}
+  .g4 figcaption{font-size:7.5pt;margin-top:.4rem}
+  .g4 figure img{max-height:none}
+}
+
+/* shared top bar and footer (same on both pages) */
+.topbar{background:var(--ink-3);border-bottom:2px solid var(--cream)}
+.topbar .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem 1.5rem;padding-top:.6rem;padding-bottom:.6rem}
+.topbar .name{font-family:var(--font-display);font-size:1.25rem;letter-spacing:.04em;text-transform:uppercase;color:var(--cream);text-decoration:none}
+.topbar ul{display:flex;flex-wrap:wrap;gap:.3rem 1.3rem;list-style:none;margin:0;padding:0}
+.topbar ul a{font-family:var(--font-mono);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-decoration:none;padding:.2rem 0;border-bottom:2px solid transparent}
+.topbar ul a:hover{color:var(--cream)}
+.topbar ul a[aria-current="page"]{color:var(--gold);border-bottom-color:var(--gold)}
+.topbar .name:hover{color:var(--gold)}
+.backlink{font-family:var(--font-mono);font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;margin:0 0 1rem}
+.sitefoot{border-top:3px solid var(--cream);margin-top:3rem;padding:1.6rem 0 2.4rem;background:var(--ink-3);color:var(--muted);font-size:.9rem}
+.sitefoot .row{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;align-items:center;margin:0 0 .8rem;padding:0;list-style:none}
+.sitefoot .row a{color:var(--cream)}
+.sitefoot p{max-width:none;margin:.4rem 0 0}
+@media print{.topbar{display:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<nav class="topbar" aria-label="Site"><div class="wrap"><a class="name" href="https://steppenvvolf.github.io/">Stefan Malinović</a><ul><li><a href="./" aria-current="page">AI-native game development</a></li><li><a href="./devkit/">Devkit</a></li><li><a href="https://steppenvvolf.github.io/game-level-design/">Game and level design</a></li></ul></div></nav>
+<main id="main-content">
+
+<header class="hero">
+<div class="wrap herogrid">
+  <div>
+    <p class="eyebrow">Portfolio</p>
+    <h1>AI-Native Game Development <span>Stefan Malinović</span></h1>
+    <p class="lead">I am a game developer with shipped AAA credits (game and level design, 3D environment art, animation) who now builds playable prototypes and tools with coding agents and generative models, and checks every result by hand.</p>
+    <p class="credits">Credits: Ubisoft (Assassin’s Creed Nexus VR, Riders Republic), PlayStudios, Welt der Wunder (MILC), Red Sixteen.</p>
+    <ul class="links">
+      <li><a href="#devkit">Devkit</a></li>
+      <li><a href="https://steppenvvolf.github.io/game-level-design/">Main game portfolio</a></li>
+      <li><a href="https://www.linkedin.com/in/stefan-malinovic-91702b163">LinkedIn</a></li>
+      <li><a href="mailto:stefans.malinovic@gmail.com">stefans.malinovic@gmail.com</a></li>
+    </ul>
+  </div>
+  <figure class="herofig"><img src="img/milc-1.jpg" width="1920" height="1080" alt="Aerial view of the MILC island with towers, curved white buildings and public spaces"><figcaption><span class="tag real">Unreal capture</span>MILC Metaverse, a finished commercial world. Most of the 3D work in it is mine.</figcaption></figure>
+</div>
+
+</header>
+
+<section id="devkit">
+<div class="wrap">
+  <div class="sh">
+  <h2>Devkit: Harness and Factory</h2>
+  <span class="status">Working line for one game, documented openly</span>
+  <p class="lead">Three coding agents share one setup, and one line remodels 3D props for a web game. A prop must pass eight stations before it is installed in the game, and each station passes only when an evidence file says so.</p>
+  </div>
+
+  <h3>Before and after</h3>
+  <div class="g4">
+    <figure><img src="devkit/img/fd_work_lamp-before.png" width="900" height="900" loading="lazy" alt="The game’s previous work lamp, a yellow hand lamp with a caged head and black grip"><figcaption><span class="tag">Render</span>Work lamp, before.</figcaption></figure>
+    <figure><img src="devkit/img/fd_work_lamp-after.png" width="900" height="900" loading="lazy" alt="The remodelled work lamp with a worn dark red reflector bowl, welded wire guard and grooved black grip"><figcaption><span class="tag">Render</span>After the factory line.</figcaption></figure>
+    <figure><img src="devkit/img/s2_gauge-before.png" width="900" height="900" loading="lazy" alt="The game’s previous tyre pressure gauge, a chrome dial with a red needle on a brass elbow chuck"><figcaption><span class="tag">Render</span>Tyre gauge, before.</figcaption></figure>
+    <figure><img src="devkit/img/s2_gauge-after.png" width="900" height="900" loading="lazy" alt="The remodelled tyre gauge with a chrome bezel, cream dial with a green arc, black needle and rubber boot"><figcaption><span class="tag">Render</span>After the factory line.</figcaption></figure>
+  </div>
+  <p class="cap">Same camera and studio light for before and after. The reference images for both props came from Gemini (Nano Banana 3), one hero image and one four-view sheet per prop.</p>
+
+  <h3>The eight stations</h3>
+  <ol class="stations">
+    <li><b>Intake</b><i>Owner and lead</i>The source model exists, and the bar and pass rule are written before any building.</li>
+    <li><b>Refs</b><i>Builder and a script</i>Every reference image exists and has a measured size.</li>
+    <li><b>Build</b><i>Builder, fresh inspector</i>Assembly check is clean: nothing floating, open or overlapping.</li>
+    <li><b>Doctor</b><i>Script</i>Face direction, scale, geometry and UVs: zero failures.</li>
+    <li><b>Judges</b><i>Fresh judges, two vendors</i>Claude and Codex judge blind, in random order. Both must prefer the remodel.</li>
+    <li><b>Export</b><i>Script</i>Strict GLB read-back: bounds and objects match.</li>
+    <li><b>Delivery</b><i>Script and the game</i>Installed in the game. The game’s own check keeps origin, size, forward axis and node names, and its typecheck exits 0.</li>
+    <li><b>Owner</b><i>Me</i>The last gate: an OWNER PASS line, a subjective acceptance that I do not present as a score.</li>
+  </ol>
+
+  
+  <div class="fail"><b>The round that failed, and the fix</b>
+    <p>The lamp failed its first blind check. One judge preferred the old model, and the shade read pale and freshly painted. The cause was mine: I wrote the reference prompt without checking how the game uses the lamp. It is hand-held and its light beam leaves the head facing forward, and I had asked for a hanging lamp.</p>
+    <p>The fix became a rule: the intake station now refuses to pass without notes on how the game uses the object. In the gauge run the builder also found a bug in the shared export tool, where a model with several materials was baked as one, and the fix went into the shared tool.</p>
+  </div>
+
+  <h3>What stands behind the line</h3>
+  <ul class="lines">
+    <li>Three coding agents (Claude Code, Codex, Hermes) share one repository and one list of tools, with bridges into Unreal, Unity, Godot and Blender. Some bridges are my own and some are third-party.</li>
+    <li>Guardrails are enforced in code where they can be, and the rules that are only written down are listed separately.</li>
+    <li>Limits, stated plainly: the line serves one web game and does not run unattended. An earlier pilot reached only half of the stations, and I published that result too. I did not write most of the underlying software, and the write-up lists every third-party part.</li>
+  </ul>
+  <p><a class="btn big" href="./devkit/">Open the Devkit write-up</a></p>
+</div>
+</section>
+
+<section id="glitchy-cats">
+<div class="wrap">
+  <div class="sh">
+  <h2>Glitchy Cats</h2>
+  <span class="status">Playable prototype of one boss fight, Godot. Paused since 9 Nov 2026</span>
+  <p class="lead">A 2.5D action game: pixel-art cats fighting in dark, gritty 3D worlds. Bosses are ordinary cats made monstrous by a signal called the Glitch. Beating one cures it instead of killing it.</p>
+  </div>
+  <figure class="full" style="max-width:900px"><img src="img/glitchy-cats-cover.jpg" width="1344" height="756" alt="Concept art of a small pixel-art cat facing a giant mutated cat in a dark neon city"><figcaption><span class="tag">Concept art (AI, Gemini)</span>Mood only. It is not in-game art.</figcaption></figure>
+  <figure class="full" style="max-width:900px"><video controls preload="none" playsinline poster="img/glitchy-cats-fight-poster.jpg" width="1280" height="720" style="width:100%;height:auto;display:block" aria-label="Gameplay video of the first Glitchy Cats boss fight"><source src="img/glitchy-cats-fight.mp4" type="video/mp4"></video><figcaption><span class="tag">In-engine capture</span>The first boss fight, recorded in the Godot prototype.</figcaption></figure>
+  <div class="g2">
+    <figure><img src="img/glitchy-cats-1.jpg" width="1280" height="720" loading="lazy" alt="In-engine capture of a giant mutated cat boss in a dark alley with a chat bubble reading ENOUGH. ENOUGH. and health bars at the top"><figcaption><span class="tag real">In-engine capture</span>Goliath, second form, in the engine. The alley is still blockout.</figcaption></figure>
+    <figure><img src="img/glitchy-cats-2.jpg" width="1280" height="720" loading="lazy" alt="In-engine capture of Glitch Mode with the prompt MEOW OR PRESS BURST TO STRIKE"><figcaption><span class="tag real">In-engine capture</span>Glitch Mode: the burst can come from your voice or from a key.</figcaption></figure>
+  </div>
+
+  <h3>Workflow proof: concept to sprite</h3>
+  <div class="strip">
+    <figure><img src="img/gc-compare-1.png" width="2498" height="447" loading="lazy" alt="Three panels: the concept image of the boss cat Goliath, the baked in-game sprite, and an overlay of the two silhouettes"><figcaption><span class="tag">Concept (AI), in-game sprite, silhouette overlap</span>Regular form. Grey is shared area, blue is concept only, red is sprite only. Overlap (IoU) 0.747.</figcaption></figure>
+    <figure><img src="img/gc-compare-2.png" width="2519" height="431" loading="lazy" alt="Three panels: the frenzy-form concept image of Goliath, the baked in-game sprite, and an overlay of the two silhouettes"><figcaption><span class="tag">Concept (AI), in-game sprite, silhouette overlap</span>Frenzy form. Overlap (IoU) 0.659. I read these overlays to see how far the baked sprite drifts from the concept.</figcaption></figure>
+  </div>
+
+  <div class="facts">
+    <div><h4>Core loop</h4><ol>
+      <li><b>Read</b> the boss’s tell.</li>
+      <li><b>Move</b> through the arena with Brawlhalla-style movement and parkour, and dodge.</li>
+      <li><b>Strike</b> in the opening. Hit-stop and impact frames sell the hit.</li>
+      <li><b>Survive</b> the boss’s 3 phases, with a fast retry when you fall.</li>
+      <li><b>Cure</b> the boss.</li></ol></div>
+    <div><h4>What is unique</h4><ul>
+      <li>Cure, not kill, is the premise. Each cured cat joins your colony.</li>
+      <li>Your voice is an optional layer on top of the keys: meow, hiss and spit. The game is complete on keyboard and gamepad without a microphone. No audio is stored or sent.</li>
+      <li>Pixel cats stand in real 3D environments.</li></ul>
+      <p class="private">The full design stays private until release.</p></div>
+    <div><h4>Built today</h4><ul>
+      <li>Movement, combat and Glitch Mode, covered by 795 automated tests.</li>
+      <li>Boss 1, Goliath: 28 attacks, 3 phases and a transformation. Menus, pause and death screens work.</li>
+      <li>Player and Goliath sprites are real. The alley is blockout, the music is a temporary chiptune, and bosses 2 to 9 are on paper only.</li></ul></div>
+    <div><h4>AI pipeline, step by step</h4><ol>
+      <li><b>Me:</b> design brief, boss list and every decision.</li>
+      <li><b>Image models:</b> concept sheets for the bosses.</li>
+      <li><b>Agents and Blender:</b> one 3D cat rig rendered and baked to pixel sprites. I chose this over a Wan 2.2 video test that took about 6.5 minutes per clip.</li>
+      <li><b>Props:</b> GPT Image on plain grey with neutral light, then TRELLIS for a raw mesh, then cleanup and decimation in Blender. Raw image-to-3D output is a starting block, not a game asset.</li>
+      <li><b>Claude Code and Codex:</b> Godot code, UI, review. <b>Hermes:</b> boss and move data, research.</li>
+      <li><b>Me:</b> playtests, level layout, recording the cat sounds myself.</li></ol></div>
+  </div>
+
+  <div class="who">
+    <div><h4>Me, by hand</h4><ul><li>All design decisions and playtest feedback</li><li>Level layout</li><li>Recording the cat sounds myself</li></ul></div>
+    <div><h4>Agents and models</h4><ul><li>Claude Code and Codex: gameplay code, UI, review</li><li>Hermes: boss and move data, research, docs</li><li>Image models, TRELLIS, Blender scripts: art route</li></ul></div>
+  </div>
+  <p class="needs"><b>Content this needs</b>Sprite sets for 9 bosses with 2 to 3 forms each, arena kits and props for 9 chapters, neon signage and textures, trailer and boss-reveal teasers, SFX for boss tells, 8-bit and synthwave music per chapter, VFX sprite sheets.</p>
+</div>
+</section>
+
+<section id="milc">
+<div class="wrap">
+  <div class="sh">
+  <h2>3D, environment art and animation</h2>
+  <span class="status">MILC Metaverse, Welt der Wunder, 2023 to 2024, finished commercial product</span>
+  <p class="lead">I was Lead Designer of a 9-person team. I did most of the 3D work myself: environments, hard-surface assets and props.</p>
+  </div>
+  <p>Animation was mostly Unreal Blueprints, plus Blender for hard-surface technical animation. A 3D artist on the team helped with organic modelling, characters, sculpting and some props. The world holds about 52 interactive environments, with video and poster displays, holograms, audio, API-fed 3D stations and branded minigames. I led the move from UE4 to UE5 and rebuilt the project as an open world with World Partition and procedural generation, so the company could sell standardized kits instead of custom quotes. The opening image of this page is from the same world.</p>
+  <div class="g2">
+    <figure><img src="img/milc-2.jpg" width="1920" height="1080" loading="lazy" alt="Film festival theatre interior with gold balconies and seating"><figcaption><span class="tag real">Unreal capture</span>Film-festival theatre: interior modelling and lighting.</figcaption></figure>
+    <figure><img src="img/milc-3.jpg" width="1920" height="1080" loading="lazy" alt="Branded can pyramid activity with a ball"><figcaption><span class="tag real">Unreal capture</span>Can Knock Down: an interactive branded activity.</figcaption></figure>
+  </div>
+  <figure class="full"><img src="img/milc-5.jpg" width="1800" height="483" loading="lazy" alt="Two aerial views of the MILC world, a sandy island with a central tower and a coastal area with high-rise buildings"><figcaption><span class="tag real">Unreal capture</span>The wider world, two views. I redesigned it together with its buildings and interiors.</figcaption></figure>
+  <figure class="full"><img src="img/milc-4.jpg" width="1800" height="505" loading="lazy" alt="Two client spaces built from the modular template, a teal showroom and a white boutique hall"><figcaption><span class="tag real">Unreal capture</span>Two client spaces from the modular catwalk and boutique template.</figcaption></figure>
+</div>
+</section>
+
+<section id="rift-courier">
+<div class="wrap">
+  <div class="sh">
+  <h2>Rift Courier <span class="mono">(formerly Velociball)</span></h2>
+  <span class="status">Unity prototype, placeholder art</span>
+  <p class="lead">An arcade game for a phone held upright. You ride downhill, jump, and time slows in the air so you can aim a shot. It is designed to be simple and fun, and that is a design target I have not yet proven on a phone.</p>
+  </div>
+  <div class="rc3">
+    <figure><img src="img/rift-courier-1.jpg" width="756" height="1344" alt="Concept key art of a rider on a one-wheeled bike leaping off a canyon trail while the sky cracks open into a purple eclipse"><figcaption><span class="tag">Concept direction (AI, Gemini)</span>Key art: the direction of the game.</figcaption></figure>
+    <figure><img src="img/rift-courier-3.jpg" width="886" height="1920" alt="Unity capture of the focus aim moment on a downhill trail with an aim arc and the text LOB LOCKED, RELEASE TO THROW"><figcaption><span class="tag real">Unity capture, placeholder art</span>The slow-motion aim, in the engine today.</figcaption></figure>
+    <figure><img src="img/rift-courier-2.jpg" width="756" height="1344" alt="Concept image of a portrait slow-motion trick moment with glowing hoops and a HUD reading 0.22x SLOW-MO"><figcaption><span class="tag">Concept direction (AI, Gemini)</span>The clip moment, as imagined.</figcaption></figure>
+  </div>
+  <p>The concept art is the direction; the Unity prototype shows a bike because the prototype’s first idea was a bike.</p>
+
+  <h3>Why it suits short clips</h3>
+  <p>The clip moment is the air time: a jump, time slowing to a readable aim, a throw, and a hit or a miss, all inside one short stretch of play. Mobile games have grown on short video. Appfigures ranked Mini Games the number one mobile game by downloads in October 2024, and analysts credit TikTok videos for it. A TikTok trend also revived Merge Fellas in 2025, to about 2.1 million installs at its peak (FoxData).</p>
+  <p>The limits: analysts assert those links, nobody measured them. The CloverPit publisher found Instagram Reels worked best, TikTok next and YouTube Shorts did not perform, and called short-form supporting, not make-or-break. A share-clip button came up in the design chat, and it is not in the plan yet.</p>
+
+  <div class="facts">
+    <div><h4>Core loop</h4><ol>
+      <li><b>Ride</b> downhill and line up a kicker.</li>
+      <li><b>Take off.</b> Time slows (Focus, 2.0 s while aiming).</li>
+      <li><b>Aim and release</b> a ball at a hoop or a goal, with a trick between shots.</li>
+      <li><b>Land</b> into the next turn.</li>
+      <li>You carry 3 balls, which are ammo and health. Running out ends the run: ride again.</li></ol></div>
+    <div><h4>What is unique</h4><ul>
+      <li>Air time slows so a 1 to 2 second jump becomes a nearly turn-based aiming moment.</li>
+      <li>A sports hybrid: hoop and goal shots in the middle of a bike trick.</li>
+      <li>A deterministic simulation: replay is tick-identical at 30, 60 and 120 fps.</li></ul></div>
+    <div><h4>Built today (16 Nov 2026)</h4><ul>
+      <li>Unity 6000.4.7f1, portrait phone build target and a PC build for the portfolio.</li>
+      <li>Tests: 905 core and 1,090 EditMode pass, PlayMode 108 of 110 pass (2 package skips).</li>
+      <li>Feel layer: hit-stop, camera trauma, popups (SWISH, CLEAN), VFX pool and 42 audio clips wired in.</li>
+      <li>My playtest of the first build on 9 Oct: it works but it is very janky. On 16 Nov I called an art reset, because the 3D art is placeholder. Real phone playtests are still open.</li></ul></div>
+    <div><h4>AI pipeline, step by step</h4><ol>
+      <li><b>Me:</b> design direction and decision log. I tried swipe and flick controls and rejected them.</li>
+      <li><b>Gemini:</b> design document and 17 concept images.</li>
+      <li><b>ChatGPT image:</b> concept variants and screen mockups.</li>
+      <li><b>Claude Code and Codex:</b> build the game in turns, with a shared log and commits tagged by developer. <b>Hermes:</b> art and audio research briefs.</li>
+      <li><b>3D:</b> licensed asset packs, remodelled in Blender. No paid 3D generation so far.</li>
+      <li><b>Me:</b> playtests and the art reset call.</li></ol></div>
+  </div>
+  <div class="who">
+    <div><h4>Me, by hand</h4><ul><li>Design direction and decision log</li><li>Rejecting control schemes that felt bad</li><li>Owner playtests and the art reset call</li></ul></div>
+    <div><h4>Agents and models</h4><ul><li>Claude Code and Codex build the game in turns</li><li>Gemini: design document and concept images</li><li>ChatGPT image: concepts and screen mockups</li></ul></div>
+  </div>
+  <p class="needs"><b>Content this needs</b>Key art and store screenshots, mood boards for 5+ biomes, UI icon sets, bike, outfit and ball skins, modular rocks, cliffs, trees, kickers and hoops, 10 bikes, PBR textures and skies per biome, a store trailer, TikTok and Shorts cuts, adaptive music and SFX.</p>
+</div>
+</section>
+
+<section id="soulworth-777">
+<div class="wrap">
+  <div class="sh">
+  <h2>Soulworth 777</h2>
+  <span class="status">Pre-production. Design complete, nothing built, all images are concept art</span>
+  <p class="lead">A pachinko duel roguelike in Godot. Weapons fall through a shared physics board to you or to the boss while you duel below. The research behind it found no hit that mixes real-time ball physics with action timing.</p>
+  </div>
+  <figure class="full"><img src="img/soulworth777-cover.jpg" width="1344" height="756" alt="Title art of Soulworth 777: a tired man in a trench coat holding a glowing flask in a rainy alley, facing a slot-machine monster beside an underground casino"><figcaption><span class="tag">Concept art (AI, Gemini)</span>Title art.</figcaption></figure>
+
+  <h3>The wave is proven</h3>
+  <div class="tw compact">
+  <table>
+    <thead><tr><th>Game</th><th>Release</th><th>Team</th><th>Numbers, as reported</th></tr></thead>
+    <tbody>
+      <tr><td class="k" data-l="Game">Balatro</td><td data-l="Release">Feb 2024</td><td data-l="Team">Solo</td><td data-l="Numbers, as reported">More than 5 million sold by Jan 2025 (official)</td></tr>
+      <tr><td class="k" data-l="Game">CloverPit</td><td data-l="Release">Sep 2025</td><td data-l="Team">Small team, with publisher</td><td data-l="Numbers, as reported">More than 1 million sold by Nov 2025</td></tr>
+      <tr><td class="k" data-l="Game">Slotbound</td><td data-l="Release">12 Nov 2026</td><td data-l="Team">Solo</td><td data-l="Numbers, as reported">Press: 200k sold in 6 days, about $1.33M in week one. Steam: 90% positive of 717 reviews. One month old, with an AI-use controversy.</td></tr>
+      <tr><td class="k" data-l="Game">Ballionaire</td><td data-l="Release">Dec 2024</td><td data-l="Team">newobject, published by Raw Fury</td><td data-l="Numbers, as reported">More than 100k in under 2 weeks (publisher)</td></tr>
+      <tr><td class="k" data-l="Game">Nubby’s Number Factory</td><td data-l="Release">Mar 2025</td><td data-l="Team">Solo</td><td data-l="Numbers, as reported">97.5% positive of about 15.5k English reviews; no sales data found</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="sources">Sources:
+    <a href="https://www.gematsu.com/2025/01/balatro-sales-top-five-million">Gematsu (Balatro)</a>,
+    <a href="https://www.pcgamer.com/games/roguelike/slot-machine-roguelike-cloverpit-sells-1-million-copies-and-its-developer-celebrates-the-payout-by-adding-its-most-requested-feature-yet">PC Gamer (CloverPit)</a>,
+    <a href="https://store.steampowered.com/app/4459590/">Steam (Slotbound)</a>,
+    <a href="https://automaton-media.com/articles/newsjp/20261119-479967/">Automaton (Slotbound)</a>,
+    <a href="https://automaton-media.com/articles/newsjp/20241222-322866/">Automaton (Ballionaire)</a>,
+    <a href="https://steamdb.info/app/3191030">SteamDB (Nubby’s)</a>.
+    Checked 2026-12-11. A few hits carry the wave, and solo-developer success stories are survivor-biased.</p>
+
+  <h3>What this game adds, and what one developer can reach with AI</h3>
+  <p>Slotbound’s solo developer shipped with code almost entirely written by AI and unit art from asset packs, and part of the audience reacted badly to the AI use. My answer is a cohesive, hand-directed look rather than a pile of generations: true pixel art at 640x360 with normal-mapped 2D lights, sprites built from moving parts, samples for audio and agents for code. Steam asks for disclosure of AI-made content that players see or hear, and I will state AI use plainly. All of this is a plan, not a result.</p>
+
+  <figure class="full"><img src="img/soulworth777-1.jpg" width="1344" height="756" loading="lazy" alt="Concept image of a split screen with a pachinko board and a 777 slot machine on top and a duel with a slot-machine monster below"><figcaption><span class="tag">Concept art (AI, Gemini)</span>The shared board above, the duel below.</figcaption></figure>
+
+  <div class="facts">
+    <div><h4>Core loop</h4><ol>
+      <li>The boss’s machines drop weapon balls into a shared pachinko board.</li>
+      <li>Each ball lands with you or with the boss.</li>
+      <li>You duel below in real time: nudge, flippers, parry, dodge, with slow-motion focus moments.</li>
+      <li>A run is 7 pockets plus the House, about 20 to 25 minutes.</li>
+      <li>Soul above 777 at the end of a fight becomes shop money. Below it becomes debt.</li></ol></div>
+    <div><h4>What is unique</h4><ul>
+      <li>777 soul is health, currency and stamina in one number.</li>
+      <li>Every ball goes to you or to the boss, and you pay with life to bend the machine. That answers the genre’s loudest complaint, that luck decides.</li>
+      <li>Board on top, duel below: it reads in one frame.</li></ul></div>
+    <div><h4>Built today</h4><ul>
+      <li>Nothing is built. No Godot project and no code yet.</li>
+      <li>Design bible v2 approved on 10 Dec 2026, and a build plan written.</li>
+      <li>The content plan: 8 bosses, 36 pockets, 24 weapons, 60 cards, 12 boards and 5 rooms.</li>
+      <li>First gate (a playable toy) is not started.</li></ul></div>
+    <div><h4>AI pipeline, step by step</h4><ol>
+      <li><b>Done, Gemini:</b> design blueprint and 13 concept images.</li>
+      <li><b>Done, Claude:</b> director’s review, design bible, build plan, 2 research agents.</li>
+      <li><b>Planned:</b> sprites from moving parts through my sprite pipeline with GPT Image.</li>
+      <li><b>Planned:</b> local normal-map estimation for every lit sprite.</li>
+      <li><b>Planned:</b> sample-based audio, and agents for Godot code.</li></ol></div>
+  </div>
+  <div class="g2">
+    <figure><img src="img/soulworth777-2.jpg" width="1344" height="756" loading="lazy" alt="Concept image of Fever Time with a 777 jackpot, lightning through the pegs and a perfect parry"><figcaption><span class="tag">Concept art (AI, Gemini)</span>Fever: the moment you clip.</figcaption></figure>
+    <div class="who" style="grid-template-columns:1fr;margin:0">
+      <div><h4>Me, by hand</h4><ul><li>The idea and every design decision</li><li>Approval of the design bible</li><li>Final art direction</li></ul></div>
+      <div><h4>Agents and models</h4><ul><li>Gemini: design blueprint and concept images</li><li>Claude: review, design bible, build plan, research</li></ul></div>
+    </div>
+  </div>
+  <p class="needs"><b>Content this needs</b>About 10 drawn poses per Debtor, 8 boss sprite sets from moving parts, 24 weapon and 60 card icons, 12 board layouts, backdrops for 5 rooms, normal and shine maps for every lit sprite, VFX sheets, a trailer and vertical clips of near-miss moments, SFX for balls, pegs and 6 machines, music per boss.</p>
+</div>
+</section>
+
+<section id="noesyn">
+<div class="wrap">
+  <div class="sh">
+  <h2>NoeSyn</h2>
+  <span class="status">Working prototype, in testing, no users yet</span>
+  <p class="lead">A creator tool, not a game. I sketch and talk on a canvas, and an AI collaborator turns it into editable design work on a second surface. It is for the moment when an idea is still messy: you do not have to tidy it before you can see it.</p>
+  </div>
+  <div class="g2">
+    <figure><img src="img/noesyn-capture.jpg" width="1280" height="607" loading="lazy" alt="The Capture screen of NoeSyn with a hand-drawn login screen on the canvas, a board listing the Login and Register screens, and Hold to talk and Build now buttons"><figcaption><span class="tag real">App screenshot</span>Capture: a sketch and a voice note become a draft board. This is an early version.</figcaption></figure>
+    <figure><img src="img/noesyn-produce.jpg" width="1280" height="607" loading="lazy" alt="The Produce screen of NoeSyn with a Login screen and a Register screen as wireframes joined by a dashed flow arrow"><figcaption><span class="tag real">App screenshot</span>Produce: the same screens as wireframes, joined by the flow I described.</figcaption></figure>
+  </div>
+  <div class="facts">
+    <div><h4>Core loop</h4><ol>
+      <li><b>Sketch</b> on the capture canvas.</li>
+      <li><b>Talk</b> while you draw (hold to talk).</li>
+      <li><b>Build now.</b> The AI reads the sketch and the speech and drafts screens, parts and flows, each marked as an AI draft.</li>
+      <li><b>Edit</b> on the production board: wireframe, sketch or branded view, with the screens linked by flows.</li></ol></div>
+    <div><h4>Built today</h4><ul>
+      <li>The capture canvas and the production board, as in the screenshots.</li>
+      <li>The AI step calls the DeepSeek API directly with strict tool calls: 45/45 prompt cases, 10/10 valid on the first eval, about $0.005 per turn.</li>
+      <li>Speech runs in a local helper on the Windows GPU.</li>
+      <li>760+ automated tests.</li></ul></div>
+  </div>
+  <p class="needs"><b>Content this needs</b>Image generation inside the board (icons, illustrations, moodboard images), speech-to-text and text-to-speech, image-to-image from rough sketches, promo video and demo clips. It is also an agent setup in practice: voice in, structured tool calls out. Claude Code builds it, with DeepSeek as the product brain.</p>
+</div>
+
+
+<section id="video">
+<div class="wrap">
+  <div class="sh">
+  <h2>AI video pipeline: animated shorts</h2>
+  <span class="status">Two episodes produced, private and unreleased</span>
+  <p class="lead">I produced two episodes of an animated children’s cartoon. It is real production work, not a test, and I keep it private.</p>
+  </div>
+  <ol class="pipe">
+    <li class="me"><b>1 Me</b>Story and direction</li>
+    <li><b>2 Image models</b>Keyframes that behave like renders of one scene</li>
+    <li><b>3 Wan 2.2</b>Motion in ComfyUI on a local RTX 3090</li>
+    <li><b>4 Interpolation and Suno</b>Frame interpolation between clips, then the music</li>
+    <li class="me"><b>5 Me</b>A strict QC pass before an episode counts as done</li>
+  </ol>
+  <p class="needs"><b>Content this needs</b>Keyframes, image-to-video and music for new episodes.</p>
+</div>
+</section>
+
+<section id="shortfall">
+<div class="wrap">
+  <div class="sh">
+  <h2>Where the models fell short</h2>
+  <p class="lead">Six cases from my own projects. Each says what I asked for, what came back and what I did instead.</p>
+  </div>
+
+  <h3>Quality</h3>
+  <div class="cases">
+    <div class="case"><h4>Garbled text in concept images</h4>
+      <p><b>Asked</b>Neon alley and boss concepts for Glitchy Cats.</p>
+      <p><b>Came back</b>Signs and HUDs with nonsense text, such as “BIOIAR” and “BUTA”, and meaningless HUD numbers.</p>
+      <p><b>Did</b>Rejected three concepts for it, and kept real text in the engine.</p></div>
+    <div class="case"><h4>Raw image-to-3D meshes</h4>
+      <p><b>Asked</b>TRELLIS for game props from concept images.</p>
+      <p><b>Came back</b>Usable raw meshes only from plain grey, neutral-light images, and even those were raw blocks.</p>
+      <p><b>Did</b>Cleanup and decimation in Blender. I treat raw output as a starting block, never a finished asset.</p></div>
+  </div>
+
+  <h3>Controllability</h3>
+  <div class="cases">
+    <div class="case"><h4>The wrong lamp</h4>
+      <p><b>Asked</b>A remodelled work lamp from a reference prompt I wrote.</p>
+      <p><b>Came back</b>A lamp that matched my prompt and failed the first blind check. My prompt described a hanging lamp, and the game uses it hand-held.</p>
+      <p><b>Did</b>Rewrote the brief, and made intake refuse any prop without notes on how the game uses it.</p></div>
+    <div class="case"><h4>Concepts are not a spec</h4>
+      <p><b>Asked</b>A boss concept to serve as the target for the baked 3D cat rig.</p>
+      <p><b>Came back</b>A picture, not a model. The baked sprite overlaps the concept silhouette by only 0.747 (regular form) and 0.659 (frenzy form).</p>
+      <p><b>Did</b>Measured the gap with a silhouette overlay instead of judging by eye, and treat concepts as direction, not as specification.</p></div>
+  </div>
+
+  <h3>Pipeline fit</h3>
+  <div class="cases">
+    <div class="case"><h4>Video as a sprite source</h4>
+      <p><b>Asked</b>Wan 2.2 to animate the cat for sprite sheets.</p>
+      <p><b>Came back</b>About 6.5 minutes per clip, and I rated it good for a test.</p>
+      <p><b>Did</b>One 3D cat rig rendered and baked to pixel sprites in Blender. It gave cleaner, repeatable frames.</p></div>
+    <div class="case"><h4>Generated music stems</h4>
+      <p><b>Asked</b>ACE-Step for music stems for Glitchy Cats.</p>
+      <p><b>Came back</b>Stems that did not hold up in the game.</p>
+      <p><b>Did</b>Temporary 8-bit chiptune now. I plan 8-bit and synthwave music made for the game, plus my own recorded cat sounds.</p></div>
+  </div>
+</div>
+</section>
+
+<section id="how">
+<div class="wrap">
+  <div class="sh">
+  <h2>How I work</h2>
+  <p>This is the pipeline I run today. Each step names who does it.</p>
+  </div>
+  <div class="keep"><ol class="flow">
+    <li class="me"><b>1 Me</b>Design bible and decisions</li>
+    <li><b>2 Image models</b>Concept images</li>
+    <li><b>3 Models</b>Image to 3D, or a code-built model</li>
+    <li class="me"><b>4 Me + scripts</b>Blender cleanup and numeric checks</li>
+    <li><b>5 Engine</b>Godot, Unity or Unreal</li>
+    <li class="me"><b>6 Me</b>Playtests</li>
+    <li class="me"><b>7 Me</b>Back to design</li>
+  </ol>
+  <div class="bar"><b>Throughout:</b> coding agents write the code. I review it and finish by hand.</div></div>
+
+
+</div>
+</section>
+
+<section id="studio">
+<div class="wrap">
+  <div class="sh">
+  <h2>Studio work</h2>
+  </div>
+  <ul class="shipped">
+    <li><b><a href="https://steppenvvolf.github.io/work/ac-nexus-vr/">Assassin’s Creed Nexus VR</a></b>Shipped. 4 missions, 2 owned end to end</li>
+    <li><b><a href="https://steppenvvolf.github.io/work/riders-republic/">Riders Republic</a></b>Shipped. 11 stunt challenges, 45 landmarks</li>
+    <li><b><a href="https://steppenvvolf.github.io/work/steep/">Steep</a></b>Shipped. Development tester</li>
+    <li><b><a href="https://steppenvvolf.github.io/work/tetris-playstudios/">Tetris Story</a></b>Live mobile game. Technical artist, asset pipeline</li>
+    <li><b><a href="https://steppenvvolf.github.io/work/milc-environments/">MILC Metaverse</a></b>Finished commercial product. About 52 environments, shown above</li>
+    <li><b><a href="https://steppenvvolf.github.io/work/tales-edge/">Tale’s Edge (in development)</a></b>100+ validation maps, 4 public playable builds</li>
+  </ul>
+  <p><a class="btn big" href="https://steppenvvolf.github.io/game-level-design/">More about my studio work</a></p>
+</div>
+</section>
+
+</main>
+
+<footer class="sitefoot"><div class="wrap">
+  <ul class="row"><li><a href="mailto:stefans.malinovic@gmail.com">stefans.malinovic@gmail.com</a></li><li><a href="https://www.linkedin.com/in/stefan-malinovic-91702b163">LinkedIn</a></li><li><a href="https://steppenvvolf.github.io/game-level-design/">Game and level design portfolio</a></li></ul>
+  <p>Based in Belgrade, remote preferred, open to relocation.</p>
+</div></footer>
+</body>
+</html>

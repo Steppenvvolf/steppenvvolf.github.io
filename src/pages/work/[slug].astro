@@ -1,5 +1,6 @@
 ---
 import WorkLabels from '../../components/WorkLabels.astro';
+import AIStamp from '../../components/AIStamp.astro';
 import type { GetStaticPaths } from 'astro';
 import { Image } from 'astro:assets';
 import Layout from '../../layouts/Layout.astro';
@@ -42,6 +43,7 @@ const evidenceLabel: Record<string, string> = {
         {departments.slice(0, 1).map((d) => <li><a href={d.path}>{d.label}</a></li>)}
       </ul>
       <WorkLabels labels={project.data.labels} />
+      {project.data.aiDevelopment && <AIStamp onInk />}
       <h1>{project.data.title}</h1>
       <p class="one-line">{project.data.oneLine}</p>
       <div class="case-cover panel" style={`view-transition-name: cover-${slug}`}>
@@ -97,6 +99,18 @@ const evidenceLabel: Record<string, string> = {
         <ol></ol>
       </nav>
       <Content components={caseComponents} />
+      {
+        project.data.aiDevelopment && (
+          <section class="how-built" aria-labelledby="how-built-title">
+            <h2 id="how-built-title">How these are built</h2>
+            <p>More on the pipeline behind my AI Development projects.</p>
+            <ul class="links">
+              <li><a class="btn btn--quiet" href="/ai-native-game-dev/">AI-native game development</a></li>
+              <li><a class="btn btn--quiet" href="/ai-native-game-dev/devkit/">Devkit: Harness and Factory</a></li>
+            </ul>
+          </section>
+        )
+      }
     </div>
   </div>
   {

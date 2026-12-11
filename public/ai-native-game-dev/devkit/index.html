@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devkit: Harness and Factory | Stefan Malinović</title>
+<meta name="description" content="Devkit: how a game developer assembled an agent harness and one 3D asset factory line from available AI tools, with every tool, licence and number named.">
+<meta name="robots" content="noindex">
+<style>
+@font-face{font-family:'Anton';src:url('../fonts/anton.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Inter Variable';src:url('../fonts/inter-latin.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'JetBrains Mono Variable';src:url('../fonts/jetbrains-mono.woff2') format('woff2');font-weight:100 800;font-display:swap}
+
+:root{
+  --ink:#131211; --ink-2:#1d1b19; --ink-3:#0b0a09;
+  --cream:#f0e7d5; --paper-2:#e6d9bf; --body:#cfc5b4; --muted:#a39a8b;
+  --gold:#f2ca46; --red:#b83525; --red-deep:#8f2619; --red-text:#ee5a44;
+  --line:rgb(240 231 213 / .18);
+  --font-display:'Anton',Impact,'Arial Narrow Bold','Haettenschweiler',sans-serif;
+  --font-body:'Inter Variable','Inter',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --font-mono:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,'SF Mono','Cascadia Mono',Consolas,monospace;
+  --max:1100px;
+}
+*{box-sizing:border-box}
+html{background:var(--ink);color:var(--body);font-family:var(--font-body);font-size:17px;line-height:1.6;-webkit-text-size-adjust:100%}
+body{margin:0;background:
+  radial-gradient(rgb(240 231 213 / .07) 1px,transparent 1.2px) 0 0/14px 14px, var(--ink)}
+a{color:var(--gold);text-underline-offset:3px}
+a:hover{color:var(--cream)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 1.25rem}
+h1,h2,h3{font-family:var(--font-display);font-weight:400;color:var(--cream);line-height:1.04;letter-spacing:.01em;margin:0}
+h1{font-size:clamp(2.6rem,1.4rem + 6vw,5.6rem);text-transform:uppercase;max-width:15ch}
+h2{font-size:clamp(1.9rem,1.3rem + 2.4vw,3rem);text-transform:uppercase;margin-bottom:.5rem}
+h3{font-size:1.35rem;letter-spacing:.02em;margin-bottom:.4rem}
+p{margin:.6rem 0;max-width:68ch}
+code,.mono{font-family:var(--font-mono);font-size:.86em;color:var(--cream)}
+header.top{padding:4.5rem 0 3rem;border-bottom:4px solid var(--red)}
+.lede{font-size:1.2rem;color:var(--cream);max-width:58ch;margin-top:1.4rem}
+.byline{margin-top:1.6rem;color:var(--muted);font-size:.95rem}
+.byline strong{color:var(--cream)}
+section{padding:3.5rem 0;border-bottom:1px solid var(--line)}
+.kicker{color:var(--muted);max-width:68ch;margin-bottom:1.5rem}
+.sup{font-size:.7em;vertical-align:super;line-height:0}
+.src{font-family:var(--font-mono);font-size:.68rem;color:var(--muted);border-bottom:1px dotted var(--muted);cursor:help;text-decoration:none;margin-left:.15em}
+.src:hover{color:var(--gold)}
+/* ladder */
+.ladder{list-style:none;margin:1.5rem 0 0;padding:0;display:grid;gap:.7rem;counter-reset:rung}
+.ladder li{display:grid;grid-template-columns:3.2rem 1fr;gap:1rem;align-items:start;background:var(--ink-2);border:2px solid var(--line);padding:.9rem 1.1rem;box-shadow:4px 4px 0 var(--ink-3)}
+.ladder li::before{counter-increment:rung;content:counter(rung);font-family:var(--font-display);font-size:2.2rem;color:var(--muted);line-height:1}
+.ladder li.reached{border-color:var(--gold)}
+.ladder li.reached::before{color:var(--gold)}
+.ladder li.part{border-color:var(--red-text);border-style:dashed}
+.ladder li.part::before{color:var(--red-text)}
+.ladder b{color:var(--cream);font-size:1.05rem}
+.tag{display:inline-block;font-size:.8rem;padding:.05rem .5rem;border:1px solid currentColor;margin-left:.4rem;font-weight:600}
+.tag.yes{color:var(--gold)} .tag.part{color:var(--red-text)}
+/* diagram */
+.diagram{overflow-x:auto;border:2px solid var(--line);background:var(--ink-2);padding:.6rem}
+.diagram svg{display:block;min-width:760px;width:100%;height:auto}
+.diagram text{font-family:var(--font-body)}
+/* cards / tables */
+.cards{display:grid;gap:1.1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}
+.card{background:var(--ink-2);border:2px solid var(--line);border-top:5px solid var(--red);padding:1.1rem 1.2rem;box-shadow:5px 5px 0 var(--ink-3)}
+.card dl{margin:.6rem 0 0;display:grid;grid-template-columns:6.5rem 1fr;gap:.35rem .9rem;font-size:.95rem}
+.card dt{color:var(--muted);font-weight:600}
+.card dd{margin:0}
+.own,.adapted,.third{display:inline-block;font-size:.78rem;font-weight:700;padding:0 .45rem;margin-right:.3rem;border:1px solid}
+.own{color:var(--gold)} .adapted{color:var(--cream)} .third{color:var(--red-text)}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:.55rem .7rem;border-bottom:1px solid var(--line)}
+th{color:var(--cream);font-weight:700;border-bottom:2px solid var(--gold);white-space:nowrap}
+caption{text-align:left;color:var(--muted);padding:.4rem 0;font-size:.9rem}
+.two{display:grid;gap:1.2rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.list{background:var(--ink-2);border:2px solid var(--line);padding:1rem 1.2rem}
+.list.code{border-top:5px solid var(--gold)} .list.text{border-top:5px solid var(--red-text)}
+.list ol,.list ul{margin:.5rem 0 0;padding-left:1.3rem}
+.list li{margin:.5rem 0}
+.callout{border-left:5px solid var(--gold);background:var(--ink-2);padding:.8rem 1.1rem;margin:1.4rem 0;max-width:72ch;color:var(--cream)}
+/* stations */
+.stations{list-style:none;margin:1.3rem 0;padding:0;display:grid;gap:.9rem;grid-template-columns:repeat(4,1fr);counter-reset:st}
+.stations li{position:relative;background:var(--ink-2);border:2px solid var(--line);border-top:5px solid var(--gold);padding:.8rem .9rem 1rem;font-size:.88rem;counter-increment:st}
+.stations li::before{content:counter(st);position:absolute;top:-1.1rem;right:.6rem;font-family:var(--font-display);font-size:1.7rem;color:var(--gold)}
+.stations h3{font-size:1.15rem;text-transform:uppercase}
+.stations .k{color:var(--muted);display:block;font-weight:600;margin-top:.45rem}
+.stations li:not(:nth-child(4n))::after{content:"";position:absolute;right:-.9rem;top:2.2rem;width:.9rem;height:3px;background:var(--gold)}
+.pilot td.pass{color:var(--gold);font-weight:700} .pilot td.miss{color:var(--red-text);font-weight:700}
+/* pending */
+.pending{border:3px dashed var(--red-text);padding:1.2rem;margin:1.5rem 0;background:rgb(184 53 37 / .08)}
+.pending .badge{display:inline-block;background:var(--red-text);color:var(--ink-3);font-weight:800;padding:.1rem .6rem;margin-bottom:.6rem}
+.slots{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));margin-top:1rem}
+.slot{margin:0}
+.slot .frame{position:relative;aspect-ratio:4/3;background:repeating-linear-gradient(45deg,var(--ink-2) 0 12px,var(--ink) 12px 24px);border:2px dashed var(--muted);display:grid;place-items:center;text-align:center;color:var(--muted);font-size:.9rem;overflow:hidden}
+.slot .frame span{padding:.5rem}
+.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--ink-3)}
+.slot figcaption{font-size:.85rem;color:var(--muted);margin-top:.3rem}
+.empty td{height:2.4rem;color:var(--muted)}
+/* steps */
+.steps{counter-reset:step;list-style:none;padding:0;margin:1rem 0 0;display:grid;gap:1rem}
+.steps>li{counter-increment:step;display:grid;grid-template-columns:3rem 1fr;gap:1rem;background:var(--ink-2);border:2px solid var(--line);padding:1rem 1.2rem}
+.steps>li::before{content:counter(step);font-family:var(--font-display);font-size:2.4rem;color:var(--gold);line-height:1}
+.steps h3{font-size:1.2rem}
+.steps p{margin:.3rem 0}
+.sources ol{columns:2;column-gap:2rem;font-size:.85rem;color:var(--muted)}
+.sources li{break-inside:avoid;margin-bottom:.35rem}
+footer{padding:2.5rem 0 4rem;color:var(--muted);font-size:.9rem}
+@media (max-width:980px){
+  .stations{grid-template-columns:repeat(2,1fr)}
+  .stations li::after{display:none}
+  .sources ol{columns:1}
+}
+@media (max-width:560px){
+  html{font-size:16px}
+  header.top{padding-top:2.5rem}
+  .stations{grid-template-columns:1fr}
+  .card dl{grid-template-columns:1fr;gap:.1rem}
+  .card dt{margin-top:.5rem}
+  .ladder li{grid-template-columns:2.2rem 1fr}
+  .steps>li{grid-template-columns:2.2rem 1fr}
+}
+@media print{
+  html,body{background:#fff!important;color:#111!important;font-size:11pt}
+  h1,h2,h3,.lede,.byline strong,code,.mono,th,b,.callout{color:#000!important}
+  a{color:#000}
+  section{break-inside:avoid-page;padding:1.2rem 0;border-color:#bbb}
+  .card,.list,.ladder li,.stations li,.steps>li,.diagram,.callout{background:#fff!important;border-color:#777!important;box-shadow:none!important}
+  .pending{background:#fff;border-color:#777}
+  .tag,.own,.adapted,.third{color:#000!important}
+  .diagram{overflow:visible}.diagram svg{min-width:0}
+  .diagram svg *{fill-opacity:1}
+  .stations li::before,.ladder li::before,.steps>li::before{color:#555!important}
+  .muted,.kicker,.byline,.src,.slot figcaption,.sources ol{color:#444!important}
+}
+
+/* shared top bar and footer (same on both pages) */
+.topbar{background:var(--ink-3);border-bottom:2px solid var(--cream)}
+.topbar .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem 1.5rem;padding-top:.6rem;padding-bottom:.6rem}
+.topbar .name{font-family:var(--font-display);font-size:1.25rem;letter-spacing:.04em;text-transform:uppercase;color:var(--cream);text-decoration:none}
+.topbar ul{display:flex;flex-wrap:wrap;gap:.3rem 1.3rem;list-style:none;margin:0;padding:0}
+.topbar ul a{font-family:var(--font-mono);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-decoration:none;padding:.2rem 0;border-bottom:2px solid transparent}
+.topbar ul a:hover{color:var(--cream)}
+.topbar ul a[aria-current="page"]{color:var(--gold);border-bottom-color:var(--gold)}
+.topbar .name:hover{color:var(--gold)}
+.backlink{font-family:var(--font-mono);font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;margin:0 0 1rem}
+.sitefoot{border-top:3px solid var(--cream);margin-top:3rem;padding:1.6rem 0 2.4rem;background:var(--ink-3);color:var(--muted);font-size:.9rem}
+.sitefoot .row{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;align-items:center;margin:0 0 .8rem;padding:0;list-style:none}
+.sitefoot .row a{color:var(--cream)}
+.sitefoot p{max-width:none;margin:.4rem 0 0}
+@media print{.topbar{display:none}}
+.eyebrow{font-family:var(--font-mono);color:var(--red-text);font-size:.9rem;text-transform:uppercase;letter-spacing:.08em;margin:0 0 .6rem}
+.subtitle{font-family:var(--font-display);text-transform:uppercase;font-size:clamp(1.3rem,1rem + 1.6vw,2rem);color:var(--gold);margin:.9rem 0 0;line-height:1.1;letter-spacing:.02em}
+</style>
+</head>
+<body>
+<nav class="topbar" aria-label="Site"><div class="wrap"><a class="name" href="https://steppenvvolf.github.io/">Stefan Malinović</a><ul><li><a href="../">AI-native game development</a></li><li><a href="./" aria-current="page">Devkit</a></li><li><a href="https://steppenvvolf.github.io/game-level-design/">Game and level design</a></li></ul></div></nav>
+
+<header class="top">
+  <div class="wrap">
+    <p class="backlink"><a href="../">Back to the portfolio</a></p>
+    <h1>Devkit: Harness and Factory</h1>
+    <p class="subtitle">A game-dev workshop built from AI agents</p>
+    <p class="lede">My own setup on my main workstation: three coding agents share one tool registry, one source-of-truth repository and a set of written and coded gates, and one 3D asset line runs inside it. Every part below is named, with its licence and its source, so you can build the same.</p>
+    <p class="byline">Designed and built by <strong>Stefan Malinović</strong>, game developer (game and level design, 3D environment art) who builds with AI agents. December 2026.</p>
+  </div>
+</header>
+
+<main id="main-content">
+<section id="ladder">
+  <div class="wrap">
+    <h2>Where it sits</h2>
+    <p class="kicker">"Using AI" covers very different things. This is the ladder I use to say which one I mean.</p>
+    <ol class="ladder">
+      <li class="reached"><div><b>AI-assisted development</b><span class="tag yes">reached</span><br>An assistant that completes or explains code in an editor.</div></li>
+      <li class="reached"><div><b>Agentic development environment</b><span class="tag yes">reached</span><br>Agents that read the repository, run commands, call tools and edit files, with my review.</div></li>
+      <li class="reached"><div><b>Harness</b><span class="tag yes">reached, for game dev</span><br>The environment around the agents is designed: context, tools, guardrails, feedback loops, orchestration, memory. Only the game-dev core of the repository is described here.</div></li>
+      <li class="part"><div><b>Factory</b><span class="tag part">one line, not a studio</span><br>A fixed line with stations, written pass rules, independent judges and a run log. Exactly one exists (<code>garage-remodel</code>, 3D props for one web game). Its pilot and two garage props have run through it; both props passed all eight stations, one of them on its second round. It is not a studio and it does not run unattended.</div></li>
+    </ol>
+    <p>I did not write most of the underlying software. The agents, engines, bridges and several skill packs are other people's work and are credited where they appear. What is mine is the selection, the wiring between them, the gates, the factory design, and the parts marked "own".</p>
+  </div>
+</section>
+
+<section id="architecture">
+  <div class="wrap">
+    <h2>Architecture</h2>
+    <p class="kicker">Agents on top, harness layers in the middle, engines and tools below. The factory line sits beside them and uses the same agents and the same Blender bridge.</p>
+    <div class="diagram">
+<svg viewBox="0 0 980 600" role="img" aria-labelledby="dg-t dg-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="dg-t">Architecture of the game-dev harness and the factory line</title>
+  <desc id="dg-d">Three agents, Claude Code, Codex and Hermes, sit on top. Below them, six harness layers: Context, Tools through one MCP registry, Guardrails, Feedback loops, Orchestration and Memory. Below that, the engines and tools: Unreal 5.8, Godot, Unity and Blender. To the right, the factory line with eight stations from intake to owner, which uses the agents and the Blender tools.</desc>
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f2ca46"/></marker></defs>
+  <rect x="0" y="0" width="980" height="600" fill="#1d1b19"/>
+  <!-- agents -->
+  <text x="20" y="28" fill="#a39a8b" font-size="14" font-weight="700">AGENTS</text>
+  <g font-size="17" font-weight="700" fill="#f0e7d5" text-anchor="middle">
+    <rect x="20" y="38" width="190" height="56" fill="#131211" stroke="#f2ca46" stroke-width="3"/><text x="115" y="72">Claude Code</text>
+    <rect x="225" y="38" width="190" height="56" fill="#131211" stroke="#f2ca46" stroke-width="3"/><text x="320" y="72">Codex</text>
+    <rect x="430" y="38" width="190" height="56" fill="#131211" stroke="#f2ca46" stroke-width="3"/><text x="525" y="72">Hermes</text>
+  </g>
+  <g stroke="#f2ca46" stroke-width="2.5" marker-end="url(#ar)"><path d="M115 94V128"/><path d="M320 94V128"/><path d="M525 94V128"/></g>
+  <!-- harness -->
+  <text x="20" y="150" fill="#a39a8b" font-size="14" font-weight="700">HARNESS (one repository, my devkit)</text>
+  <rect x="20" y="158" width="600" height="262" fill="#131211" stroke="#b83525" stroke-width="3"/>
+  <g font-size="15" fill="#f0e7d5">
+    <rect x="34" y="172" width="270" height="68" fill="#1d1b19" stroke="#f0e7d5" stroke-opacity=".35"/><text x="46" y="196" font-weight="700">Context</text><text x="46" y="218" fill="#cfc5b4" font-size="13">skills, agent roles, generated map</text>
+    <rect x="320" y="172" width="286" height="68" fill="#1d1b19" stroke="#f2ca46" stroke-width="2.5"/><text x="332" y="196" font-weight="700">Tools</text><text x="332" y="218" fill="#cfc5b4" font-size="13">one registry, 13 servers, 5 configs</text>
+    <rect x="34" y="254" width="270" height="68" fill="#1d1b19" stroke="#f0e7d5" stroke-opacity=".35"/><text x="46" y="278" font-weight="700">Guardrails</text><text x="46" y="300" fill="#cfc5b4" font-size="13">hooks, safety gate, quiet hours, ratchet</text>
+    <rect x="320" y="254" width="286" height="68" fill="#1d1b19" stroke="#f0e7d5" stroke-opacity=".35"/><text x="332" y="278" font-weight="700">Feedback loops</text><text x="332" y="300" fill="#cfc5b4" font-size="13">read-back, live suite, doctor, silhouette</text>
+    <rect x="34" y="336" width="270" height="68" fill="#1d1b19" stroke="#f0e7d5" stroke-opacity=".35"/><text x="46" y="360" font-weight="700">Orchestration</text><text x="46" y="382" fill="#cfc5b4" font-size="13">lead, builders, fresh judges, task ledger</text>
+    <rect x="320" y="336" width="286" height="68" fill="#1d1b19" stroke="#f0e7d5" stroke-opacity=".35"/><text x="332" y="360" font-weight="700">Memory</text><text x="332" y="382" fill="#cfc5b4" font-size="13">notes vault, semantic search, backups</text>
+  </g>
+  <g stroke="#f2ca46" stroke-width="2.5" marker-end="url(#ar)"><path d="M320 420V454"/></g>
+  <!-- engines -->
+  <text x="20" y="476" fill="#a39a8b" font-size="14" font-weight="700">ENGINES AND TOOLS (each through its own MCP bridge)</text>
+  <g font-size="16" font-weight="700" fill="#f0e7d5" text-anchor="middle">
+    <rect x="20" y="486" width="140" height="56" fill="#131211" stroke="#f0e7d5" stroke-opacity=".5" stroke-width="2"/><text x="90" y="520">Unreal 5.8</text>
+    <rect x="172" y="486" width="140" height="56" fill="#131211" stroke="#f0e7d5" stroke-opacity=".5" stroke-width="2"/><text x="242" y="520">Godot</text>
+    <rect x="324" y="486" width="140" height="56" fill="#131211" stroke="#f0e7d5" stroke-opacity=".5" stroke-width="2"/><text x="394" y="520">Unity</text>
+    <rect x="476" y="486" width="144" height="56" fill="#131211" stroke="#f2ca46" stroke-width="3"/><text x="548" y="520">Blender</text>
+  </g>
+  <text x="20" y="578" fill="#a39a8b" font-size="13">Gold outline: the parts the factory line touches.</text>
+  <!-- factory -->
+  <text x="660" y="28" fill="#a39a8b" font-size="14" font-weight="700">FACTORY LINE, garage-remodel</text>
+  <rect x="660" y="38" width="300" height="504" fill="#131211" stroke="#f2ca46" stroke-width="3" stroke-dasharray="8 5"/>
+  <g font-size="15" fill="#f0e7d5">
+    <g id="st">
+    <text x="680" y="76"><tspan font-weight="700">1 intake</tspan><tspan fill="#cfc5b4" font-size="13">  source and contract</tspan></text>
+    <text x="680" y="126"><tspan font-weight="700">2 refs</tspan><tspan fill="#cfc5b4" font-size="13">  references checked</tspan></text>
+    <text x="680" y="176"><tspan font-weight="700">3 build</tspan><tspan fill="#cfc5b4" font-size="13">  assembly, silhouette</tspan></text>
+    <text x="680" y="226"><tspan font-weight="700">4 doctor</tspan><tspan fill="#cfc5b4" font-size="13">  geometry and UVs</tspan></text>
+    <text x="680" y="276"><tspan font-weight="700">5 judges</tspan><tspan fill="#cfc5b4" font-size="13">  two vendors</tspan></text>
+    <text x="680" y="326"><tspan font-weight="700">6 export</tspan><tspan fill="#cfc5b4" font-size="13">  strict read-back</tspan></text>
+    <text x="680" y="376"><tspan font-weight="700">7 delivery</tspan><tspan fill="#cfc5b4" font-size="13">  install, typecheck</tspan></text>
+    <text x="680" y="426"><tspan font-weight="700">8 owner</tspan><tspan fill="#cfc5b4" font-size="13">  the last gate</tspan></text>
+    </g>
+  </g>
+  <g stroke="#f2ca46" stroke-width="2.5" marker-end="url(#ar)">
+    <path d="M670 86V104"/><path d="M670 136V154"/><path d="M670 186V204"/><path d="M670 236V254"/><path d="M670 286V304"/><path d="M670 336V354"/><path d="M670 386V404"/>
+  </g>
+  <text x="680" y="480" fill="#cfc5b4" font-size="13">Reads evidence files only.</text>
+  <text x="680" y="500" fill="#cfc5b4" font-size="13">Missing evidence is MISSING,</text>
+  <text x="680" y="520" fill="#cfc5b4" font-size="13">never a pass.</text>
+  <!-- link from blender to factory, and agents to factory -->
+  <path d="M620 514H640V460H660" fill="none" stroke="#f2ca46" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+  <path d="M620 66H640V90H660" fill="none" stroke="#f2ca46" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+</svg>
+    </div>
+    <p class="muted" style="color:var(--muted);font-size:.9rem">On a narrow screen the diagram scrolls sideways instead of shrinking.</p>
+  </div>
+</section>
+
+<section id="harness">
+  <div class="wrap">
+    <h2>The harness, part by part</h2>
+    <p class="kicker">Each layer: what it does, what is in it, the proof, and who made it. Badges: <span class="own">own</span> written here, <span class="adapted">adapted</span> third-party base with local changes, <span class="third">third-party</span> used as published. The small codes (F1, F2 ...) are rows of the verified facts table; hover for the source, full list at the end.</p>
+    <div class="cards">
+
+      <article class="card" id="l-context">
+        <h3>Context</h3>
+        <p>What an agent knows before it acts: skills, role definitions, and a generated map so it picks the right tool.</p>
+        <dl>
+          <dt>In it</dt><dd>Skills for Unreal, Godot, Unity, Blender and game design. A generated <code>DEVKIT-MAP.md</code>. Studio role agents. A game-dev router with a library of task cards. Game-project templates with an <code>AGENTS.md</code>.</dd>
+          <dt>Proof</dt><dd>The map lists 435 components<a class="src" href="#facts" title="FACTS row 28: header of DEVKIT-MAP.md; devkit-map.json by kind">F28</a>. That count covers the whole devkit, not only game dev.</dd>
+          <dt>Made by</dt><dd><span class="third">third-party</span> 48 studio role agents, MIT, "Claude Code Game Studios" by Donchitos<a class="src" href="#facts" title="FACTS row 29: claude/game-studios/LICENSE">F29</a>. <span class="third">third-party</span> router with 79 task cards, Apache-2.0, from <code>gamedev-skills/awesome-gamedev-agent-skills</code><a class="src" href="#facts" title="FACTS row 31: claude/skills/_THIRD_PARTY_GAMEDEV.md">F31</a>. <span class="adapted">adapted</span> <code>blender-by-parts</code>, MIT, from <code>cth9191/blender-to-web</code>, with 24 local commits<a class="src" href="#facts" title="FACTS row 31: git log of claude/skills/blender-by-parts">F31</a>. <span class="own">own</span> the map generator and the engine skills.</dd>
+        </dl>
+      </article>
+
+      <article class="card" id="l-tools">
+        <h3>Tools, through one MCP registry</h3>
+        <p>MCP is the protocol agents use to call tools. One list of servers is written once and rendered into every agent's own config file, so the three agents cannot drift apart.</p>
+        <dl>
+          <dt>In it</dt><dd>13 server entries<a class="src" href="#facts" title="FACTS row 14: ls mcp/registry.d/*.yaml">F14</a>, rendered into 5 config files in 3 formats (JSON, TOML, YAML) for Claude, Codex and Hermes<a class="src" href="#facts" title="FACTS row 15: tools/mcp-registry/apply.py">F15</a>. The renderer is dry-run by default and only writes with <code>--apply</code>. 11 tests collected<a class="src" href="#facts" title="FACTS row 16: pytest --collect-only">F16</a>.</dd>
+          <dt>Engine bridges</dt><dd>Unreal: a custom MCP built out of different MCPs available online and Epic's own MCP, 206 tools<a class="src" href="#facts" title="FACTS row 1">F1</a>. Godot: 47 tools<a class="src" href="#facts" title="FACTS row 9: registry godot-ai.yaml, recorded 2026-10-03">F9</a>. Unity: 160 tools<a class="src" href="#facts" title="FACTS row 10: registry unity-cli.yaml, recorded 2026-10-05, not re-measured">F10</a>. Blender: 16 tools, 66 offline tests<a class="src" href="#facts" title="FACTS rows 11 and 12">F11, F12</a>.</dd>
+          <dt>Made by</dt><dd><span class="own">own</span> the registry renderer and the Blender bridge (loopback only, offline by default). <span class="adapted">adapted</span> the Unreal MCP: a custom build out of different MCPs available online and Epic's own MCP. <span class="third">third-party</span> Godot bridge <code>hi-godot/godot-ai</code> v4.4.2, MIT, pinned, telemetry off. <span class="third">third-party</span> Unity bridge: Unity's own <code>unity mcp</code> command line tool, vendor terms. Engines: Unreal under Epic's licence, Godot under MIT, Unity under Unity's terms, Blender under the GPL.</dd>
+        </dl>
+      </article>
+
+      <article class="card" id="l-guard">
+        <h3>Guardrails</h3>
+        <p>What stops an agent from doing damage or skipping a check. Split honestly into coded and written in the next section.</p>
+        <dl>
+          <dt>In it</dt><dd>Five hook files, a write-mode gate on the Unreal MCP, quiet hours and a GPU lock on the Blender runner, a postcondition ratchet.</dd>
+          <dt>Proof</dt><dd>The ratchet audit prints 140 mutating tools, 130 verified, 10 exempt with a written reason, 0 unverified<a class="src" href="#facts" title="FACTS row 4: ran audit_postconditions.py on 2026-12-11">F4</a>. The one hook with a self-test has 36 cases<a class="src" href="#facts" title="FACTS row 18: test_rtk_safe.sh, counted statically, not run">F18</a>.</dd>
+          <dt>Made by</dt><dd><span class="own">own</span> the gates and hook wrappers. <span class="third">third-party</span> the command-rewriting tool the read-only hook wraps (RTK).</dd>
+        </dl>
+      </article>
+
+      <article class="card" id="l-feedback">
+        <h3>Feedback loops</h3>
+        <p>An agent should find out it was wrong from the system, not from me. Every mutating action reads the result back.</p>
+        <dl>
+          <dt>In it</dt><dd>Live regression against a running Unreal editor. Read-back after every write. For 3D: assembly check, silhouette score, the asset doctor (face direction, scale, geometry, UVs), strict export read-back.</dd>
+          <dt>Proof</dt><dd>Latest recorded live suite: 119 pass, 0 fail, 510 tool calls in 348.5 s, run 2026-10-05<a class="src" href="#facts" title="FACTS rows 2 and 3: live_suite_20261005_212619.json. The logs folder is gitignored, so the file exists only on this PC. Earlier runs the same day had a failure before the final green.">F2, F3</a>. It needs a running editor and is not part of any unit test run. 78 unit tests collected for the Blender build method<a class="src" href="#facts" title="FACTS row 24: pytest --collect-only, collected is not passing">F24</a>.</dd>
+          <dt>Made by</dt><dd><span class="own">own</span> the Unreal suite, the ratchet, the factory checks. <span class="adapted">adapted</span> the Blender build method and its checks.</dd>
+        </dl>
+      </article>
+
+      <article class="card" id="l-orch">
+        <h3>Orchestration</h3>
+        <p>Who does what. A lead plans and checks and never models. One builder owns one file. Checkers and judges are fresh agents that built nothing.</p>
+        <dl>
+          <dt>In it</dt><dd>A role table that maps jobs to models: hard sections to the strongest model, ordinary sections to a cheaper one, inspectors and judges fresh, an outside judge from another vendor on disagreement, arithmetic and research to Hermes<a class="src" href="#facts" title="FACTS row 26: references/models.md in blender-by-parts">F26</a>. A task ledger for work shared between agents and PCs.</dd>
+          <dt>Proof</dt><dd>The pilot below: 3 builders, 3 materials agents, 1 build inspector and 5 fidelity judges on one object<a class="src" href="#facts" title="FACTS row 34: pilot HANDOVER.md and BUILD-LOG.md">F34</a>. The routing itself is a table the lead follows. No code checks which model ran which job<a class="src" href="#facts" title="FACTS guardrail list item 19: model routing is text only">G19</a>.</dd>
+          <dt>Made by</dt><dd><span class="adapted">adapted</span> the method from <code>blender-to-web</code> (MIT). <span class="own">own</span> the role table, ledger and routing.</dd>
+        </dl>
+      </article>
+
+      <article class="card" id="l-memory">
+        <h3>Memory</h3>
+        <p>What survives between sessions: a notes vault, a semantic search index over it, and backups that are tested by restoring them.</p>
+        <dl>
+          <dt>In it</dt><dd>A short index loaded every session, a larger vault behind it, a semantic search server (MemPalace). Backup jobs with a monthly restore drill.</dd>
+          <dt>Proof</dt><dd>Latest restore drill 2026-12-06 passed: search index intact with 108,289 entries and a real search on the restored copy, the vault restored (911 of 912 files, one-file gap unexplained in the record), 515 transcripts present<a class="src" href="#facts" title="FACTS row 32: restore-drill.json, record of 2026-12-06">F32</a>.</dd>
+          <dt>Made by</dt><dd><span class="third">third-party</span> MemPalace (licence not checked for this document). <span class="own">own</span> the backup and restore scripts and the vault layout. The vault content is private and not shown.</dd>
+        </dl>
+      </article>
+    </div>
+
+    <div class="tablewrap" style="margin-top:2rem">
+      <table>
+        <caption>Size of the repository, for scale. Private repository.</caption>
+        <thead><tr><th>Measure</th><th>Value</th><th>Source</th></tr></thead>
+        <tbody>
+          <tr><td>Commits</td><td>245, first on 2026-08-15, last on 2026-12-10, on 24 distinct dates</td><td><a class="src" href="#facts" title="FACTS row 45: git log">F45</a></td></tr>
+          <tr><td>Unit tests collected across nine components</td><td>281 (collected, not run in this audit)</td><td><a class="src" href="#facts" title="FACTS row 24: sum of nine pytest collections">F24</a></td></tr>
+          <tr><td>Components in the generated map</td><td>435, all kinds, not only game dev</td><td><a class="src" href="#facts" title="FACTS row 28">F28</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="guardrails">
+  <div class="wrap">
+    <h2>Guardrails, honestly</h2>
+    <p class="kicker">Both kinds exist because code cannot cover everything and rules without code are only as good as the agent's attention. I list them apart so nobody mistakes one for the other.</p>
+    <div class="two">
+      <div class="list code">
+        <h3>Enforced in code</h3>
+        <ol>
+          <li><b>Unreal write-mode gate.</b> Every call that changes the editor passes a mode check first; an unknown mode falls back to read only.<a class="src" href="#facts" title="FACTS row 6 and guardrail list item 1">F6</a></li>
+          <li><b>Postcondition ratchet.</b> A new mutating tool without a read-back makes the audit exit 1. Baseline is empty.<a class="src" href="#facts" title="FACTS rows 4, 5">F4, F5</a></li>
+          <li><b>Quiet hours on the Blender runner.</b> No GPU work 19:00 to 22:00, no heavy work 19:00 to 07:00, exit 3 unless forced. Only applies to work that goes through the runner.<a class="src" href="#facts" title="FACTS row 20">F20</a></li>
+          <li><b>GPU lock.</b> One Blender per project folder. Two projects can still collide.<a class="src" href="#facts" title="FACTS row 21">F21</a></li>
+          <li><b>Backup and restore scripts</b> refuse to run 21:00 to 07:00 without a force flag.<a class="src" href="#facts" title="FACTS row 33">F33</a></li>
+          <li><b>Read-only command hook.</b> Rewrites only read-only command shapes; 36 self-test cases, registered in the repo snapshot of the settings.<a class="src" href="#facts" title="FACTS rows 17, 18, 19">F17-F19</a></li>
+          <li><b>Blender bridge:</b> loopback only, per-user token, offline by default; asset tools refuse until switched online.<a class="src" href="#facts" title="FACTS guardrail list item 8 and row 12">G8</a></li>
+          <li><b>Asset pipeline manifest.</b> Stage state only moves forward; a stage is done only if its output file exists and opens.</li>
+          <li><b>Silhouette check</b> exits 1 when any overlap score is under the mark typed by the caller.</li>
+          <li><b>Registry apply</b> is dry-run by default.<a class="src" href="#facts" title="FACTS row 15">F15</a></li>
+        </ol>
+      </div>
+      <div class="list text">
+        <h3>Kept as written rules</h3>
+        <ol>
+          <li><b>No GPU or render work 19:00 to 22:00</b> for the image-to-asset pipeline, ComfyUI, or any raw call. No code enforces it there.</li>
+          <li><b>No paid cloud tiers</b> (Meshy, Tripo, Rodin) without asking first, with a credit estimate and a cap. I found no spend logic in code.</li>
+          <li><b>Never start jobs I did not ask for</b>, ask before deleting, nothing spent on images or paid services without a yes for that batch.</li>
+          <li><b>The pass rule is written before the build</b> (<code>SCORE.md</code>). Nothing locks the file; the only evidence of order is the timestamp in its text.</li>
+          <li><b>Fresh and blind judges.</b> "Nobody marks their own work" is prompt discipline that the dispatching session applies by hand.</li>
+          <li><b>Model routing.</b> A table the lead follows; no code checks which model ran which job.</li>
+          <li><b>Privacy rules</b> for what may be shown publicly are instructions, not filters.</li>
+        </ol>
+        <p style="color:var(--muted);font-size:.9rem">Source: the guardrail lists in the verified facts file, items 14 to 20.</p>
+      </div>
+    </div>
+    <p class="callout">The mistake to avoid is counting a written rule as a gate. In this repository the gates are the first list. The second list works because I read the logs, and I say so.</p>
+  </div>
+</section>
+
+<section id="factory">
+  <div class="wrap">
+    <h2>The factory line</h2>
+    <p class="kicker">One line, <code>garage-remodel</code>: a prop built in code for a web game goes in, an engine-verified GLB file comes out. A station passes only when its evidence file says so. <code>factory.py check</code> reads those files, prints the table, appends a record to <code>runs.jsonl</code> and exits 1 unless everything passes. It builds nothing and never runs Blender. Missing evidence is MISSING, never a pass.</p>
+
+    <ol class="stations">
+      <li><h3>intake</h3><span class="k">Worked by</span>owner and lead<span class="k">Evidence</span><code>code-built/{root}.glb</code>, <code>SCORE.md</code><span class="k">Pass</span>source GLB exists; <code>SCORE.md</code> has a written bar and pass rule with no template placeholders left</li>
+      <li><h3>refs</h3><span class="k">Worked by</span>Sonnet builder, <code>refs_check.py</code><span class="k">Evidence</span><code>refs/manifest.json</code><span class="k">Pass</span>every reference file exists; every non-spec reference has a measured size</li>
+      <li><h3>build</h3><span class="k">Worked by</span>Sonnet builder and fresh inspector<span class="k">Evidence</span><code>review/assembly_check*.txt</code>, <code>silhouette/scores.json</code><span class="k">Pass</span>assembly line all zeros with floating objects checked; every silhouette score at or above its mark in <code>SCORE.md</code></li>
+      <li><h3>doctor</h3><span class="k">Worked by</span><code>doctor.py</code> (script)<span class="k">Evidence</span><code>review/doctor/*/report.json</code><span class="k">Pass</span>newest report has pass true and no failures</li>
+      <li><h3>judges</h3><span class="k">Worked by</span>fresh judges, at least 2 fidelity judges from 2 vendors, plus the blind check<span class="k">Evidence</span><code>fidelity/judge-*.md</code>, <code>*blind-result*.md</code><span class="k">Pass</span>every fidelity file ends <code>SAME OBJECT</code> close or yes; 2 or more files, 2 or more declared vendors; blind result says BLIND PASS</li>
+      <li><h3>export</h3><span class="k">Worked by</span><code>export.py</code> (strict read-back)<span class="k">Evidence</span><code>out/export/*/readback.json</code><span class="k">Pass</span>pass, bounds_ok and objects_ok all true</li>
+      <li><h3>delivery</h3><span class="k">Worked by</span><code>install_code_built.sh</code> and the game's typecheck<span class="k">Evidence</span>installed override GLB, its manifest, <code>review/typecheck.txt</code><span class="k">Pass</span>file installed, manifest lists the root, typecheck ends with exit 0</li>
+      <li><h3>owner</h3><span class="k">Worked by</span>me<span class="k">Evidence</span><code>OWNER.md</code>, <code>BUILD-LOG.md</code><span class="k">Pass</span>a line starting <code>OWNER PASS</code></li>
+    </ol>
+
+    <h3 style="margin-top:2rem">The contract, the judges, the last gate</h3>
+    <p><b>The contract.</b> Before any building, <code>SCORE.md</code> records the bar and the pass rule, including the numeric marks. The rule is not adjusted to fit a result. Station 1 refuses to pass while the file still has template placeholders. The order is a convention backed by a timestamp, not a lock<a class="src" href="#facts" title="FACTS guardrail list item 17">G17</a>.</p>
+    <p><b>Independent judges from two vendors.</b> Judges are fresh agents that built nothing and get only the files they need. The line requires at least two fidelity judges from two declared vendors, so one model family cannot mark its own homework. The vendor requirement is written into the station and checked; it has not yet been met on a real run, see the pilot.</p>
+    <p><b>The owner is the last gate.</b> A pass means "ready to show the owner". Their verdict is a subjective acceptance, recorded as a line in <code>OWNER.md</code>. It is not a measured score and I do not present it as one<a class="src" href="#facts" title="FACTS row 39">F39</a>.</p>
+
+    <h3 style="margin-top:2rem">Pilot record: VL1500 tank and fender</h3>
+    <p>The pilot built the VL1500 tank with its console and the front fender, Standard tier, on 2026-12-10. About 1 h 15 min of work inside a 11:18 to 13:30 clock window with a 58 min pause<a class="src" href="#facts" title="FACTS row 34">F34</a>. The factory checker was run on it afterwards (record in <code>runs.jsonl</code>, 2026-12-11): <b>4 of 8 stations PASS and 4 are MISSING</b>, so the line as written did not pass.</p>
+    <div class="tablewrap">
+      <table class="pilot">
+        <caption>Station result from the factory checker run on the pilot folder, 2026-12-11. Source: <code>tools/asset-factory/runs.jsonl</code>.</caption>
+        <thead><tr><th>Station</th><th>Result</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>intake</td><td class="miss">MISSING</td><td>The pilot predates the line. It was built from references, not from a code-built game export, so there is no source GLB to find.</td></tr>
+          <tr><td>refs</td><td class="pass">PASS</td><td>8 references, all present with measured sizes.</td></tr>
+          <tr><td>build</td><td class="pass">PASS</td><td>Assembly check clean (3 sections, 0 outside, 0 overlaps, 0 open, 0 floating). Silhouette scores below.</td></tr>
+          <tr><td>doctor</td><td class="pass">PASS</td><td>0 failures.</td></tr>
+          <tr><td>judges</td><td class="miss">MISSING</td><td>Four fidelity files each end <code>SAME OBJECT: close</code>, but no vendors were declared, so the two-vendor rule cannot be met. Only 2 of the 4 files are valid (the other two judged misframed sheets). The blind check was written but not run<a class="src" href="#facts" title="FACTS rows 37 and 38">F37, F38</a>.</td></tr>
+          <tr><td>export</td><td class="miss">MISSING</td><td>No game export was made; stills and a turntable only<a class="src" href="#facts" title="FACTS row 38">F38</a>.</td></tr>
+          <tr><td>delivery</td><td class="miss">MISSING</td><td>Nothing was installed into the game.</td></tr>
+          <tr><td>owner</td><td class="pass">PASS</td><td>Owner verdict "PASS" at 13:40 on 2026-12-10<a class="src" href="#facts" title="FACTS row 39">F39</a>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tablewrap" style="margin-top:1.2rem">
+      <table>
+        <caption>Silhouette score against the pass mark. The marks are the owner's earlier model's scores, written in <code>SCORE.md</code> at 09:00 on 2026-12-10, before any building<a class="src" href="#facts" title="FACTS row 35">F35</a>.</caption>
+        <thead><tr><th>Part</th><th>Score</th><th>Mark</th></tr></thead>
+        <tbody>
+          <tr><td>Whole</td><td>0.943</td><td>0.792</td></tr>
+          <tr><td>Tank and console</td><td>0.934</td><td>0.847</td></tr>
+          <tr><td>Fender</td><td>0.953</td><td>0.732</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><b>What these numbers do not prove.</b> The reference masks are hand-traced polygons with a 5 to 8 mm error. The parts file was traced from the same blueprint as the masks, so the score shows the build follows its numbers, not that the model is independently accurate. The tank score fell from 0.980 to 0.934 because I deliberately lengthened the tank by 10%. The mark compares with the earlier model, not an absolute bar<a class="src" href="#facts" title="FACTS row 36">F36</a>. The build inspector passed all seven checks A1 to A7, one of them thin (0.0153 against 0.015 required)<a class="src" href="#facts" title="FACTS row 37">F37</a>.</p>
+    <p><b>Known flaws.</b> The fender skirt foot is square where the real one tapers. The nose shapes are blunt. The piping is heavy: 74,496 of the tank's 106,488 triangles. Tank and fender float apart in renders because the frame and fork were not built<a class="src" href="#facts" title="FACTS row 40">F40</a>.</p>
+
+    <!-- FILL: garage runs -->
+    <style>.results{border:2px solid var(--gold,#f2ca46);padding:1.25rem 1.5rem;margin:1.5rem 0}.results td.ok{color:var(--gold,#f2ca46);font-weight:700}.results td.no{color:var(--red-text,#ee5a44);font-weight:700}.results .slot img{position:static;width:100%;height:auto;display:block}</style>
+    <div class="results" id="garage-runs">
+      <h3>Garage runs: two props, eight stations each</h3>
+      <p>Two props from the game's garage scene went through the whole line on 2026-12-11: <code>fd_work_lamp</code> and <code>s2_gauge</code>. Reference images: Gemini (Nano Banana 3), one hero and one four-view sheet per prop, prompts written before generation. Build: one Sonnet agent per prop. Judges: a fresh Claude Sonnet and a fresh Codex (OpenAI) for each blind check and each fidelity check; none of them saw a build note or another judge's answer. Delivery: the game's own install check, a typecheck and the override tests. Last gate: the owner.</p>
+      <div class="tablewrap">
+        <table>
+          <caption>Scorecard from <code>factory.py scorecard</code>, latest run per asset</caption>
+          <thead><tr><th>Asset</th><th>intake</th><th>refs</th><th>build</th><th>doctor</th><th>judges</th><th>export</th><th>delivery</th><th>owner</th><th>Run date</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>fd_work_lamp</code></th><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td>2026-12-11</td></tr>
+            <tr><th scope="row"><code>s2_gauge</code></th><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td class="ok">PASS</td><td>2026-12-11</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <caption>Blind checks: original against remodel in random order, score out of 10. Pass rule, written before the build: both judges prefer the remodel and both give it 7 or more.</caption>
+          <thead><tr><th>Asset, round</th><th>Claude: new / old</th><th>Codex: new / old</th><th>Fidelity</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>fd_work_lamp</code>, round 1</th><td>4 / 6</td><td>7 / 6</td><td>close, close</td><td class="no">FAIL</td></tr>
+            <tr><th scope="row"><code>fd_work_lamp</code>, round 2</th><td>7 / 3</td><td>8 / 4</td><td>close, close</td><td class="ok">PASS</td></tr>
+            <tr><th scope="row"><code>s2_gauge</code>, round 1</th><td>8 / 5</td><td>8 / 4</td><td>close, close</td><td class="ok">PASS</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><b>Numbers.</b> Lamp: 10,116 triangles (limit 12,000), 4 materials, about 15 minutes of build in round 1 and 8 in round 2. Gauge: 7,448 triangles (limit 8,000), 4 materials, about 30 minutes of build. Both passed the asset doctor, a clean assembly check, a strict export read-back and the game's install check (origin, size, forward axis, kept node names). Source: each project's <code>BUILD-LOG.md</code> and <code>review/</code> files.</p>
+      <p><b>What the line caught.</b> The lamp failed its first blind check: one judge preferred the old model, and the shade read pale and freshly painted. The cause was mine as lead: I wrote the reference prompt without looking at how the game uses the lamp (it is hand-held and its light beam leaves the head facing forward; I had asked for a hanging lamp). That lesson became a rule: the intake station now refuses to pass without notes on how the game uses the object. The gauge builder found a bug in the shared export tool (a model with several materials baked as one) and the fix went into the shared tool. One caveat on the lamp's second round, kept on record: the revised feel paragraph named "a worn red bowl", which describes the remodel and not the yellow original, so that round was not fully blind on colour. The next runs write feel paragraphs that name nothing only one side has.</p>
+      <div class="slots">
+        <figure class="slot"><div class="frame"><img src="img/fd_work_lamp-before.png" alt="The game's previous work lamp: a yellow hand lamp with a caged head on a black grip"></div><figcaption>fd_work_lamp, before</figcaption></figure>
+        <figure class="slot"><div class="frame"><img src="img/fd_work_lamp-after.png" alt="The remodelled work lamp: a worn dark red reflector bowl with a welded wire guard, a clear bulb and a grooved black grip"></div><figcaption>fd_work_lamp, after (round 2)</figcaption></figure>
+        <figure class="slot"><div class="frame"><img src="img/s2_gauge-before.png" alt="The game's previous tyre pressure gauge: a chrome dial with a red needle on a brass elbow chuck"></div><figcaption>s2_gauge, before</figcaption></figure>
+        <figure class="slot"><div class="frame"><img src="img/s2_gauge-after.png" alt="The remodelled tyre pressure gauge: chrome bezel, cream numeral-free dial with a green arc, black needle, rubber boot and brass right-angle chuck"></div><figcaption>s2_gauge, after</figcaption></figure>
+      </div>
+      <p class="note">Same camera and the same studio light for before and after. The before models were the game's existing props, not plain primitives.</p>
+    </div>
+    <!-- FILL: garage runs -->
+  </div>
+</section>
+
+<section id="build-your-own">
+  <div class="wrap">
+    <h2>Build your own</h2>
+    <p class="kicker">The order I would follow again. Each step names the tools I used; swap any of them. Where the repository or its notes give a source, it is linked. Check each licence yourself before you ship anything.</p>
+    <ol class="steps">
+      <li><div><h3>Pick your agents</h3>
+        <p>I use Claude Code (Anthropic), Codex (OpenAI) and Hermes (an agent runner I use for research, scripts and arithmetic; check its licence upstream). Three is not a target; two with different vendors is enough to get independent judging. Terms: each vendor's own.</p></div></li>
+      <li><div><h3>Keep one MCP registry</h3>
+        <p>Write each server once as a small file and render it into every agent's config with a dry-run-first script (here: <code>mcp/registry.d/*.yaml</code> and <code>tools/mcp-registry/apply.py</code>). Servers I use: <code>hi-godot/godot-ai</code> (<a href="https://github.com/hi-godot/godot-ai">GitHub</a>, MIT), Unity's <code>unity mcp</code> command line tool, a Blender bridge, an Unreal bridge, Context7 for library docs, Serena for code navigation, a GitHub server, and a sequential-thinking server. Pin versions and turn telemetry off where the tool allows it.</p></div></li>
+      <li><div><h3>One source-of-truth repository, linked into each agent</h3>
+        <p>Keep skills, agents, hooks and config in one git repository. Point each agent's config folder at it with directory junctions (Windows) or symlinks, so editing a tool at its normal path edits the repository and drift cannot happen. Keep secrets, venvs and large assets out of it. Add a generated map of what exists so agents pick tools by reading, not guessing.</p></div></li>
+      <li><div><h3>Put guardrails in hooks and runners, then list what is only text</h3>
+        <p>Start with: a write-mode gate on every engine bridge, a read-back check after each mutation, a ratchet that fails the build when a new mutating tool has no check, quiet hours and a lock in the job runner, and a PreToolUse hook that only rewrites read-only commands. Then keep a second list of rules that code does not enforce. Test the hooks.</p></div></li>
+      <li><div><h3>Write a contract before each build</h3>
+        <p>One file per object: the bar, the numeric marks, the pass rule, written before any work and never adjusted to fit the result. Mine is <code>SCORE.md</code>. Take the marks from something measurable, such as the silhouette score of the model you are replacing.</p></div></li>
+      <li><div><h3>Split the build and keep the lead hands-off</h3>
+        <p>Use the method in <code>blender-by-parts</code> (MIT, from <a href="https://github.com/cth9191/blender-to-web">cth9191/blender-to-web</a>): a parts file of numbers is the truth, one builder owns one Python file, the lead never models, and Blender runs headless. Blender 5.x, Python 3 with Pillow, ffmpeg for video references.</p></div></li>
+      <li><div><h3>Use independent judges</h3>
+        <p>Fresh agents that built nothing, given only the files they need, ideally from two vendors, plus fixed checks by arithmetic: assembly check, silhouette score, an asset doctor, strict export read-back. Nobody marks their own work.</p></div></li>
+      <li><div><h3>Make every station leave an evidence file</h3>
+        <p>A station passes only when a file on disk says so. The checker reads files, never trusts a report from memory, and treats absence as MISSING. The factory definition here is one YAML file (<code>tools/asset-factory/factory.yaml</code>) and one Python checker; it needs PyYAML.</p></div></li>
+      <li><div><h3>Keep a run log</h3>
+        <p>Append one line per check (<code>runs.jsonl</code>) and keep a build log with clock times. Report failures as plainly as passes. The pilot record above is what that looks like: 4 of 8, with the reasons.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section id="fit">
+  <div class="wrap">
+    <h2>Built for our needs</h2>
+    <p>Every team needs something different from its agents. This harness and this factory are shaped around my work: I make games in Unreal, Godot, Unity and Blender on one main workstation, run three agents side by side, keep work local and free tools first, and keep the machine quiet in the evening. Each rule, gate and station exists because that work needed it.</p>
+    <p>Yours will look different, and it should. Take the parts that solve a problem you actually have, change the rest, and write down why each piece is there. The method carries over: one place for tools and rules, a written contract before every build, judges who did not build the thing, and evidence on disk for every step.</p>
+  </div>
+</section>
+
+<section id="facts" class="sources">
+  <div class="wrap">
+    <h2>Sources</h2>
+    <p class="kicker">Every number comes from the verified facts table (<code>docs/showcase/FACTS.md</code>, collected 2026-12-11) or from <code>tools/asset-factory/runs.jsonl</code>. "F" codes are its row numbers. "Record" means read from a dated file, not measured on the day.</p>
+    <ol>
+      <li>F1: Unreal MCP tool count, 206.</li>
+      <li>F2, F3: live suite 119 pass, 0 fail, 510 calls, 348.5 s, record 2026-10-05; log folder is local only.</li>
+      <li>F4, F5: ratchet audit 140 / 130 / 10 / 0, run 2026-12-11.</li>
+      <li>F6: write-mode gate.</li>
+      <li>F8: Unreal offline tests are script-style, no case count.</li>
+      <li>F9, F10, F11, F12: Godot 47, Unity 160 (record 2026-10-05), Blender bridge 16 tools and 66 tests.</li>
+      <li>F14, F15, F16: registry 13 servers, 5 targets in 3 formats, 11 tests.</li>
+      <li>F17, F18, F19: hook files, the 36-case self-test (counted, not run), registration.</li>
+      <li>F20, F21: quiet hours and GPU lock in the Blender runner.</li>
+      <li>F22, F23: licence gate that cannot fire; exit code 3 has two meanings.</li>
+      <li>F24: pytest collected counts per component, sum 281 (78 for the build method).</li>
+      <li>F26: model-routing role table.</li>
+      <li>F28, F29, F31: map size 435; 48 third-party agents (MIT); 79 router cards (Apache-2.0); build method MIT with 24 local commits.</li>
+      <li>F32, F33: restore drill 2026-12-06; backup jobs.</li>
+      <li>F34 to F40: pilot process, scores, caveats, judges, what was not run, owner verdict, flaws.</li>
+      <li>F44, F45: pipeline bugs; repository history 245 commits.</li>
+      <li>G8, G17, G19: items of the guardrail lists in the facts file (items 8, 17, 19).</li>
+      <li>Pilot station results: <code>tools/asset-factory/runs.jsonl</code>, record dated 2026-12-11.</li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<div class="wrap"><p class="backlink" style="margin-top:2.5rem"><a href="../">Back to the portfolio</a></p></div>
+<footer class="sitefoot"><div class="wrap">
+  <ul class="row"><li><a href="mailto:stefans.malinovic@gmail.com">stefans.malinovic@gmail.com</a></li><li><a href="https://www.linkedin.com/in/stefan-malinovic-91702b163">LinkedIn</a></li><li><a href="https://steppenvvolf.github.io/game-level-design/">Game and level design portfolio</a></li></ul>
+  <p>Designed and built by Stefan Malinović, December 2026. Third-party tools are credited where they appear. Licences listed here are as recorded in the repository on the date above; check upstream before you reuse anything.</p>
+</div></footer>
+</body>
+</html>

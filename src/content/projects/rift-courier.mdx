@@ -1,0 +1,76 @@
+---
+slug: rift-courier
+title: Rift Courier
+oneLine: A downhill bike and ball arcade game for a phone held upright. Time slows in the air, so every jump is a short moment you can read. Prototype with placeholder art.
+template: game-case
+departments:
+  - game
+order:
+  game: 4.2
+roleShort: Game designer
+labels: [Game Design, Prototype]
+studio: Self-initiated
+years: "2026"
+proof: prototype
+origin: self-initiated
+spec:
+  role: Game design and direction
+  team: Solo, with coding agents
+  dates: "2026"
+  platform: Mobile, portrait (iOS and Android as targets), with a Windows build for review
+  engine: Unity 6
+  tools: Claude Code, Codex, Gemini and ChatGPT for concepts, licensed asset packs, Blender
+  status: Prototype with placeholder art, not yet playtested on phones. Formerly called Velociball.
+  mine: The design, the decisions, the rejection of controls that did not work, the playtests and the art direction, including the art reset.
+  notMine: Unity. Most of the code, which coding agents wrote from my designs. The licensed 3D packs the prototype uses.
+evidence:
+  - prototype
+cover: ../../assets/projects/rift-courier/cover.webp
+coverAlt: Concept art (AI). A rider in armour with a backpack of three glowing orbs, on a mountain trail at the edge of a crack where the world turns purple and tentacled. Key art, not a screenshot.
+leakTerms:
+  - Rift Courier
+minor: false
+group: personal
+aiDevelopment: true
+---
+
+import conceptTrail from '../../assets/projects/rift-courier/concept-trail.webp';
+import conceptSlow from '../../assets/projects/rift-courier/concept-slow-mo.webp';
+import capture from '../../assets/projects/rift-courier/focus-aim-capture.webp';
+
+
+<PlayerProblem>
+Many arcade games on a phone are either too fiddly to learn or too plain to watch. I wanted a game you can pick up held upright, where a single jump is already a small scene that reads at a glance.
+</PlayerProblem>
+
+## The idea
+
+You ride downhill, hit a kicker and take off. In the air, time slows. That is the focus moment: you aim a ball at a hoop or a goal, and you can add a bike trick before you land and carry on into the next turn. You carry three balls, which are your ammo and your health. When they run out, the run ends and you can ride again.
+
+Slowing time in the air does two things. It turns a jump of a second or two into a moment of choice, almost turn-based. It also makes a clean, short piece of action. A jump, a trick and a shot that goes in is a few seconds long and easy to cut for TikTok, Reels and Shorts.
+
+The game is built for a phone held upright. I tried swipe and flick controls early and rejected them, because they all worked badly. I have not settled the final control scheme, and I make no claim about one-handed play.
+
+## Honest limits
+
+The concept art is the direction of the game: the rider, the trail and the rift. The Unity prototype shows a bike because the prototype's first idea was a bike. The first art in the prototype was bad and I reset it in November, so a new art pass is next.
+
+Ease of play is a design target. I designed for a short onboarding course where each step is done by doing the verb once, and for forgiving recovery and an assisted aim. It has not been proven on a phone. My own first playtest verdict was "it works but it is very janky", and the phone thumb check and the feel of camera and landing on a real phone are still open.
+
+A one-tap share-clip feature is an idea from my design notes. It is not built and not in the task plan yet.
+
+<Evidence src={capture} alt="A real capture of the prototype on a portrait phone: a rider on a bike seen from behind, in the air above a desert trail with hoops, an aim arc, the text LOB LOCKED, RELEASE TO THROW, a Trick button and three ball icons." label="IN-ENGINE CAPTURE. The focus aim moment, 16 November 2026. Placeholder art. The prototype shows a bike because its first idea was a bike." narrow />
+
+<Evidence src={conceptSlow} alt="An AI-generated image of a rider on an electric unicycle in mid-air above a canyon, with glowing hoops and a slow-motion readout." label="CONCEPT ART (AI). The direction for the slow-motion moment. Not a screenshot." narrow />
+
+<Evidence src={conceptTrail} alt="An AI-generated image of a rider on an electric unicycle seen from behind on a forest trail, with a score, a speed readout and a ramp ahead." label="CONCEPT ART (AI). The direction for the view from behind. Not a screenshot." narrow />
+
+## How it is built
+
+Coding agents write the gameplay code. Image models make the concept art. The 3D so far is licensed low-poly packs, reworked in Blender. By hand I do the design, every decision, the playtests, which controls to keep or drop, and the art direction, including the art reset.
+
+## Where it stands
+
+It is a prototype, with placeholder art and one production scene still being built. Next are the production scene, a new art pass and a thumb check on a real phone.
+
+In production, generated content is needed for key art and store screenshots, biome mood boards, cosmetic skins, props such as rocks and hoops, the soundtrack, and trailer and clip cuts.

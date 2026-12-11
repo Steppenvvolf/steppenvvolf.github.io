@@ -60,7 +60,7 @@ const creditTitle = (t: string) => t.replace(/: [a-z].*$/, '');
                     <td>{p.data.studio}</td>
                     <td>{p.data.roleShort}</td>
                     <td>{p.data.years}</td>
-                    <td>{proofLabel[p.data.proof]}</td>
+                    <td>{proofLabel[p.data.proof]}{p.data.aiDevelopment && ' (AI Development)'}</td>
                   </tr>
                 ))}
               </tbody>

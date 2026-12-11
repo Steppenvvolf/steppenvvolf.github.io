@@ -1,0 +1,90 @@
+---
+slug: glitchy-cats
+title: Glitchy Cats
+oneLine: A boss-fight game with pixel-art cats in dark 3D alleys. You cure giant glitched cats instead of killing them, and your voice can join the keys. One boss fight is playable.
+template: game-case
+departments:
+  - game
+order:
+  game: 4.1
+roleShort: Game designer
+labels: [Game Design, Prototype]
+studio: Self-initiated
+years: "2026"
+proof: prototype
+origin: self-initiated
+spec:
+  role: Game design and direction
+  team: Solo, with coding agents
+  dates: "2026"
+  platform: PC, keyboard or gamepad, with an optional microphone
+  engine: Godot 4 (GDScript, with C# where needed)
+  tools: Claude Code, Codex, GPT Image, Blender
+  status: Playable prototype of one boss fight. Development is paused. 
+  mine: The idea, the boss and combat design, every decision, the playtests, the level layout and the art direction.
+  notMine: Godot. Most of the code, which coding agents wrote from my designs. The placeholder music and effects.
+evidence:
+  - prototype
+cover: ../../assets/projects/glitchy-cats/cover.webp
+coverAlt: Concept art (AI). Cover for Glitchy Cats. A small cream cat meows a ring of cyan sound waves at Goliath, a huge grey cat with many teal eyes, in a rainy neon alley under the game title.
+leakTerms:
+  - Glitchy Cats
+minor: false
+group: personal
+aiDevelopment: true
+---
+
+import glitchMode from '../../assets/projects/glitchy-cats/glitch-mode.webp';
+import goliath from '../../assets/projects/glitchy-cats/goliath.webp';
+import bossConcepts from '../../assets/projects/glitchy-cats/boss-concepts.webp';
+
+
+<PlayerProblem>
+Most boss fights test your hands and nothing else. I wanted one that can also use your voice, in a way that is fun and never required. A player with no microphone gets the whole game.
+</PlayerProblem>
+
+## The vision
+
+Glitchy Cats is a 2.5D action game. Pixel-art cats fight in dark, gritty 3D environments. You raise a scrawny stray into the hero who cures nine giant cats corrupted by a signal called the Glitch. Each cured cat joins your colony and teaches you a move.
+
+The bosses are ordinary cats made monstrous, and beating one cures it instead of killing it. That is the part I care about most. It changes how a fight ends and how the player feels after it.
+
+Below is an in-engine capture of the first boss, Goliath, in its second form. The alley around it is still blockout, which is why it looks rough. I would rather show that than a polished mock-up.
+
+<Evidence src={goliath} alt="The Goliath boss in its second form, a spiky grey cat with many eyes, facing a small pixel-art tabby in a dark blockout alley. A chat bubble reads ENOUGH. ENOUGH." label="IN-ENGINE CAPTURE. Goliath, second form. The alley is blockout." />
+
+<video src="/ai-native-game-dev/img/glitchy-cats-fight.mp4" poster="/ai-native-game-dev/img/glitchy-cats-fight-poster.jpg" controls preload="none" playsinline width="100%" aria-label="Gameplay video of the first Glitchy Cats boss fight, recorded in the Godot prototype"></video>
+
+IN-ENGINE CAPTURE. The first boss fight, recorded in the Godot prototype.
+
+## Why the idea is different
+
+I have not found another game that treats a meow as a move. The keys and the gamepad drive the whole game. Your voice (meow, hiss, spit) is an optional layer on top of them. The game is complete without a microphone, and no audio is stored or sent anywhere.
+
+<Evidence src={glitchMode} alt="The Glitch Mode screen with the prompt MEOW OR PRESS BURST TO STRIKE, a burst meter at the bottom right and a small pixel-art cat in a blockout alley." label="IN-ENGINE CAPTURE. Glitch Mode: the burst can come from your voice or from a key." />
+
+The full design stays private until release.
+
+## What makes the fight play differently
+
+The fight takes three ideas and puts them in one arena.
+
+- Movement and parkour in the spirit of platform fighters, so the cat uses the whole space.
+- Souls-like boss structure: readable tells, phases and a fast retry.
+- Anime fight drama: hit-stop, impact frames, speed lines and chat-bubble taunts from the boss.
+
+Boss 1, Goliath, has several phases and changes form during the fight. The campaign, the colony hub and the other bosses are designed on paper and not built.
+
+## How it is built
+
+Coding agents write the gameplay code. Image models make the concept art. The cat sprites come from one 3D rig rendered to pixel art, so the pixel cats stand in real 3D environments. Generated meshes for props are cleaned up and checked in Blender.
+
+By hand I do the design, the decisions, the playtests, the level layout and the final art direction. The music is temporary and the effects are placeholders.
+
+<Evidence src={bossConcepts} alt="An AI-generated concept sheet with three bosses in several poses each: the Mutated Goliath, the Void Stalker and the Broodmother." label="CONCEPT ART (AI). Three of nine bosses and their frenzy forms. Direction for the sprite work, not final art." />
+
+## Where it stands
+
+One boss fight is playable and development is paused. The alley is blockout, the music is temporary and bosses 2 to 9 do not exist yet.
+
+In production, generated content is needed for nine boss sprite sets with two or three forms each, the arenas and props, and the music. Image and image-to-3D models would carry the first drafts, and I would direct and finish them.
